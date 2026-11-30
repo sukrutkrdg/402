@@ -22,7 +22,17 @@ const tone = (pct: number | null) =>
 
 export default async function StatusPage() {
   // One KV read per instance per 5 minutes; last good snapshot on failure.
-  const { value: h } = await snapshot("page:status", 300_000, () => readHealth(7));
+  // On a cold instance during a KV outage there is no last-good snapshot, so the
+  // read rethrows. Catch it and degrade to an empty week (mirrors /api/status)
+  // rather than 500 the page — the reliability page must not be the broken one.
+  let h: Awaited<ReturnType<typeof readHealth>>;
+  let degraded = false;
+  try {
+    ({ value: h } = await snapshot("page:status", 300_000, () => readHealth(7)));
+  } catch {
+    h = { from: "", to: "", services: [] };
+    degraded = true;
+  }
   const byId = new Map(SERVICES.filter((s) => !s.hidden).map((s) => [s.id, s]));
   const rows = h.services.filter((s) => byId.has(s.service)).sort((a, b) => b.calls - a.calls);
   const ok = rows.reduce((s, x) => s + x.ok, 0);
@@ -43,6 +53,13 @@ export default async function StatusPage() {
           <a className="text-sky-400 hover:underline" href="/api/status">/api/status</a>.
         </p>
       </section>
+
+      {degraded && (
+        <section className="rounded-2xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm text-amber-300">
+          Reliability data is temporarily unavailable — the metrics store didn&apos;t answer in time. The numbers below
+          will fill back in on the next refresh; this doesn&apos;t reflect endpoint health.
+        </section>
+      )}
 
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="card p-4">
