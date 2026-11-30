@@ -29,7 +29,6 @@ const MORE_LINKS: NavLinkItem[] = [
   { href: "/playground", label: "🧪 Playground" },
   { href: "/terminal", label: "⌨️ Terminal" },
   { href: "/workflows", label: "🔗 Workflows" },
-  { href: "/stats", label: "📊 Onchain Stats" },
   { href: "/leaderboard", label: "🏆 Leaderboard" },
   { href: "/radar", label: "📡 Radar" },
   { href: "/status", label: "🟢 System Status" },
