@@ -53,8 +53,13 @@ export default function CreditsPage() {
             answered because an upstream feed is down, the call is refunded automatically.
           </li>
           <li>
-            <strong className="text-gray-200">Bigger packs carry a bonus</strong> and the balance is good for
-            180 days. Re-buying tops up the same way.
+            <strong className="text-gray-200">Bigger packs carry a bigger bonus</strong> — $5 +10%, $20 +20%,
+            $50 +30%, $100 +40%, $250 +50%. The balance is good for 180 days and re-buying tops up the same way.
+          </li>
+          <li>
+            <strong className="text-gray-200">High-frequency? Your per-call cost drops as you commit.</strong>{" "}
+            A $250 loop pack lands a $0.02 check at ~$0.013 — a real volume discount for agents that poll in a
+            loop, with no wallet or signature after the first purchase.
           </li>
         </ul>
         <p className="text-sm text-gray-400">
@@ -69,7 +74,7 @@ export default function CreditsPage() {
         </p>
         <p className="text-xs text-gray-500">
           Prefer to script it? The same purchase works headlessly over x402:{" "}
-          <code className="text-sky-300">/api/x402/buy-credits?tier=0.25|1|5|20</code>
+          <code className="text-sky-300">/api/x402/buy-credits?tier=0.25|1|5|20|50|100|250</code>
           {nearCreditsOn() && (
             <>
               , or from NEAR with <code className="text-sky-300">POST /api/credits/near/quote</code> (see{" "}

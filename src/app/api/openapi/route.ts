@@ -53,7 +53,7 @@ export function GET() {
                 type: "object",
                 required: ["tier", "originAsset", "refundTo"],
                 properties: {
-                  tier: { type: "string", enum: ["0.25", "1", "5", "20"] },
+                  tier: { type: "string", enum: ["0.25", "1", "5", "20", "50", "100", "250"] },
                   originAsset: { type: "string", description: "1Click asset id, e.g. nep141:wrap.near — list: https://1click.chaindefuser.com/v0/tokens" },
                   refundTo: { type: "string", description: "Your address/account on the origin chain (64-hex NEAR implicit accounts take no .near suffix)" },
                   depositType: { type: "string", enum: ["ORIGIN_CHAIN", "INTENTS"] },

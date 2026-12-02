@@ -38,12 +38,20 @@ import {
   kvEval,
 } from "./kv";
 
-/** Prepaid packs: pay `usd`, receive `credits` (a small bonus rewards prepaying). */
+/**
+ * Prepaid packs: pay `usd`, receive `credits`. A bigger bonus rewards bigger
+ * commitment — the $50+ "loop" tiers cut the effective per-call price for the
+ * high-frequency agents this rail exists for (the honest version of volume
+ * demand: we reward real committed usage, we don't fund wallets to fake it).
+ */
 export const CREDIT_TIERS: Record<string, { usd: number; credits: number }> = {
   "0.25": { usd: 0.25, credits: 25 }, // $0.25 → 25¢ starter — lowest-commitment taste of the paid tier
   "1": { usd: 1, credits: 100 }, //  $1.00 → 100¢ (no bonus)
   "5": { usd: 5, credits: 550 }, //  $5.00 → 550¢ (+10%)
   "20": { usd: 20, credits: 2400 }, // $20.00 → 2400¢ (+20%)
+  "50": { usd: 50, credits: 6500 }, //  $50 → 6500¢ (+30%) — loop pack
+  "100": { usd: 100, credits: 14000 }, // $100 → 14000¢ (+40%) — heavy loop
+  "250": { usd: 250, credits: 37500 }, // $250 → 37500¢ (+50%) — high-frequency: ~$0.0133/call vs $0.02
 };
 export const DEFAULT_TIER = "5";
 

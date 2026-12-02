@@ -85,10 +85,11 @@ or a **wallet key**.
 
 Credits are the easiest paid mode day-to-day: buying the pack takes ONE x402
 settlement (call the `buy_credits` tool in wallet mode, or pay
-`https://402.com.tr/api/x402/buy-credits?tier=0.25|1|5|20` from any x402 client),
+`https://402.com.tr/api/x402/buy-credits?tier=0.25|1|5|20|50|100|250` from any x402 client),
 which returns a `ck_…` token. Set it as `X402_CREDIT_TOKEN` and every later call
 just draws down the balance — no private key ever touches this config again.
-Tiers: $0.25 starter, $1, $5 (+10%), $20 (+20%).
+Tiers: $0.25 starter, $1, $5 (+10%), $20 (+20%), $50 (+30%), $100 (+40%), $250 (+50%) —
+bigger packs carry a bigger bonus, so a high-frequency agent's effective per-call price falls as it commits.
 
 **Paying from NEAR?** The same credit token can be bought with USDC, USDT or NEAR on
 NEAR (or any asset NEAR Intents routes) — in the browser at
