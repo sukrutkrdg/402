@@ -343,7 +343,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ service: st
           service: service.id,
           priceUsd: +(mills / 1000).toFixed(3),
           balanceUsd: +((debit.balanceMills ?? 0) / 1000).toFixed(3),
-          topUp: "Buy more at /api/x402/buy-credits (tier=0.25|1|5|20), or omit x-credit-token to pay per-call via x402.",
+          topUp: "Buy more at /api/x402/buy-credits (tier=0.25|1|5|20|50|100|250; bigger packs +10%→+50% bonus), or omit x-credit-token to pay per-call via x402.",
         },
         { status: 402 },
       );
@@ -797,7 +797,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ service: st
         const example = CHALLENGE_EXAMPLES[service.id];
         if (example) body.example = example;
         body.prepaidCredits =
-          "One x402 settlement on /api/x402/buy-credits?tier=0.25|1|5|20 mints a bearer credit token; send it as the x-credit-token header and later calls debit the balance — no wallet or signature per call after that first purchase.";
+          "One x402 settlement on /api/x402/buy-credits?tier=0.25|1|5|20|50|100|250 (bigger packs carry a bigger bonus, +10%→+50%) mints a bearer credit token; send it as the x-credit-token header and later calls debit the balance — no wallet or signature per call after that first purchase.";
         // Machine-readable on-ramps (x402 clients read `accepts` and stop; this
         // gives an AGENT a structured, cheaper path it can act on programmatically
         // instead of the prose above). Starter credit is first: one $0.25

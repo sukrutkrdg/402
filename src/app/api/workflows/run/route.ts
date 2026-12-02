@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
       {
         error: "A workflow is paid from a prepaid credit token: send it as the x-credit-token header. Nothing was charged.",
         quote,
-        buy: "/credits (or one x402 payment on /api/x402/buy-credits?tier=0.25|1|5|20)",
+        buy: "/credits (or one x402 payment on /api/x402/buy-credits?tier=0.25|1|5|20|50|100|250)",
       },
       { status: 402 },
     );

@@ -27,7 +27,7 @@ export function GET() {
     "3. PER-CALL x402 — pay a USDC micro-payment per request. This is the one that needs a wallet.",
     "",
     "## How payment works",
-    `Every endpoint returns HTTP 402 Payment Required with x402 payment details (USDC on Base, network eip155:8453, pay to ${cfg.payTo || "<seller>"}). Use an x402 client such as @x402/fetch to pay automatically and retry. Free trial: ${freeLimit()} free call/day per service per IP, ON REQUEST — add ?free=1 (or the header x-402-free: 1); without it every endpoint answers with its payment challenge. AI and metered services are always paid. Prepaid credits: one settlement on /api/x402/buy-credits (tier=0.25|1|5|20) mints an x-credit-token that later calls debit — no per-call signature.`,
+    `Every endpoint returns HTTP 402 Payment Required with x402 payment details (USDC on Base, network eip155:8453, pay to ${cfg.payTo || "<seller>"}). Use an x402 client such as @x402/fetch to pay automatically and retry. Free trial: ${freeLimit()} free call/day per service per IP, ON REQUEST — add ?free=1 (or the header x-402-free: 1); without it every endpoint answers with its payment challenge. AI and metered services are always paid. Prepaid credits: one settlement on /api/x402/buy-credits (tier=0.25|1|5|20|50|100|250) mints an x-credit-token that later calls debit — no per-call signature. Bigger packs carry a bigger bonus ($5 +10% → $250 +50%), so a high-frequency agent's effective per-call price drops as it commits — a $0.02 check lands at ~$0.013 on the $250 loop pack.`,
     "",
     ...nearFundingLines(site),
     "",

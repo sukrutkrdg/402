@@ -49,7 +49,7 @@ export function GET() {
     payment: {
       how: "GET the endpoint; on 402 read the accepts[] (price, payTo, asset, network), pay a USDC micro-payment via x402, and retry with the PAYMENT-SIGNATURE header (x402 v2; the legacy x-payment header is also accepted). Libraries (@x402/fetch) do this automatically.",
       freeTier: "1 free call per service per day per IP (full result) — ASK for it with ?free=1 or the header x-402-free: 1; a request without that flag returns the 402 challenge. After the daily call is used the same flag returns a preview (headline only) with an 'unlock' message. Services with freeTier:false (AI/metered) are always paid.",
-      credits: "Prepaid alternative: one x402 settlement on /api/x402/buy-credits (tier=0.25|1|5|20 USD; $5/$20 carry a bonus) returns a bearer creditToken (shown once). Send it as the x-credit-token header on any paid call — the price is debited from your balance, no per-call signature or settlement. Responses carry paidVia:'credits', creditBalanceUsd, and the x-credit-balance header (cents). Balance lasts 180 days.",
+      credits: "Prepaid alternative: one x402 settlement on /api/x402/buy-credits (tier=0.25|1|5|20|50|100|250 USD; bigger packs carry a bigger bonus — $5 +10%, $20 +20%, $50 +30%, $100 +40%, $250 +50%, so a high-frequency agent's effective per-call price falls as it commits) returns a bearer creditToken (shown once). Send it as the x-credit-token header on any paid call — the price is debited from your balance, no per-call signature or settlement. Responses carry paidVia:'credits', creditBalanceUsd, and the x-credit-balance header (cents). Balance lasts 180 days.",
       // Other ways to fund the same payment; the challenge above is unchanged.
       near: nearFunding(SITE_URL),
     },
@@ -106,7 +106,7 @@ export function GET() {
       // Whether the daily free trial applies — AI/metered services never serve free.
       freeTier: s.category !== "AI" && !s.noFreeTier,
       // buy-credits actually charges the chosen tier, not the listed base price.
-      ...(s.id === "buy-credits" ? { tiers: { "0.25": "$0.25", "1": "$1.00", "5": "$5.00 (+10% bonus)", "20": "$20.00 (+20% bonus)" } } : {}),
+      ...(s.id === "buy-credits" ? { tiers: { "0.25": "$0.25", "1": "$1.00", "5": "$5.00 (+10% bonus)", "20": "$20.00 (+20% bonus)", "50": "$50.00 (+30% bonus)", "100": "$100.00 (+40% bonus)", "250": "$250.00 (+50% bonus)" } } : {}),
       method: "GET",
       x402: true,
       endpoint: `${SITE_URL}/api/x402/${s.id}`,
