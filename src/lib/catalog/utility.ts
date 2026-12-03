@@ -146,12 +146,13 @@ export const UTILITY_SERVICES: ServiceDef[] = [
       name: "x402 Market Intelligence",
       tagline: "What the Bazaar holds for a capability, and the real demand behind it",
       description:
-        "Reads the CDP discovery index (the directory agents search) for a capability keyword and reports the competitive picture: how many indexed services match, distinct sellers, price range, networks, and the index's own 30-day demand metric — total calls and unique payers, real usage not a guess. For a builder choosing what to ship or an agent picking a provider. Pass payTo to scope to one seller. The index under-reports (partial), so counts are a floor. Not financial advice.",
+        "Reads the CDP discovery index (the directory agents search) and reports the competitive picture from the index's own 30-day demand metric (total calls and unique payers — real usage, not a guess). Two modes: (1) a capability keyword (query=…) → how many indexed services match, distinct sellers, price range, networks, and demand, for a builder choosing what to ship or an agent picking a provider (pass payTo to scope to one seller); (2) snapshot=1 → a whole-Bazaar demand snapshot: distinct services seen, total 30-day calls and median per service, the price split that clears (sub-$0.10 volume vs premium, with the ceiling), and which capabilities are crowded vs open. The index under-reports (partial), so every count is a floor. Not financial advice.",
       price: "$0.02",
       icon: "📈",
       category: "Utility",
       params: [
-        { name: "query", label: "Capability / keyword", placeholder: "token safety", required: true },
+        { name: "query", label: "Capability / keyword (omit if snapshot=1)", placeholder: "token safety" },
+        { name: "snapshot", label: "Whole-Bazaar snapshot instead of a keyword (1)", placeholder: "1" },
         { name: "payTo", label: "Scope to one seller wallet (optional)", placeholder: "0x…" },
       ],
       handler: x402MarketIntel,
