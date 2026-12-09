@@ -138,7 +138,7 @@ export const SOLANA_SERVICES: ServiceDef[] = [
     name: "Solana Safe Launches Feed",
     tagline: "Fresh pools + a built-in clean/risky/danger screen — poll the delta, skip the rugs",
     description:
-      "The fresh-launch feed with a safety screen built in: the newest Solana pools (incl. pump.fun), each tagged clean / risky / danger from a fast mint-level check — mint & freeze authority renounced, and Token-2022 seize extensions (permanent-delegate, transfer-hook, non-transferable, frozen-by-default). Built for a poll loop: pass since=<cursor> to screen ONLY pools created since your last call (cheap per poll), read `cursor` back for the next. Then run sol-pre-trade-gate on the ones you like. Optional: limit (1–20), minLiquidityUsd. No feed → not charged. Not advice.",
+      "Fresh-launch feed with a safety screen built in: the newest Solana pools (incl. pump.fun), each tagged clean / risky / danger from a fast mint-level check (mint & freeze authority renounced, Token-2022 seize extensions). Built for a poll loop — pass since=<cursor> to screen ONLY pools since your last call, read `cursor` back for the next, then run sol-pre-trade-gate on the ones you like. Optional: limit (1–20), minLiquidityUsd. No feed → not charged. Not advice.",
     price: "$0.02",
     icon: "◎",
     category: "Solana",
