@@ -146,7 +146,7 @@ export const UTILITY_SERVICES: ServiceDef[] = [
       name: "x402 Market Intelligence",
       tagline: "What the Bazaar holds for a capability, and the real demand behind it",
       description:
-        "Reads the CDP discovery index (the directory agents search) and reports the competitive picture from the index's own 30-day demand metric (total calls and unique payers — real usage, not a guess). Two modes: (1) a capability keyword (query=…) → how many indexed services match, distinct sellers, price range, networks, and demand, for a builder choosing what to ship or an agent picking a provider (pass payTo to scope to one seller); (2) snapshot=1 → a whole-Bazaar demand snapshot: distinct services seen, total 30-day calls and median per service, the price split that clears (sub-$0.10 volume vs premium, with the ceiling), and which capabilities are crowded vs open. The index under-reports (partial), so every count is a floor. Not financial advice.",
+        "Reads the CDP discovery index (what agents search) and reports real demand from the index's own 30-day calls + unique payers. Two modes: query=<capability> → matching services, distinct sellers, price range, networks and demand (add payTo to scope to one seller); snapshot=1 → a whole-Bazaar snapshot: services seen, total/median 30-day calls, the price split that clears (sub-$0.10 vs premium), and which capabilities are crowded vs open. Index under-reports, so counts are a floor. Not advice.",
       price: "$0.02",
       icon: "📈",
       category: "Utility",
@@ -462,7 +462,7 @@ export const UTILITY_SERVICES: ServiceDef[] = [
       name: "Prepaid Credits",
       tagline: "Pay once, then call without per-request settlement",
       description:
-        "Buy a prepaid balance in a single x402 settlement and get a secret credit token. Send it as the `x-credit-token` header on any paid service and each call debits its price from your balance — no per-call signature, no settlement latency. Built for agents that fire many checks a minute: a bigger pack carries a bigger bonus, so the more you commit the lower your effective per-call price. Tiers: $0.25 (starter), $1, $5 (+10%), $20 (+20%), $50 (+30%), $100 (+40%), $250 (+50%). The token is shown once; balance lasts 180 days.",
+        "Buy a prepaid balance in a single x402 settlement and get a secret credit token. Send it as the `x-credit-token` header on any paid service and each call debits its price — no per-call signature or settlement latency. Built for agents firing many checks a minute: bigger packs carry a bigger bonus, so the more you commit the lower your per-call cost. Tiers $0.25–$250, bonus +10%→+50%. Token shown once; balance lasts 180 days.",
       price: "$5.00",
       icon: "🎟️",
       category: "Utility",
