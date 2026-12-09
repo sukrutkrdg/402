@@ -22,6 +22,8 @@ const nextConfig = {
       { source: "/.well-known/mcp.json", destination: "/api/mcp-manifest" },
       // MCP server card — lets registries (Smithery) list our tools without scanning.
       { source: "/.well-known/mcp/server-card.json", destination: "/api/mcp-server-card" },
+      // Seller-origin signing: the published Ed25519 key that verifies response signatures.
+      { source: "/.well-known/402-signing-key.json", destination: "/api/signing-key" },
       // AI/agent discovery files.
       { source: "/llms.txt", destination: "/api/llms" },
       { source: "/openapi.json", destination: "/api/openapi" },
