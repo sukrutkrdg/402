@@ -12,6 +12,7 @@ import { timed, errorStatus } from "@/lib/health";
 import { timingSafeEqual, createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { withX402, type RouteConfig } from "@x402/next";
+import { signResponse } from "@/lib/response-signature";
 import { BUILDER_CODE, declareBuilderCodeExtension } from "@x402/extensions/builder-code";
 import { declareDiscoveryExtension } from "@x402/extensions/bazaar";
 import { getResourceServer, facilitatorSupportsSolana } from "@/lib/x402-server";
@@ -206,7 +207,15 @@ function handlerErrorResponse(err: unknown, serviceId = "?"): NextResponse {
   return NextResponse.json({ error: safe }, { status });
 }
 
+// Public entry point: run the route, then seller-origin-sign the response (adds
+// provenance headers over the exact body bytes; a no-op unless RESPONSE_SIGNING_KEY
+// is set, and never throws — see src/lib/response-signature.ts). POST folds into
+// this GET, so both paths are signed from one place.
 export async function GET(req: NextRequest, ctx: { params: Promise<{ service: string }> }) {
+  return signResponse(req, await handleGet(req, ctx));
+}
+
+async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: string }> }) {
   const { service: serviceId } = await ctx.params;
   const service = getService(serviceId);
   if (!service) {
