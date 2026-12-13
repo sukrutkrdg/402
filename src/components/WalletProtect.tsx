@@ -5,6 +5,7 @@ import { useAccount, useSendTransaction } from "wagmi";
 import { useX402Pay, PICK_WALLET } from "@/lib/x402-wallet";
 import type { Connector } from "wagmi";
 import OnrampButton from "./OnrampButton";
+import { isRevokeTargetMismatch } from "@/lib/revoke-target";
 
 interface RevokeItem {
   token: string | null;
@@ -154,6 +155,8 @@ export default function WalletProtect() {
 
   const target = (addr.trim() || address || "").trim();
   const valid = /^0x[0-9a-fA-F]{40}$/.test(target);
+  const revokeMismatch = Boolean(isConnected) && valid && isRevokeTargetMismatch(target, address);
+  const mismatchMessage = `Scanned wallet ${short(target)} is not the connected wallet ${short(address)}. Connect the scanned wallet to revoke.`;
 
   async function scan(chosen?: Connector) {
     if (!valid) {
@@ -236,6 +239,10 @@ export default function WalletProtect() {
       setErr("Connect your wallet to revoke (revoking is a transaction from your wallet).");
       return;
     }
+    if (revokeMismatch) {
+      setErr(mismatchMessage);
+      return;
+    }
     const id = `${item.tokenAddress}-${item.spender}`;
     setRevoking(id);
     setErr(null);
@@ -261,6 +268,10 @@ export default function WalletProtect() {
   /** One-signature, gas-free batch revoke (smart wallets only). */
   async function revokeAll() {
     if (!isConnected || !queue) return;
+    if (revokeMismatch) {
+      setErr(mismatchMessage);
+      return;
+    }
     const pending = queue.filter((it) => it.tokenAddress && it.spender && !done.has(`${it.tokenAddress}-${it.spender}`));
     if (pending.length === 0) return;
     setRevoking("all");
@@ -303,6 +314,12 @@ export default function WalletProtect() {
         value={addr}
         onChange={(e) => setAddr(e.target.value)}
       />
+
+      {revokeMismatch && (
+        <p role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-300">
+          {mismatchMessage} Revoke is disabled until then.
+        </p>
+      )}
 
       <button
         onClick={() => scan()}
@@ -361,7 +378,7 @@ export default function WalletProtect() {
       {queue && queue.filter((it) => !done.has(`${it.tokenAddress}-${it.spender}`)).length > 1 && isConnected && (
         <button
           onClick={revokeAll}
-          disabled={revoking !== null}
+          disabled={revoking !== null || revokeMismatch}
           className="btn-primary !py-2 text-sm disabled:opacity-40"
         >
           {revoking === "all" ? "Revoking all…" : "⚡ Revoke all · one signature · gas-free"}
@@ -390,7 +407,7 @@ export default function WalletProtect() {
                 ) : (
                   <button
                     onClick={() => revoke(it)}
-                    disabled={revoking === id}
+                    disabled={revoking === id || revokeMismatch}
                     className="btn-ghost shrink-0 !px-3 !py-1 text-[11px]"
                   >
                     {revoking === id ? "…" : "Revoke"}
