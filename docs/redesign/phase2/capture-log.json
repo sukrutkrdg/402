@@ -1,0 +1,102 @@
+[
+  {
+    "theme": "dark",
+    "viewport": "desktop",
+    "errors": [],
+    "captures": [
+      {
+        "type": "home-top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase2\\dark\\desktop\\home-top.png"
+      },
+      {
+        "type": "home-ledger",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase2\\dark\\desktop\\home-ledger.png"
+      },
+      {
+        "type": "home-featured",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase2\\dark\\desktop\\home-featured.png"
+      },
+      {
+        "type": "services-top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase2\\dark\\desktop\\services-top.png"
+      }
+    ],
+    "homeStatus": 200,
+    "servicesStatus": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "mobile",
+    "errors": [],
+    "captures": [
+      {
+        "type": "home-top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase2\\dark\\mobile\\home-top.png"
+      },
+      {
+        "type": "home-ledger",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase2\\dark\\mobile\\home-ledger.png"
+      },
+      {
+        "type": "home-featured",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase2\\dark\\mobile\\home-featured.png"
+      },
+      {
+        "type": "services-top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase2\\dark\\mobile\\services-top.png"
+      }
+    ],
+    "homeStatus": 200,
+    "servicesStatus": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "desktop",
+    "errors": [],
+    "captures": [
+      {
+        "type": "home-top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase2\\light\\desktop\\home-top.png"
+      },
+      {
+        "type": "home-ledger",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase2\\light\\desktop\\home-ledger.png"
+      },
+      {
+        "type": "home-featured",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase2\\light\\desktop\\home-featured.png"
+      },
+      {
+        "type": "services-top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase2\\light\\desktop\\services-top.png"
+      }
+    ],
+    "homeStatus": 200,
+    "servicesStatus": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "mobile",
+    "errors": [],
+    "captures": [
+      {
+        "type": "home-top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase2\\light\\mobile\\home-top.png"
+      },
+      {
+        "type": "home-ledger",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase2\\light\\mobile\\home-ledger.png"
+      },
+      {
+        "type": "home-featured",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase2\\light\\mobile\\home-featured.png"
+      },
+      {
+        "type": "services-top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase2\\light\\mobile\\services-top.png"
+      }
+    ],
+    "homeStatus": 200,
+    "servicesStatus": 200
+  }
+]

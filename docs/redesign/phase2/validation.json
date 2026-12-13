@@ -1,0 +1,281 @@
+{
+  "pages": [
+    {
+      "theme": "dark",
+      "viewport": "desktop",
+      "homeStatus": 200,
+      "errors": [],
+      "home": {
+        "title": "Every call.One price.Proof onchain.",
+        "heroCtas": 2,
+        "ledgerRows": 4,
+        "ledgerStatuses": [
+          "HTTP",
+          "402",
+          "SIGN",
+          "200"
+        ],
+        "pulseDemo": "Illustrative · demo",
+        "cards": 6,
+        "oldBanner": false,
+        "oldEmoji": false,
+        "overflow": false,
+        "headerOverlap": false,
+        "headerNetworks": "BASE · ARBITRUM · ROBINHOOD · NEAR · SOLANA",
+        "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+        "themeSvg": true
+      },
+      "query": {
+        "url": "/?q=B20",
+        "cards": 12,
+        "meta": "33 matchesBrowse all 250 services "
+      },
+      "servicesStatus": 200,
+      "services": {
+        "cards": 24,
+        "overflow": false,
+        "title": "Every service. One protocol."
+      },
+      "queryStatus": 200,
+      "queryPage": {
+        "value": "token verdict",
+        "cards": 3,
+        "first": "Token Verdict"
+      }
+    },
+    {
+      "theme": "dark",
+      "viewport": "mobile",
+      "homeStatus": 200,
+      "errors": [],
+      "home": {
+        "title": "Every call.One price.Proof onchain.",
+        "heroCtas": 2,
+        "ledgerRows": 4,
+        "ledgerStatuses": [
+          "HTTP",
+          "402",
+          "SIGN",
+          "200"
+        ],
+        "pulseDemo": "Illustrative · demo",
+        "cards": 6,
+        "oldBanner": false,
+        "oldEmoji": false,
+        "overflow": false,
+        "headerOverlap": false,
+        "headerNetworks": "5 CHAINS",
+        "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+        "themeSvg": true
+      },
+      "query": {
+        "url": "/?q=B20",
+        "cards": 12,
+        "meta": "33 matchesBrowse all 250 services "
+      },
+      "servicesStatus": 200,
+      "services": {
+        "cards": 24,
+        "overflow": false,
+        "title": "Every service. One protocol."
+      },
+      "queryStatus": 200,
+      "queryPage": {
+        "value": "token verdict",
+        "cards": 3,
+        "first": "Token Verdict"
+      }
+    },
+    {
+      "theme": "dark",
+      "viewport": "mobile-360",
+      "homeStatus": 200,
+      "errors": [],
+      "home": {
+        "title": "Every call.One price.Proof onchain.",
+        "heroCtas": 2,
+        "ledgerRows": 4,
+        "ledgerStatuses": [
+          "HTTP",
+          "402",
+          "SIGN",
+          "200"
+        ],
+        "pulseDemo": "Illustrative · demo",
+        "cards": 6,
+        "oldBanner": false,
+        "oldEmoji": false,
+        "overflow": false,
+        "headerOverlap": false,
+        "headerNetworks": "5 CHAINS",
+        "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+        "themeSvg": true
+      },
+      "query": {
+        "url": "/?q=B20",
+        "cards": 12,
+        "meta": "33 matchesBrowse all 250 services "
+      },
+      "servicesStatus": 200,
+      "services": {
+        "cards": 24,
+        "overflow": false,
+        "title": "Every service. One protocol."
+      },
+      "queryStatus": 200,
+      "queryPage": {
+        "value": "token verdict",
+        "cards": 3,
+        "first": "Token Verdict"
+      }
+    },
+    {
+      "theme": "light",
+      "viewport": "desktop",
+      "homeStatus": 200,
+      "errors": [],
+      "home": {
+        "title": "Every call.One price.Proof onchain.",
+        "heroCtas": 2,
+        "ledgerRows": 4,
+        "ledgerStatuses": [
+          "HTTP",
+          "402",
+          "SIGN",
+          "200"
+        ],
+        "pulseDemo": "Illustrative · demo",
+        "cards": 6,
+        "oldBanner": false,
+        "oldEmoji": false,
+        "overflow": false,
+        "headerOverlap": false,
+        "headerNetworks": "BASE · ARBITRUM · ROBINHOOD · NEAR · SOLANA",
+        "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+        "themeSvg": true
+      },
+      "query": {
+        "url": "/?q=B20",
+        "cards": 12,
+        "meta": "33 matchesBrowse all 250 services "
+      },
+      "servicesStatus": 200,
+      "services": {
+        "cards": 24,
+        "overflow": false,
+        "title": "Every service. One protocol."
+      },
+      "queryStatus": 200,
+      "queryPage": {
+        "value": "token verdict",
+        "cards": 3,
+        "first": "Token Verdict"
+      }
+    },
+    {
+      "theme": "light",
+      "viewport": "mobile",
+      "homeStatus": 200,
+      "errors": [],
+      "home": {
+        "title": "Every call.One price.Proof onchain.",
+        "heroCtas": 2,
+        "ledgerRows": 4,
+        "ledgerStatuses": [
+          "HTTP",
+          "402",
+          "SIGN",
+          "200"
+        ],
+        "pulseDemo": "Illustrative · demo",
+        "cards": 6,
+        "oldBanner": false,
+        "oldEmoji": false,
+        "overflow": false,
+        "headerOverlap": false,
+        "headerNetworks": "5 CHAINS",
+        "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+        "themeSvg": true
+      },
+      "query": {
+        "url": "/?q=B20",
+        "cards": 12,
+        "meta": "33 matchesBrowse all 250 services "
+      },
+      "servicesStatus": 200,
+      "services": {
+        "cards": 24,
+        "overflow": false,
+        "title": "Every service. One protocol."
+      },
+      "queryStatus": 200,
+      "queryPage": {
+        "value": "token verdict",
+        "cards": 3,
+        "first": "Token Verdict"
+      }
+    },
+    {
+      "theme": "light",
+      "viewport": "mobile-360",
+      "homeStatus": 200,
+      "errors": [],
+      "home": {
+        "title": "Every call.One price.Proof onchain.",
+        "heroCtas": 2,
+        "ledgerRows": 4,
+        "ledgerStatuses": [
+          "HTTP",
+          "402",
+          "SIGN",
+          "200"
+        ],
+        "pulseDemo": "Illustrative · demo",
+        "cards": 6,
+        "oldBanner": false,
+        "oldEmoji": false,
+        "overflow": false,
+        "headerOverlap": false,
+        "headerNetworks": "5 CHAINS",
+        "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+        "themeSvg": true
+      },
+      "query": {
+        "url": "/?q=B20",
+        "cards": 12,
+        "meta": "33 matchesBrowse all 250 services "
+      },
+      "servicesStatus": 200,
+      "services": {
+        "cards": 24,
+        "overflow": false,
+        "title": "Every service. One protocol."
+      },
+      "queryStatus": 200,
+      "queryPage": {
+        "value": "token verdict",
+        "cards": 3,
+        "first": "Token Verdict"
+      }
+    }
+  ],
+  "lazy": {
+    "walletChunks": [
+      "static/chunks/400o1j93of1gg.js"
+    ],
+    "loadedInitially": [],
+    "loadedAfterOpen": [
+      "static/chunks/400o1j93of1gg.js"
+    ],
+    "initialResourceCount": 41,
+    "afterResourceCount": 61,
+    "metaRequests": [
+      "http://localhost:3100/api/service-meta/token-verdict"
+    ],
+    "consoleVisible": true
+  },
+  "motion": {
+    "packet": "none",
+    "node": "none"
+  }
+}

@@ -7,7 +7,7 @@ export function SiteHeader() {
   return (
     <header className="site-header">
       <Container className="site-header-inner">
-        <Link href="/" className="brand-link" aria-label="x402 Bazaar home">
+        <Link href="/" className="brand-link">
           <span className="brand-mark">402</span>
           <span className="brand-copy">
             <strong>x402 Bazaar</strong>

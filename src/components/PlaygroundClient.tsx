@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
-import type { ServiceMeta } from "./Marketplace";
+import type { ServiceMeta } from "./service-types";
 
 export default function PlaygroundClient({ services }: { services: ServiceMeta[] }) {
   const [selectedId, setSelectedId] = useState<string>("polymarket-odds");

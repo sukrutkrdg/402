@@ -1,6 +1,6 @@
 import { SERVICES } from "@/lib/services";
 import PlaygroundClient from "@/components/PlaygroundClient";
-import type { ServiceMeta } from "@/components/Marketplace";
+import type { ServiceMeta } from "@/components/service-types";
 
 export const metadata = {
   title: "API Playground & AI Console — x402 Bazaar",

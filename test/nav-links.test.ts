@@ -11,6 +11,7 @@ describe("redesigned navigation", () => {
   it("keeps every existing public page reachable", () => {
     for (const href of [
       "/",
+      "/services",
       "/app",
       "/stocks",
       "/near",
