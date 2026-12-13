@@ -57,7 +57,14 @@ export async function solTokenVerdict(params: Record<string, string>) {
   const extTypes = new Set(m.extensions.map(e => e.type));
   for (const [k, msg] of Object.entries(TERMINAL_EXT)) if (extTypes.has(k)) avoid.push(msg);
   const das = m.extensions.find(e => e.type === "defaultAccountState");
-  if (das && typeof das.state === "string" && das.state.toLowerCase() === "frozen")
+  const dasRaw = das?.state;
+  const dasState =
+    typeof dasRaw === "string"
+      ? dasRaw
+      : dasRaw && typeof dasRaw === "object" && "state" in dasRaw
+        ? (dasRaw as { state?: unknown }).state
+        : null;
+  if (typeof dasState === "string" && dasState.toLowerCase() === "frozen")
     avoid.push("Token-2022 default account state is FROZEN — new holders are frozen until the issuer thaws them (honeypot)");
   if (extTypes.has("transferFeeConfig")) caution.push("Token-2022 transfer fee (a sell tax) is set — confirm the rate before trading");
 
@@ -87,11 +94,27 @@ export async function solTokenVerdict(params: Record<string, string>) {
   // Jupiter Shield warnings.
   for (const w of shield ?? []) if (w && !caution.some(c => c.includes(w))) caution.push(`[shield] ${w}`);
 
-  const verdict: Verdict = avoid.length ? "AVOID" : caution.length ? "CAUTION" : "SAFE";
-  const reasons = (avoid.length ? avoid : caution.length ? caution : positives).slice(0, 4);
   const secondaryMissing = !rug || !sell;
+  const verdict: Verdict = avoid.length ? "AVOID" : secondaryMissing ? "UNKNOWN" : caution.length ? "CAUTION" : "SAFE";
+  const missingReasons = [
+    !sell ? "sell route" : null,
+    !rug ? "LP/rug checks" : null,
+  ].filter((x): x is string => Boolean(x));
+  const reasons = (
+    avoid.length
+      ? avoid
+      : secondaryMissing
+        ? [...caution, `${missingReasons.join(" and ")} unavailable — not verified`]
+        : caution.length
+          ? caution
+          : positives
+  ).slice(0, 4);
   const confidence: "high" | "medium" | "low" = secondaryMissing ? "medium" : "high";
   const recommendedMaxSizeUsd = verdict === "AVOID" ? 0 : null;
+  const headline =
+    verdict === "UNKNOWN"
+      ? "Not verified — sell-route or LP safety data was unavailable. Re-check before trading."
+      : HEADLINE[verdict];
 
   const short = `${mint.slice(0, 4)}…${mint.slice(-4)}`;
   const card = `${short} → ${verdict} (${confidence} confidence). ${reasons[0] ?? ""}`;
@@ -103,7 +126,7 @@ export async function solTokenVerdict(params: Record<string, string>) {
     chain: "solana",
     verdict,
     confidence,
-    headline: HEADLINE[verdict],
+    headline,
     reasons,
     recommendedMaxSizeUsd,
     detail: {
@@ -121,7 +144,7 @@ export async function solTokenVerdict(params: Record<string, string>) {
     },
     card,
     cardUrl,
-    receipt: { confidence: { band: confidence }, refundable: false },
+    receipt: { confidence: { band: confidence }, refundable: verdict === "UNKNOWN" },
     checkedAt: new Date().toISOString(),
   };
 }

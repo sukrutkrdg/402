@@ -55,6 +55,34 @@ describe("sol-token-verdict", () => {
     expect(r.recommendedMaxSizeUsd).toBe(0);
   });
 
+  it("parses the nested Token-2022 defaultAccountState frozen shape", async () => {
+    readMock.mockResolvedValue(
+      mint({ program: "spl-token-2022", extensions: [{ type: "defaultAccountState", state: { state: "frozen" } }] }),
+    );
+    const r = await solTokenVerdict({ mint: BONK });
+    expect(r.verdict).toBe("AVOID");
+    expect(r.reasons.join(" ")).toMatch(/FROZEN/);
+  });
+
+  it("returns UNKNOWN (not SAFE) when RugCheck and Jupiter are unavailable", async () => {
+    readMock.mockResolvedValue(mint());
+    rugMock.mockResolvedValue(null);
+    sellMock.mockResolvedValue(null);
+    const r = await solTokenVerdict({ mint: BONK });
+    expect(r.verdict).toBe("UNKNOWN");
+    expect(r.recommendedMaxSizeUsd).toBeNull();
+    expect(r.receipt.refundable).toBe(true);
+    expect(r.headline).not.toMatch(/a sell routes/i);
+  });
+
+  it("keeps terminal AVOID when secondary sources are unavailable", async () => {
+    readMock.mockResolvedValue(mint({ program: "spl-token-2022", extensions: [{ type: "permanentDelegate" }] }));
+    rugMock.mockResolvedValue(null);
+    sellMock.mockResolvedValue(null);
+    const r = await solTokenVerdict({ mint: BONK });
+    expect(r.verdict).toBe("AVOID");
+  });
+
   it("buyable but not sellable + freeze authority → AVOID (honeypot)", async () => {
     readMock.mockResolvedValue(mint({ freezeAuthority: "Fr33zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz" }));
     sellMock.mockResolvedValue({ sellable: false, priceImpactPct: null });
@@ -75,5 +103,6 @@ describe("sol-token-verdict", () => {
     sellMock.mockResolvedValue(null); // jupiter down
     const r = await solTokenVerdict({ mint: BONK });
     expect(r.confidence).toBe("medium");
+    expect(r.verdict).toBe("UNKNOWN");
   });
 });
