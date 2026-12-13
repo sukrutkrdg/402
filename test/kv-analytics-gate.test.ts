@@ -15,6 +15,7 @@ const { kvMock } = vi.hoisted(() => ({
     kvLRange: vi.fn(),
     kvExpire: vi.fn(),
     ttlDue: vi.fn(() => false),
+    kvBatch: vi.fn(),
   },
 }));
 vi.mock("@/lib/kv", () => kvMock);

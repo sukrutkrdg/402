@@ -11,6 +11,7 @@ const { kvMock } = vi.hoisted(() => ({
     kvSAdd: vi.fn(),
     kvSMembers: vi.fn(),
     kvPipeline: vi.fn(),
+    kvBatch: vi.fn(),
     kvConfigured: vi.fn(),
     kvHIncrBy: vi.fn(),
     kvHGetAll: vi.fn(),

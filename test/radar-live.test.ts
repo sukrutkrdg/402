@@ -16,6 +16,7 @@ const { store, lists, sets, hashes } = vi.hoisted(() => ({
 vi.mock("@/lib/kv", () => ({
   kvConfigured: () => true,
   kvGet: vi.fn(async (k: string) => store.get(k) ?? null),
+  kvGetMany: vi.fn(async (keys: string[]) => keys.map((k) => store.get(k) ?? null)),
   kvSet: vi.fn(async (k: string, v: string) => void store.set(k, v)),
   kvIncrBy: vi.fn(async (k: string, by: number) => {
     const n = Number(store.get(k) ?? 0) + by;
