@@ -1,3 +1,5 @@
+import { Satellite } from "lucide-react";
+import { PageHero } from "@/components/ui/PageHero";
 import { SERVICES } from "@/lib/services";
 import { MAX_CHILDREN } from "@/lib/fleet";
 import FleetClient from "./FleetClient";
@@ -14,27 +16,27 @@ export default function FleetPage() {
     .sort();
 
   return (
-    <div className="flex flex-col gap-8">
-      <section className="flex flex-col gap-2">
-        <span className="pill w-fit">🛰️ Fleet</span>
-        <h1 className="text-3xl font-bold tracking-tight">One balance, many agents, hard limits.</h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-gray-400">
-          Issue a child token per agent. Each one spends from your prepaid credit balance — nothing new is
-          bought — but only up to the daily cap you set (UTC day), optionally only below a per-call price and
-          only on the services you list. Pause or delete a child and it is refused, uncharged, on its next call.
-          Up to {MAX_CHILDREN} children per balance.
-        </p>
-        <p className="max-w-2xl text-xs leading-relaxed text-gray-500">
+    <div className="flex flex-col">
+      <PageHero
+        icon={Satellite}
+        eyebrow="Fleet"
+        title="One balance, many agents, hard limits."
+        description={
+          <>
+            Issue a child token per agent. Each one spends from your prepaid credit balance — nothing new is
+            bought — but only up to the daily cap you set (UTC day), optionally only below a per-call price and
+            only on the services you list. Pause or delete a child and it is refused, uncharged, on its next call.
+            Up to {MAX_CHILDREN} children per balance.
+          </>
+        }
+      >
+        <p className="page-small page-muted">
           Your parent token is kept in this page&apos;s memory only and is sent nowhere but this site&apos;s{" "}
-          <code className="text-sky-300">/api/credits/fleet</code> endpoints, in a header. Reloading the page
+          <code className="codechip">/api/credits/fleet</code> endpoints, in a header. Reloading the page
           forgets it. No credit token yet?{" "}
-          <a className="text-sky-400 hover:underline" href="/credits">
-            Buy one
-          </a>
-          .
+          <a className="page-link" href="/credits">Buy one</a>.
         </p>
-      </section>
-
+      </PageHero>
       <FleetClient serviceIds={serviceIds} />
     </div>
   );
