@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>402 — Token inspection prototype</title>
+  <link rel="stylesheet" href="style.css" />
+  <script>try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t;else if(!document.documentElement.dataset.theme)document.documentElement.dataset.theme='light'}catch(e){if(!document.documentElement.dataset.theme)document.documentElement.dataset.theme='light'}</script>
+</head>
+<body>
+  <div class="topline"><div class="shell"><span>402 / Token inspection</span><span>Decision before signature</span></div></div>
+  <header class="header"><div class="shell nav">
+    <a class="brand" href="index.html"><span class="mark">402</span><span>x402 Bazaar<small>Machine trust, metered</small></span></a>
+    <nav class="links" aria-label="Primary"><a href="index.html">Product</a><a href="index.html#protocol">Agents</a><a href="index.html#index">Developers</a></nav>
+    <div class="nav-actions"><button class="icon-btn" data-theme-toggle aria-label="Toggle theme">◐</button><a class="btn btn-secondary" href="index.html#index">Index</a><a class="btn btn-primary" href="check.html">Check token</a></div>
+  </div></header>
+  <main class="shell">
+    <section class="check-hero"><div class="section-index">Token safety / Base</div><h1>Inspect first.<br /><em>Sign second.</em></h1><p class="lead">One address in, a structured safety decision out. The result is designed for an agent to parse before it moves value.</p></section>
+    <div class="check-grid">
+      <section class="form-sheet">
+        <div class="form-row"><label for="token">Token contract</label><input id="token" value="0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed" spellcheck="false" /></div>
+        <div class="form-row"><label for="check">Check</label><input id="check" value="token-verdict · 0.03 USDC" readonly /></div>
+        <a class="btn btn-primary" href="#result">Inspect token →</a>
+        <p class="note">Prototype only. No API call, wallet connection or payment is made.</p>
+        <div class="decision-meta"><div><span>Output</span><b>SAFE / CAUTION / AVOID / UNKNOWN</b></div><div><span>Settlement</span><b>Base · USDC</b></div></div>
+      </section>
+      <section class="result-sheet" id="result">
+        <div class="section-index">Sample response · demo</div>
+        <h2>SAFE<span class="verdict safe">verified</span></h2>
+        <div class="address">0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed</div>
+        <div class="decision-meta"><div><span>Confidence</span><b>High</b></div><div><span>Network</span><b>Base</b></div><div><span>Checks</span><b>Applicable checks passed</b></div><div><span>Proof</span><b>Settlement + signature</b></div></div>
+        <p class="note">Illustrative only. In production, UNKNOWN is neutral gray; STOP is red; CAUTION is amber.</p>
+      </section>
+    </div>
+  </main>
+  <footer class="footer"><div class="shell footer-inner"><span>402 / Agent commerce, with receipts</span><nav><a href="index.html">Home</a><a href="#">Catalog</a><a href="#">Docs</a><a href="#">Status</a></nav></div></footer>
+  <script>document.querySelector('[data-theme-toggle]').addEventListener('click',()=>{const next=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=next;try{localStorage.setItem('theme',next)}catch(e){}});</script>
+</body>
+</html>

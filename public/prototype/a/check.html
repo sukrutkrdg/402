@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>402 — Token check prototype</title>
+  <link rel="stylesheet" href="style.css" />
+  <script>try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t;else if(!document.documentElement.dataset.theme)document.documentElement.dataset.theme='dark'}catch(e){if(!document.documentElement.dataset.theme)document.documentElement.dataset.theme='dark'}</script>
+</head>
+<body>
+  <header class="header">
+    <div class="shell nav">
+      <a class="brand" href="index.html"><span class="mark">402</span><span>x402 Bazaar<small>Agent API network</small></span></a>
+      <nav class="links" aria-label="Primary"><a href="index.html">Product</a><a href="index.html#agents">Agents</a><a href="index.html#developers">Developers</a></nav>
+      <div class="nav-actions"><button class="icon-btn" data-theme-toggle aria-label="Toggle theme">◐</button><a class="btn btn-secondary" href="index.html#catalog">Browse APIs</a><a class="btn btn-primary" href="check.html">Check a token →</a></div>
+    </div>
+  </header>
+  <main class="shell check-wrap">
+    <div class="check-head"><div class="eyebrow">Token safety · one call</div><h1>Know the risk<br />before the <span>trade.</span></h1><p class="lead">A structured verdict from the same catalog agents call over x402. No wallet needed to preview this interface.</p></div>
+    <div class="check-panel">
+      <section class="form-card">
+        <div class="field"><label for="token">Base token address</label><input id="token" value="0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed" spellcheck="false" /></div>
+        <div class="field"><label for="service">Service</label><input id="service" value="token-verdict · $0.03 · SAFE / CAUTION / AVOID / UNKNOWN" readonly /></div>
+        <a class="btn btn-primary" href="#result">Run token check →</a>
+        <p class="hint">Prototype only. This button does not call the API or request a wallet signature.</p>
+        <div class="checks"><div><span>Decision</span><b>Structured JSON</b></div><div><span>Settlement</span><b>USDC on Base</b></div><div><span>Receipt</span><b>Onchain proof</b></div></div>
+      </section>
+      <section class="result" id="result">
+        <div class="result-top"><h3>token-verdict</h3><span class="verdict safe">SAFE</span></div>
+        <div class="result-address">0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed</div>
+        <div class="result-grid"><div><span>Confidence</span><b>High</b></div><div><span>Network</span><b>Base</b></div><div><span>Checks</span><b>All applicable</b></div><div><span>Max size</span><b>Shown when known</b></div></div>
+        <div class="checks"><div><span>Mint authority</span><b>Renounced</b></div><div><span>Sell route</span><b>Verified</b></div><div><span>Holder concentration</span><b>Observed</b></div></div>
+        <p class="hint">Illustrative sample only — not a live API response. UNKNOWN always renders neutral gray.</p>
+      </section>
+    </div>
+  </main>
+  <footer class="shell footer"><div class="footer-inner"><span>© 2026 x402 Bazaar</span><nav><a href="index.html">Home</a><a href="#">API catalog</a><a href="#">Docs</a><a href="#">Status</a></nav></div></footer>
+  <script>document.querySelector('[data-theme-toggle]').addEventListener('click',()=>{const next=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=next;try{localStorage.setItem('theme',next)}catch(e){}});</script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>402 — Verifiable machine economy</title>
+  <link rel="stylesheet" href="style.css" />
+  <script>try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t;else if(!document.documentElement.dataset.theme)document.documentElement.dataset.theme='dark'}catch(e){if(!document.documentElement.dataset.theme)document.documentElement.dataset.theme='dark'}</script>
+</head>
+<body>
+  <header class="header">
+    <div class="shell nav">
+      <a class="brand" href="index.html"><span class="mark">402</span><span>x402 Bazaar<small>Agent API network</small></span></a>
+      <nav class="links" aria-label="Primary">
+        <a class="active" href="index.html">Product</a>
+        <a href="#agents">Agents</a>
+        <a href="#developers">Developers</a>
+      </nav>
+      <div class="nav-actions">
+        <button class="icon-btn" data-theme-toggle aria-label="Toggle theme">◐</button>
+        <a class="btn btn-secondary" href="#catalog">Browse APIs</a>
+        <a class="btn btn-primary" href="check.html">Check a token →</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero">
+      <div>
+        <div class="eyebrow">Verifiable agent commerce</div>
+        <h1>Every call.<br />One <span>price.</span><br />Proof onchain.</h1>
+        <p class="lead">Pay-per-call APIs for AI agents. Token safety, market intelligence and machine-readable data, settled in USDC through x402 — no account, no API key.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="check.html">Run a token check →</a>
+          <a class="btn btn-secondary" href="#developers">Integrate in 3 steps</a>
+        </div>
+        <div class="micro">BASE · SOLANA · ARBITRUM · NEAR &nbsp;/&nbsp; MCP READY</div>
+      </div>
+
+      <div class="pulse" aria-label="Illustrative x402 payment network visualization">
+        <div class="pulse-head"><span>NETWORK PULSE</span><span class="demo-tag">Illustrative · demo</span></div>
+        <svg viewBox="0 0 480 285" role="img" aria-label="Abstract payment and verdict network">
+          <defs>
+            <linearGradient id="line" x1="0" x2="1"><stop stop-color="#2f6bff" stop-opacity=".08"/><stop offset=".5" stop-color="#2f6bff" stop-opacity=".7"/><stop offset="1" stop-color="#38d996" stop-opacity=".1"/></linearGradient>
+            <filter id="glow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+          </defs>
+          <g stroke="url(#line)" stroke-width="1" fill="none">
+            <path d="M52 148 L154 75 L257 142 L366 64 L434 136" />
+            <path d="M52 148 L154 220 L257 142 L366 224 L434 136" />
+            <path d="M154 75 L154 220 M257 142 L366 224 M366 64 L366 224" opacity=".45" />
+          </g>
+          <path class="packet" d="M52 148 L154 75 L257 142 L366 64 L434 136" stroke="#79a5ff" stroke-width="2" stroke-dasharray="4 14" fill="none" />
+          <g filter="url(#glow)">
+            <circle class="node" cx="52" cy="148" r="7" fill="#2f6bff" />
+            <circle class="node" cx="154" cy="75" r="6" fill="#38d996" />
+            <circle class="node" cx="154" cy="220" r="6" fill="#f4b860" />
+            <circle class="node" cx="257" cy="142" r="10" fill="#2f6bff" />
+            <circle class="node" cx="366" cy="64" r="6" fill="#38d996" />
+            <circle class="node" cx="366" cy="224" r="6" fill="#ff6b7a" />
+            <circle class="node" cx="434" cy="136" r="7" fill="#98a2b3" />
+          </g>
+          <g font-family="monospace" font-size="9" fill="currentColor" opacity=".62">
+            <text x="30" y="172">agent</text><text x="126" y="55">x402</text><text x="122" y="246">usdc</text>
+            <text x="228" y="169">verdict</text><text x="342" y="45">safe</text><text x="340" y="249">stop</text>
+            <text x="410" y="162">receipt</text>
+          </g>
+        </svg>
+        <div class="pulse-foot"><div><b>01</b><span>call</span></div><div><b>402</b><span>price</span></div><div><b>✓</b><span>proof</span></div></div>
+      </div>
+    </section>
+
+    <div class="trust"><span>USDC settlement</span><span>MCP ready</span><span>Signed responses</span><span>Builder Codes</span><span>No API keys</span></div>
+
+    <section class="section" id="agents">
+      <div class="section-head"><div><div class="kicker">01 / Agent flow</div><h2>From intent to answer<br />in one HTTP flow.</h2></div><p>An agent requests a resource, receives a price, signs the payment and retries with proof. No dashboard, account or shared secret.</p></div>
+      <div class="steps">
+        <article class="step"><b>01</b><h3>Request</h3><p>Call any catalog endpoint. The server answers with an x402 v2 challenge and the exact USDC price.</p></article>
+        <article class="step"><b>02</b><h3>Authorize</h3><p>The agent signs a scoped payment authorization from its own wallet. Keys never leave the client.</p></article>
+        <article class="step"><b>03</b><h3>Receive proof</h3><p>The paid response arrives with onchain settlement and a verifiable receipt. No subscription trail.</p></article>
+      </div>
+    </section>
+
+    <section class="section" id="developers">
+      <div class="section-head"><div><div class="kicker">02 / Decision surface</div><h2>Machine-readable trust,<br />not a black box.</h2></div><p>One call returns a structured verdict, the observed reasons and the exact settlement proof. Your agent can branch without parsing prose.</p></div>
+      <div class="proof">
+        <div class="code"><div class="code-top"><span>terminal</span><span>copy</span></div><pre><span class="tok-muted">$</span> curl https://402.com.tr/api/x402/token-verdict \
+  -d address=0x4ed4…f36d
+
+<span class="tok-green">HTTP 402</span> <span class="tok-muted">→ sign 0.03 USDC → retry</span>
+
+{
+  <span class="tok-blue">"verdict"</span>: <span class="tok-green">"SAFE"</span>,
+  <span class="tok-blue">"confidence"</span>: <span class="tok-green">"high"</span>,
+  <span class="tok-blue">"reasons"</span>: [<span class="tok-green">"all applicable checks passed"</span>]
+}</pre></div>
+        <div class="result">
+          <div class="result-top"><h3>token-verdict</h3><span class="verdict safe">SAFE</span></div>
+          <div class="result-address">0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed</div>
+          <div class="result-grid"><div><span>Confidence</span><b>High</b></div><div><span>Settlement</span><b>0.03 USDC</b></div><div><span>Network</span><b>Base</b></div><div><span>Response</span><b>Signed</b></div></div>
+          <p class="hint">Illustrative response for layout review. No API call was made from this prototype.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="catalog">
+      <div class="section-head"><div><div class="kicker">03 / Catalog</div><h2>One network.<br />250 callable services.</h2></div><p>Safety, onchain forensics, market data, business utilities and AI reports. Discoverable over HTTP, MCP or the SDKs.</p></div>
+      <div class="catalog">
+        <article class="service"><div class="service-top"><span class="service-icon">TV</span><span class="price">$0.03</span></div><h3>Token Verdict</h3><p>One decision for any Base token: SAFE, CAUTION, AVOID or UNKNOWN.</p><div class="tags"><span>base</span><span>safety</span></div></article>
+        <article class="service"><div class="service-top"><span class="service-icon">SG</span><span class="price">$0.03</span></div><h3>Sign Guard</h3><p>Decode transaction intent and inspect nested smart-account batches before signing.</p><div class="tags"><span>wallet</span><span>calldata</span></div></article>
+        <article class="service"><div class="service-top"><span class="service-icon">B20</span><span class="price">$0.10</span></div><h3>B20 Pre-Trade Gate</h3><p>Protocol-level freeze, seize, pause and mint-power checks for Base-native tokens.</p><div class="tags"><span>base</span><span>b20</span></div></article>
+        <article class="service"><div class="service-top"><span class="service-icon">BB</span><span class="price">$0.002</span></div><h3>Base Block</h3><p>Raw block height, hash, gas, base fee and transaction count from Base.</p><div class="tags"><span>rpc</span><span>data</span></div></article>
+        <article class="service"><div class="service-top"><span class="service-icon">NI</span><span class="price">$0.03</span></div><h3>NEAR Token Safety</h3><p>NEP-141 safety signals and account context for agents operating on NEAR.</p><div class="tags"><span>near</span><span>safety</span></div></article>
+        <article class="service"><div class="service-top"><span class="service-icon">MCP</span><span class="price">open</span></div><h3>Agent Integrations</h3><p>Use the catalog from MCP, AgentKit, LangChain, ElizaOS or plain HTTP.</p><div class="tags"><span>mcp</span><span>sdk</span></div></article>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="cta"><div><h2>Give your agent a trust layer.</h2><p>Start with one token check. No signup, no API key, no subscription.</p></div><a class="btn btn-primary" href="check.html">Check a token →</a></div>
+    </section>
+  </main>
+
+  <footer class="shell footer"><div class="footer-inner"><span>© 2026 x402 Bazaar · USDC settlement · ERC-8021 attribution</span><nav><a href="#catalog">Catalog</a><a href="#agents">Agents</a><a href="#developers">Developers</a><a href="#">Status</a><a href="#">Docs</a></nav></div></footer>
+  <script>document.querySelector('[data-theme-toggle]').addEventListener('click',()=>{const next=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=next;try{localStorage.setItem('theme',next)}catch(e){}});</script>
+</body>
+</html>

@@ -1,0 +1,706 @@
+[
+  {
+    "name": "home",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "token-check",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/app",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "agents",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/agents",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "credits",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/credits",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "credit",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/credit",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "dashboard",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/dashboard",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "embed",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/embed",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "fleet",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/fleet",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "leaderboard",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/leaderboard",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "near",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/near",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "playground",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/playground",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "privacy",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/privacy",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "radar",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/radar",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "scout",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/scout",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "stats",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/stats",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "status",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/status",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "stocks",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/stocks",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "stocks-first-corporate-action",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/stocks/first-corporate-action",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "swap",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/swap",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "terminal",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/terminal",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "terms",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/terms",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "workflows",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/workflows",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "home",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "token-check",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/app",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "agents",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/agents",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "credits",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/credits",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "credit",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/credit",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "dashboard",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/dashboard",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "embed",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/embed",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "fleet",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/fleet",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "leaderboard",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/leaderboard",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "near",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/near",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "playground",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/playground",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "privacy",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/privacy",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "radar",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/radar",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "scout",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/scout",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "stats",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/stats",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "status",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/status",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "stocks",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/stocks",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "stocks-first-corporate-action",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/stocks/first-corporate-action",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "swap",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/swap",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "terminal",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/terminal",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "terms",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/terms",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "workflows",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/workflows",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "home",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "token-check",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/app",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "agents",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/agents",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "credits",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/credits",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "credit",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/credit",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "dashboard",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/dashboard",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "embed",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/embed",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "fleet",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/fleet",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "leaderboard",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/leaderboard",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "near",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/near",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "playground",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/playground",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "privacy",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/privacy",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "radar",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/radar",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "scout",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/scout",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "stats",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/stats",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "status",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/status",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "stocks",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/stocks",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "stocks-first-corporate-action",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/stocks/first-corporate-action",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "swap",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/swap",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "terminal",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/terminal",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "terms",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/terms",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "workflows",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/workflows",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "home",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "token-check",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/app",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "agents",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/agents",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "credits",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/credits",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "credit",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/credit",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "dashboard",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/dashboard",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "embed",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/embed",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "fleet",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/fleet",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "leaderboard",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/leaderboard",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "near",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/near",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "playground",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/playground",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "privacy",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/privacy",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "radar",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/radar",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "scout",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/scout",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "stats",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/stats",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "status",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/status",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "stocks",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/stocks",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "stocks-first-corporate-action",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/stocks/first-corporate-action",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "swap",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/swap",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "terminal",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/terminal",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "terms",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/terms",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "workflows",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/workflows",
+    "status": 200,
+    "errors": []
+  }
+]
