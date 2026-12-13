@@ -9,6 +9,7 @@ import { readHealth, readFailures } from "@/lib/health";
 import { snapshot } from "@/lib/snapshot";
 import { SERVICES } from "@/lib/services";
 import { goPlusAuthState } from "@/lib/goplus-auth";
+import { getConfig } from "@/lib/config";
 
 // Live KV-backed health: render on demand, never prerender at build (a build-time
 // prerender depends on Upstash being up — see api/leaderboard). The Cache-Control
@@ -20,6 +21,7 @@ export async function GET() {
   // On a cold instance during a KV outage there is no last-good snapshot, so the
   // read rethrows; answer with a 200 "degraded" rather than a 500 error page so
   // agents (and the owner dashboard) still get something readable.
+  const { appBuilderCode } = getConfig();
   try {
     const { value, stale } = await snapshot("api:status", 300_000, async () =>
       Promise.all([readHealth(7), readFailures(), goPlusAuthState()]),
@@ -37,6 +39,7 @@ export async function GET() {
   return NextResponse.json(
     {
       ...(stale ? { stale: true } : {}),
+      appBuilderCode,
       window: { from: h.from, to: h.to, days: 7 },
       overall: { calls: services.reduce((s, x) => s + x.calls, 0), successPct: ok + fail ? +((ok / (ok + fail)) * 100).toFixed(1) : null },
       method: "Recorded on every handler run. successPct = answered ÷ (answered + our failures); a refused input (400) is the caller's and not counted. Latency is the bucket holding the median / 90th-percentile answered call. recentFailureReasons: the most frequent of the last 200 failures across all services, as the caller saw them.",
@@ -49,7 +52,7 @@ export async function GET() {
     );
   } catch {
     return NextResponse.json(
-      { degraded: true, error: "health data temporarily unavailable", window: null, overall: { calls: 0, successPct: null }, services: [] },
+      { degraded: true, error: "health data temporarily unavailable", window: null, overall: { calls: 0, successPct: null }, services: [], appBuilderCode },
       { status: 200, headers: { "cache-control": "no-store" } },
     );
   }

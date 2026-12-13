@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import "./globals.css";
+import { Geist, Geist_Mono } from "next/font/google";
 import { getBaseAppId, getSiteUrl } from "@/lib/config";
 import FarcasterReady from "@/components/FarcasterReady";
-import HeaderNav from "@/components/HeaderNav";
+import { SiteHeader } from "@/components/ui/Header";
+import { SiteFooter } from "@/components/ui/Footer";
 
+const geistSans = Geist({ subsets: ["latin"], variable: "--font-geist-sans", display: "swap" });
+const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
 const baseAppId = getBaseAppId();
 const SITE_URL = getSiteUrl();
 
@@ -61,7 +64,7 @@ export const viewport = { themeColor: "#0052ff" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
       <head>
         <meta name="color-scheme" content="light dark" />
         {/* Google AdSense. Kept as a plain tag (not next/script) so it lands in the
@@ -120,78 +123,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           }}
         />
       </head>
-      <body className="min-h-screen antialiased">
+<body className="min-h-screen antialiased">
         <FarcasterReady />
-        <header className="site-header sticky top-0 z-20 border-b backdrop-blur">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-5 sm:py-3.5">
-            {/* shrink-0 + nowrap: globals.css sets `* { min-width: 0 }`, so without
-                these the logo is the flex item that gets squeezed in narrow mini-app
-                webviews and "Base · NEAR" breaks one letter per line. The nav is the
-                part that should give way — it scrolls horizontally instead. */}
-            <Link href="/" className="flex shrink-0 items-center gap-2.5">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-base-blue to-[#0036aa] shadow-md shadow-base-blue/30">
-                <span className="grid h-5 w-5 place-items-center rounded-full bg-gradient-to-b from-white to-[#cfddff] text-[8px] font-black leading-none tracking-tighter text-[#0046e6] shadow-inner">
-                  402
-                </span>
-              </span>
-              <div className="whitespace-nowrap leading-tight">
-                <div className="text-sm font-bold tracking-tight">x402 Bazaar</div>
-                <div className="text-[10px] uppercase tracking-widest text-gray-500">
-                  Base · Arbitrum · Robinhood · NEAR · Solana
-                </div>
-              </div>
-            </Link>
-            <HeaderNav />
-          </div>
-        </header>
+        <SiteHeader />
         <main className="mx-auto max-w-6xl px-5 py-8">{children}</main>
-        <footer className="mx-auto max-w-6xl px-5 py-10 text-center text-xs text-gray-500">
-          <p>Built with x402 v2 + Base Builder Codes (ERC-8021). Payments settle in USDC on Base mainnet; NEAR agents can pay from NEAR via NEAR Intents.</p>
-          <p className="mt-2">
-            Contact:{" "}
-            <a className="text-sky-400 hover:underline" href="mailto:sukrutkrdg@gmail.com">
-              sukrutkrdg@gmail.com
-            </a>{" "}
-            ·{" "}
-            <a className="text-sky-400 hover:underline" href="https://x.com/sukrutkrdg" target="_blank" rel="noreferrer">
-              X @sukrutkrdg
-            </a>{" "}
-            ·{" "}
-            <a className="text-sky-400 hover:underline" href="https://t.me/Bazaar402_bot">
-              Telegram bot
-            </a>{" "}
-            ·{" "}
-            <a className="text-sky-400 hover:underline" href="https://t.me/x402scout">
-              Token radar
-            </a>{" "}
-            ·{" "}
-            <a className="text-sky-400 hover:underline" href="/status">
-              Status
-            </a>{" "}
-            ·{" "}
-            <a className="text-sky-400 hover:underline" href="https://github.com/sukrutkrdg/x402-bazaar-mcp" target="_blank" rel="noreferrer">
-              GitHub
-            </a>
-          </p>
-          <p className="mt-2">
-            <a className="text-sky-400 hover:underline" href="/embed">For platforms · Embed</a>{" "}
-            ·{" "}
-            <a className="text-sky-400 hover:underline" href="/terms">Terms</a>{" "}
-            ·{" "}
-            <a className="text-sky-400 hover:underline" href="/privacy">Privacy</a>
-          </p>
-          <p className="mt-4 flex justify-center">
-            <a href="https://agentcharts.xyz/sellers/402.com.tr/" target="_blank" rel="noreferrer" aria-label="402.com.tr on Agent Charts">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="https://agentcharts.xyz/badges/402.com.tr/compact-dark.svg"
-                height={40}
-                loading="lazy"
-                alt="402.com.tr on Agent Charts, ranked weekly by AI-agent spend"
-              />
-            </a>
-          </p>
-        </footer>
+        <SiteFooter />
       </body>
     </html>
   );

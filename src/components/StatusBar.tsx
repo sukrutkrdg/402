@@ -37,9 +37,11 @@ export default function StatusBar({ status }: { status: StatusInfo | null }) {
         <span className="h-2 w-2 rounded-full bg-emerald-400" />
         Live on Base mainnet
       </span>
-      <span className="text-gray-400">
-        Builder Code <code className="codechip">{status.appBuilderCode}</code>
-      </span>
+      {status.appBuilderCode ? (
+        <span className="text-gray-400">
+          Builder Code <code className="codechip">{status.appBuilderCode}</code>
+        </span>
+      ) : null}
       <span className="text-gray-500">Payments attributed onchain (ERC-8021)</span>
     </div>
   );

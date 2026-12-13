@@ -1,0 +1,358 @@
+[
+  {
+    "name": "design-system",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/design-system",
+    "status": 200,
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\desktop\\design-system-top.png"
+      },
+      {
+        "type": "full-page",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\desktop\\design-system.png"
+      }
+    ]
+  },
+  {
+    "name": "home",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/",
+    "status": 200,
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\desktop\\home-top.png"
+      },
+      {
+        "type": "ai-section",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\desktop\\home-ai.png"
+      },
+      {
+        "type": "status",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\desktop\\home-status.png"
+      },
+      {
+        "type": "b20-card",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\desktop\\home-b20.png"
+      },
+      {
+        "type": "full-page",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\desktop\\home.png"
+      }
+    ],
+    "readySelectors": [
+      "ai-cards",
+      "live-status",
+      "b20-cards"
+    ]
+  },
+  {
+    "name": "token-check",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/app",
+    "status": 200,
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\desktop\\token-check-top.png"
+      },
+      {
+        "type": "full-page",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\desktop\\token-check.png"
+      }
+    ]
+  },
+  {
+    "name": "agents",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/agents",
+    "status": 200,
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\desktop\\agents-top.png"
+      },
+      {
+        "type": "full-page",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\desktop\\agents.png"
+      }
+    ]
+  },
+  {
+    "name": "design-system",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/design-system",
+    "status": 200,
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\mobile\\design-system-top.png"
+      },
+      {
+        "type": "full-page",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\mobile\\design-system.png"
+      }
+    ]
+  },
+  {
+    "name": "home",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/",
+    "status": 200,
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\mobile\\home-top.png"
+      },
+      {
+        "type": "ai-section",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\mobile\\home-ai.png"
+      },
+      {
+        "type": "status",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\mobile\\home-status.png"
+      },
+      {
+        "type": "b20-card",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\mobile\\home-b20.png"
+      },
+      {
+        "type": "full-page",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\mobile\\home.png"
+      }
+    ],
+    "readySelectors": [
+      "ai-cards",
+      "live-status",
+      "b20-cards"
+    ]
+  },
+  {
+    "name": "token-check",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/app",
+    "status": 200,
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\mobile\\token-check-top.png"
+      },
+      {
+        "type": "full-page",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\mobile\\token-check.png"
+      }
+    ]
+  },
+  {
+    "name": "agents",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/agents",
+    "status": 200,
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\mobile\\agents-top.png"
+      },
+      {
+        "type": "full-page",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\dark\\mobile\\agents.png"
+      }
+    ]
+  },
+  {
+    "name": "design-system",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/design-system",
+    "status": 200,
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\desktop\\design-system-top.png"
+      },
+      {
+        "type": "full-page",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\desktop\\design-system.png"
+      }
+    ]
+  },
+  {
+    "name": "home",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/",
+    "status": 200,
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\desktop\\home-top.png"
+      },
+      {
+        "type": "ai-section",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\desktop\\home-ai.png"
+      },
+      {
+        "type": "status",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\desktop\\home-status.png"
+      },
+      {
+        "type": "b20-card",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\desktop\\home-b20.png"
+      },
+      {
+        "type": "full-page",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\desktop\\home.png"
+      }
+    ],
+    "readySelectors": [
+      "ai-cards",
+      "live-status",
+      "b20-cards"
+    ]
+  },
+  {
+    "name": "token-check",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/app",
+    "status": 200,
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\desktop\\token-check-top.png"
+      },
+      {
+        "type": "full-page",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\desktop\\token-check.png"
+      }
+    ]
+  },
+  {
+    "name": "agents",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/agents",
+    "status": 200,
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\desktop\\agents-top.png"
+      },
+      {
+        "type": "full-page",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\desktop\\agents.png"
+      }
+    ]
+  },
+  {
+    "name": "design-system",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/design-system",
+    "status": 200,
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\mobile\\design-system-top.png"
+      },
+      {
+        "type": "full-page",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\mobile\\design-system.png"
+      }
+    ]
+  },
+  {
+    "name": "home",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/",
+    "status": 200,
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\mobile\\home-top.png"
+      },
+      {
+        "type": "ai-section",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\mobile\\home-ai.png"
+      },
+      {
+        "type": "status",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\mobile\\home-status.png"
+      },
+      {
+        "type": "b20-card",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\mobile\\home-b20.png"
+      },
+      {
+        "type": "full-page",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\mobile\\home.png"
+      }
+    ],
+    "readySelectors": [
+      "ai-cards",
+      "live-status",
+      "b20-cards"
+    ]
+  },
+  {
+    "name": "token-check",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/app",
+    "status": 200,
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\mobile\\token-check-top.png"
+      },
+      {
+        "type": "full-page",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\mobile\\token-check.png"
+      }
+    ]
+  },
+  {
+    "name": "agents",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/agents",
+    "status": 200,
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\mobile\\agents-top.png"
+      },
+      {
+        "type": "full-page",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase1\\light\\mobile\\agents.png"
+      }
+    ]
+  }
+]
