@@ -6,9 +6,44 @@ const { lookupMock } = vi.hoisted(() => ({ lookupMock: vi.fn() }));
 vi.mock("node:dns/promises", () => ({ lookup: lookupMock }));
 
 import { assertSafeWebhook } from "@/lib/alerts";
+import { isPrivateIp } from "@/lib/ssrf";
+
+describe("isPrivateIp", () => {
+  it.each([
+    "::ffff:127.0.0.1",
+    "::ffff:169.254.169.254",
+    "::ffff:7f00:1",
+    "::ffff:a9fe:a9fe",
+    "64:ff9b::7f00:1",
+    "::127.0.0.1",
+    "fe80::1",
+    "fc00::1",
+    "ff02::1",
+    "2001:db8::1",
+    "224.0.0.1",
+    "255.255.255.255",
+  ])("classifies %s as private", (ip) => {
+    expect(isPrivateIp(ip)).toBe(true);
+  });
+
+  it.each(["8.8.8.8", "::ffff:8.8.8.8", "2606:4700:4700::1111"])("allows public %s", (ip) => {
+    expect(isPrivateIp(ip)).toBe(false);
+  });
+});
 
 describe("assertSafeWebhook (SSRF guard)", () => {
   beforeEach(() => lookupMock.mockReset());
+
+  it.each([
+    "https://[::ffff:127.0.0.1]/hook",
+    "https://[::ffff:169.254.169.254]/hook",
+    "https://[::ffff:7f00:1]/hook",
+    "https://[64:ff9b::7f00:1]/hook",
+    "https://[::127.0.0.1]/hook",
+    "https://[fe80::1]/hook",
+  ])("rejects normalized IPv6 private literal %s", async (url) => {
+    await expect(assertSafeWebhook(url)).rejects.toThrow(/private\/internal/);
+  });
 
   it("rejects non-https URLs", async () => {
     await expect(assertSafeWebhook("http://example.com/hook")).rejects.toThrow();

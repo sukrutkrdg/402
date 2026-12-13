@@ -11,23 +11,80 @@ import "server-only";
 import net from "node:net";
 import { lookup } from "node:dns/promises";
 
+const V4_BLOCKED = new net.BlockList();
+for (const [network, prefix] of [
+  ["0.0.0.0", 8],
+  ["10.0.0.0", 8],
+  ["100.64.0.0", 10],
+  ["127.0.0.0", 8],
+  ["169.254.0.0", 16],
+  ["172.16.0.0", 12],
+  ["192.168.0.0", 16],
+  ["224.0.0.0", 4],
+] as const) {
+  V4_BLOCKED.addSubnet(network, prefix, "ipv4");
+}
+V4_BLOCKED.addAddress("255.255.255.255", "ipv4");
+
+const V6_BLOCKED = new net.BlockList();
+for (const [network, prefix] of [
+  ["::", 96],
+  ["64:ff9b::", 96],
+  ["fc00::", 7],
+  ["fe80::", 10],
+  ["ff00::", 8],
+  ["2001:db8::", 32],
+] as const) {
+  V6_BLOCKED.addSubnet(network, prefix, "ipv6");
+}
+
+function ipv6Bytes(ip: string): number[] | null {
+  let input = ip.toLowerCase().split("%")[0];
+  if (!input.includes(":")) return null;
+
+  if (input.includes(".")) {
+    const at = input.lastIndexOf(":");
+    if (at < 0) return null;
+    const parts = input.slice(at + 1).split(".");
+    if (parts.length !== 4 || parts.some((p) => !/^\d{1,3}$/.test(p) || Number(p) > 255)) return null;
+    const n = parts.map(Number);
+    input = `${input.slice(0, at + 1)}${((n[0] << 8) | n[1]).toString(16)}:${((n[2] << 8) | n[3]).toString(16)}`;
+  }
+
+  const halves = input.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  if ([...left, ...right].some((g) => !/^[0-9a-f]{1,4}$/.test(g))) return null;
+
+  const missing = 8 - left.length - right.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const groups = [...left, ...Array<string>(missing).fill("0"), ...right];
+  if (groups.length !== 8) return null;
+
+  return groups.flatMap((g) => {
+    const n = parseInt(g, 16);
+    return [n >>> 8, n & 255];
+  });
+}
+
+function ipv6String(bytes: number[]): string {
+  const groups: string[] = [];
+  for (let i = 0; i < 16; i += 2) groups.push(((bytes[i] << 8) | bytes[i + 1]).toString(16));
+  return groups.join(":");
+}
+
 /** True if an IP literal is in a private / loopback / link-local / metadata range. */
 export function isPrivateIp(ip: string): boolean {
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split(".").map(Number);
-    if (a === 10 || a === 127 || a === 0) return true;
-    if (a === 169 && b === 254) return true; // link-local + cloud metadata (169.254.169.254)
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
-    return false;
-  }
-  const lower = ip.toLowerCase();
-  if (lower === "::1" || lower === "::") return true;
-  if (lower.startsWith("::ffff:")) return isPrivateIp(lower.replace("::ffff:", "")); // IPv4-mapped
-  if (lower.startsWith("fc") || lower.startsWith("fd")) return true; // unique-local fc00::/7
-  if (lower.startsWith("fe80")) return true; // link-local
-  return false;
+  if (net.isIPv4(ip)) return V4_BLOCKED.check(ip, "ipv4");
+
+  const bytes = ipv6Bytes(ip);
+  if (!bytes) return false;
+
+  const mapped = bytes.slice(0, 10).every((b) => b === 0) && bytes[10] === 0xff && bytes[11] === 0xff;
+  if (mapped) return V4_BLOCKED.check(bytes.slice(12).join("."), "ipv4");
+
+  return V6_BLOCKED.check(ipv6String(bytes), "ipv6");
 }
 
 /**
