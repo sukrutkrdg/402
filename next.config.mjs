@@ -1,6 +1,11 @@
+import { envFingerprint } from "./scripts/env-fingerprint.mjs";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Published by /api/health so the Ignored Build Step can tell an env-only
+  // redeploy apart from a no-op one (see scripts/env-fingerprint.mjs).
+  env: { BUILD_ENV_FP: envFingerprint() },
   // @x402/next runtime-imports "@x402/extensions/bazaar" with webpackIgnore, so
   // the package must exist as real files in the serverless bundle — otherwise
   // every request logs "Failed to load bazaar extension: Cannot find package".
