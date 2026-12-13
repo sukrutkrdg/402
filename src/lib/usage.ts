@@ -9,7 +9,7 @@
 
 import "server-only";
 import { createHash } from "node:crypto";
-import { kvIncr, kvGetNumber, kvGetNumbers, kvGetNumberStable, kvLPush, kvLRange, kvSAdd, kvSMembers, kvPipeline, kvConfigured, kvHIncrBy, kvHGetAll, ttlDue, kvSoftBudgetExceeded } from "./kv";
+import { kvIncr, kvGetNumber, kvGetNumbers, kvGetNumberStable, kvLPush, kvLRange, kvSAdd, kvSMembers, kvBatch, kvConfigured, kvHIncrBy, kvHGetAll, ttlDue, kvSoftBudgetExceeded } from "./kv";
 
 const day = () => new Date().toISOString().slice(0, 10);
 
@@ -102,11 +102,11 @@ export async function logUsage(
       ...(payer ? { pyr: payer } : {}),
     });
     if (kvConfigured()) {
-      // One REST round trip instead of ~7 — analytics shouldn't dominate the
-      // request's KV budget or latency.
+      // One EVAL command instead of a pipeline of N billed commands. Upstash
+      // charges per command, not per round trip, so the whole bookkeeping set
+      // is executed atomically inside Redis.
       //
-      // Upstash bills (and rate-limits) per COMMAND, not per round trip, so the
-      // bookkeeping commands are sent only when due: EXPIRE on a date-stamped
+      // The bookkeeping commands are sent only when due: EXPIRE on a date-stamped
       // key once per instance per half-TTL (ttlDue), and the LTRIM that caps
       // the recent list on roughly one call in ten — the list overshoots 500 by
       // a handful at most, and its only reader asks for the first 500.
@@ -152,7 +152,7 @@ export async function logUsage(
           ["HINCRBY", `usage:payersvc:${payer}`, serviceId, 1],
           ["EXPIRE", `usage:payersvc:${payer}`, PAYER_SERVICE_TTL],
         );
-      await kvPipeline(cmds);
+      await kvBatch(cmds);
       return;
     }
     await kvIncr(`usage:total:${serviceId}`);

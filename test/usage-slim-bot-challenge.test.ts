@@ -6,11 +6,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
  * source sets and the recent feed, which saves Upstash commands on the largest
  * traffic class. Everything else logs exactly as before.
  */
-const { pipeline } = vi.hoisted(() => ({ pipeline: vi.fn(async (_c: (string | number)[][]) => [] as unknown[]) }));
+const { batch } = vi.hoisted(() => ({ batch: vi.fn(async (_c: (string | number)[][]) => [] as unknown[]) }));
 const { budget } = vi.hoisted(() => ({ budget: { off: false } }));
 vi.mock("@/lib/kv", () => ({
   kvConfigured: () => true,
-  kvPipeline: pipeline,
+  kvBatch: batch,
   ttlDue: () => false,
   kvSoftBudgetExceeded: () => budget.off,
   kvIncr: vi.fn(),
@@ -28,11 +28,11 @@ import { logUsage } from "@/lib/usage";
 
 const BOT = "Mozilla/5.0 (compatible; Googlebot/2.1)";
 const BROWSER = "Mozilla/5.0 (Windows NT 10.0) Chrome/130";
-const ops = () => pipeline.mock.calls[0][0].map((c) => `${c[0]} ${c[1]}`);
+const ops = () => batch.mock.calls[0][0].map((c) => `${c[0]} ${c[1]}`);
 
 describe("logUsage — slim record for bot 402 probes", () => {
   beforeEach(() => {
-    pipeline.mockClear();
+    batch.mockClear();
     budget.off = false;
   });
   afterEach(() => vi.unstubAllEnvs());
@@ -40,7 +40,7 @@ describe("logUsage — slim record for bot 402 probes", () => {
   it("writes nothing at all when non-essential KV is switched off", async () => {
     budget.off = true; // KV_ANALYTICS=off / soft budget spent
     await logUsage("token-risk", true, "src1", BROWSER, "");
-    expect(pipeline).not.toHaveBeenCalled();
+    expect(batch).not.toHaveBeenCalled();
   });
 
   it("still counts a bot challenge, but skips the source sets and the recent feed", async () => {

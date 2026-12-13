@@ -346,6 +346,25 @@ export async function kvEval<T = unknown>(script: string, keys: string[], args: 
   return await cmd<T>(["EVAL", script, keys.length, ...keys, ...args]);
 }
 
+const BATCH_LUA = `
+local cmds = cjson.decode(ARGV[1])
+for _, c in ipairs(cmds) do
+  if #c == 2 then redis.call(c[1], c[2])
+  elseif #c == 3 then redis.call(c[1], c[2], c[3])
+  elseif #c == 4 then redis.call(c[1], c[2], c[3], c[4])
+  elseif #c == 5 then redis.call(c[1], c[2], c[3], c[4], c[5])
+  elseif #c == 6 then redis.call(c[1], c[2], c[3], c[4], c[5], c[6])
+  else error('unsupported batch command')
+  end
+end
+return #cmds
+`;
+
+export async function kvBatch(commands: (string | number)[][]): Promise<number | null> {
+  if (!kvConfigured() || commands.length === 0) return null;
+  return kvEval<number>(BATCH_LUA, [], [JSON.stringify(commands)]);
+}
+
 /**
  * Add `by` to `key`, at most once per `guardKey`, however many times it is called.
  *
@@ -400,8 +419,10 @@ export async function kvSetNx(key: string, ttlSeconds: number): Promise<boolean>
 /** Push to the head of a list (capped via LTRIM). */
 export async function kvLPush(key: string, value: string, capTo = 200): Promise<void> {
   if (kvConfigured()) {
-    await cmd(["LPUSH", key, value]);
-    await cmd(["LTRIM", key, 0, capTo - 1]);
+    await kvBatch([
+      ["LPUSH", key, value],
+      ["LTRIM", key, 0, capTo - 1],
+    ]);
     return;
   }
   const arr = memList.get(key) ?? [];

@@ -14,7 +14,7 @@
 import { newWebhookSecret } from "./webhook-delivery";
 import "server-only";
 import { assertSafeUrl } from "./ssrf";
-import { kvSet, kvGet, kvSAdd, kvSRem, kvSMembers, kvConfigured } from "@/lib/kv";
+import { kvSet, kvGet, kvGetMany, kvSAdd, kvSRem, kvSMembers, kvConfigured } from "@/lib/kv";
 
 export async function assertSafeWebhook(raw: string): Promise<URL> {
   return assertSafeUrl(raw, "webhook");
@@ -248,6 +248,19 @@ export async function getAlert(id: string): Promise<Alert | null> {
   } catch {
     return null;
   }
+}
+
+export async function getAlerts(ids: string[]): Promise<(Alert | null)[]> {
+  if (ids.length === 0) return [];
+  const raws = await kvGetMany(ids.map((id) => `alert:${id}`));
+  return raws.map((raw) => {
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as Alert;
+    } catch {
+      return null;
+    }
+  });
 }
 
 /**

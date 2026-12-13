@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import {
   listActiveAlerts,
-  getAlert,
+  getAlerts,
   markFired,
   fetchTokenPrice,
   saveAlert,
@@ -90,11 +90,13 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   let fired = 0;
   const errors: string[] = [];
 
-  for (const id of ids) {
+  const alerts = await getAlerts(ids);
+
+  for (const [i, id] of ids.entries()) {
     checked++;
 
     // Load alert
-    const alert = await getAlert(id);
+    const alert = alerts[i];
     if (!alert) {
       // Stale id in set (key expired) — clean up silently.
       await markFired(id);
