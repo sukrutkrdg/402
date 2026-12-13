@@ -59,9 +59,26 @@ export const DEFAULT_TIER = "5";
 // that abandoned balances don't accrue in KV forever.
 const BALANCE_TTL = 60 * 60 * 24 * 180;
 
+export class InvalidTierError extends Error {
+  readonly status = 400;
+
+  constructor() {
+    super(`Invalid tier — choose one of: ${Object.keys(CREDIT_TIERS).join(", ")}`);
+    this.name = "InvalidTierError";
+  }
+}
+
+export function parseTier(raw: string | null | undefined): string | null {
+  if (raw === undefined || raw === null || raw === "") return DEFAULT_TIER;
+  if (raw.trim() !== raw) return null;
+  return Object.prototype.hasOwnProperty.call(CREDIT_TIERS, raw) ? raw : null;
+}
+
 /** The x402 price string for a tier, used by the route to set the challenge amount. */
-export function tierPrice(tier: string): string {
-  const t = CREDIT_TIERS[tier] ?? CREDIT_TIERS[DEFAULT_TIER];
+export function tierPrice(tier: string | null | undefined): string {
+  const parsed = parseTier(tier);
+  if (!parsed) throw new InvalidTierError();
+  const t = CREDIT_TIERS[parsed];
   return `$${t.usd.toFixed(2)}`;
 }
 
@@ -135,9 +152,9 @@ export const creditHandle = (token: string) =>
  * means the buyer has paid. Returns the bearer token exactly once.
  */
 export async function buyCredits(params: Record<string, string>) {
-  const tier = (params.tier || DEFAULT_TIER).trim();
+  const tier = parseTier(params.tier);
+  if (!tier) throw new InvalidTierError();
   const pack = CREDIT_TIERS[tier];
-  if (!pack) throw new Error(`Invalid tier — choose one of: ${Object.keys(CREDIT_TIERS).join(", ")}`);
   // Not booked here: this runs BEFORE x402 settles the payment. The route books
   // the sale (bookCreditSale) once settlement succeeds, and voids the balance
   // (voidCredits) when it does not — see the buy-credits block in the route.
@@ -146,7 +163,8 @@ export async function buyCredits(params: Record<string, string>) {
 
 /** Book a pack sale in the ledger. Called only after the payment has settled. */
 export async function bookCreditSale(tier: string): Promise<void> {
-  const pack = CREDIT_TIERS[(tier || DEFAULT_TIER).trim()];
+  const parsed = parseTier(tier);
+  const pack = parsed ? CREDIT_TIERS[parsed] : null;
   if (!pack) return;
   await Promise.all([
     kvIncrBy(LEDGER.packs, 1),

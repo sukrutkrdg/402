@@ -23,7 +23,7 @@ import { toPreview } from "@/lib/preview";
 import { clientIp, rateLimitKv } from "@/lib/rate-limit";
 import { logUsage, srcHash } from "@/lib/usage";
 import { kvGet, kvSet, kvDel, kvIncrBy, kvSetNx, kvEval, kvConfigured } from "@/lib/kv";
-import { tierPrice, linkCreditOwner, isCreditTokenShape, creditHandle, bookCreditSale, voidCredits } from "@/lib/credits";
+import { tierPrice, linkCreditOwner, isCreditTokenShape, creditHandle, bookCreditSale, voidCredits, parseTier, InvalidTierError } from "@/lib/credits";
 import { chargeCreditToken, childRefusalMessage } from "@/lib/fleet";
 
 /**
@@ -220,6 +220,10 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
   const service = getService(serviceId);
   if (!service) {
     return NextResponse.json({ error: `Unknown service: ${serviceId}` }, { status: 404 });
+  }
+
+  if (service.id === "buy-credits" && !parseTier(paramsFrom(req, service).tier)) {
+    return NextResponse.json({ error: new InvalidTierError().message, service: service.id }, { status: 400 });
   }
 
   /**

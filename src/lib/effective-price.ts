@@ -56,7 +56,7 @@ export function paramsFrom(request: Request, service: ServiceDef) {
 export async function effectivePriceFor(service: ServiceDef, req: NextRequest): Promise<string> {
   if (service.id === "buy-credits") {
     // The challenge amount is the chosen pack's price (tier=0.25|1|5|20).
-    return tierPrice(paramsFrom(req, service).tier || "");
+    return tierPrice(paramsFrom(req, service).tier);
   }
   if (service.id === "url-to-json") {
     const list = String(paramsFrom(req, service).list ?? "").trim();

@@ -13,7 +13,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { decodePaymentResponseHeader } from "@x402/fetch";
 import { getPayingFetch } from "@/lib/x402-client";
 import { getService } from "@/lib/services";
-import { tierPrice } from "@/lib/credits";
+import { tierPrice, parseTier, InvalidTierError } from "@/lib/credits";
 import { recordPayment } from "@/lib/store";
 import { getConfig } from "@/lib/config";
 import { rateLimitKv, clientIp } from "@/lib/rate-limit";
@@ -65,6 +65,10 @@ export async function POST(req: NextRequest) {
   const service = getService(body.serviceId || "");
   if (!service) {
     return NextResponse.json({ error: "Unknown service" }, { status: 404 });
+  }
+
+  if (service.id === "buy-credits" && !parseTier(body.params?.tier)) {
+    return NextResponse.json({ error: new InvalidTierError().message }, { status: 400 });
   }
 
   // 4) Extra guard on the expensive/metered services. Without a configured
