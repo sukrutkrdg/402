@@ -1,0 +1,40 @@
+import type { Metadata } from "next";
+import ServiceCatalog from "@/components/ServiceCatalog";
+import { getPublicServiceSummaries } from "@/lib/public-services";
+
+export const metadata: Metadata = {
+  title: "Service catalog",
+  description: "Browse every pay-per-call API on x402 Bazaar. Search by protocol, category or capability, then open a service console to call it.",
+};
+
+function first(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] ?? "" : value ?? "";
+}
+
+export default async function ServicesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string | string[]; category?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const services = getPublicServiceSummaries();
+
+  return (
+    <div className="services-page">
+      <header className="services-hero">
+        <div className="section-eyebrow">Service catalog</div>
+        <h1>Every service. One protocol.</h1>
+        <p>
+          {services.length} callable APIs across safety, onchain intelligence, markets, business and AI.
+          Pay per request in USDC through x402, or open a service to try its free tier.
+        </p>
+      </header>
+      <ServiceCatalog
+        mode="all"
+        services={services}
+        initialQuery={first(params.q)}
+        initialCategory={first(params.category) || "all"}
+      />
+    </div>
+  );
+}

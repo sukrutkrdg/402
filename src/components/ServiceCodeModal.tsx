@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { ServiceMeta } from "./Marketplace";
+import type { ServiceMeta } from "./service-types";
 
 interface ServiceCodeModalProps {
   service: ServiceMeta | null;

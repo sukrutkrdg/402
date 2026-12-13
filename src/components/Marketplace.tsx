@@ -1,33 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Activity, Check, Code2, Copy, FlaskConical, Sparkles, X } from "lucide-react";
 import type { Connector } from "wagmi";
 import StatusBar, { useStatus } from "./StatusBar";
 import { useX402Pay, PICK_WALLET } from "@/lib/x402-wallet";
 import OnrampButton from "./OnrampButton";
 import AgentIntegrationModal from "./AgentIntegrationModal";
 import ServiceCodeModal from "./ServiceCodeModal";
+import { ServiceIcon } from "./ServiceIcon";
+import type { ServiceMeta, ServiceParamMeta } from "./service-types";
 
-export interface ServiceParamMeta {
-  name: string;
-  label: string;
-  placeholder: string;
-  required?: boolean;
-  multiline?: boolean;
-}
-
-export interface ServiceMeta {
-  id: string;
-  name: string;
-  tagline: string;
-  description: string;
-  price: string;
-  icon: string;
-  category: string;
-  params: ServiceParamMeta[];
-  tags?: string[];
-  noFreeTier?: boolean;
-}
+export type { ServiceMeta, ServiceParamMeta } from "./service-types";
 
 interface BuyResult {
   result: { data: unknown };
@@ -67,15 +51,22 @@ const TRUST_PILLS = [
   { label: "MCP-ready" },
 ];
 
-function ServiceCard({
+export function ServiceCard({
   service,
-  buyerEnabled,
-  token,
+  buyerEnabled: buyerEnabledProp,
+  token: tokenProp,
+  onClose,
 }: {
   service: ServiceMeta;
-  buyerEnabled: boolean;
-  token: string;
+  buyerEnabled?: boolean;
+  token?: string;
+  onClose?: () => void;
 }) {
+  const status = useStatus();
+  const buyerEnabled = buyerEnabledProp ?? (status !== null && (status.buyerEnabled ?? false));
+  const tokenRequired = status?.buyTokenRequired ?? false;
+  const [localToken, setLocalToken] = useState("");
+  const token = tokenProp ?? localToken;
   const [params, setParams] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [freeLoading, setFreeLoading] = useState(false);
@@ -184,23 +175,31 @@ function ServiceCard({
     <div className="card flex flex-col gap-4 p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-base-line bg-black/40 text-xl">
-            {service.icon}
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-base-line bg-black/40 text-base-blue">
+            <ServiceIcon category={service.category} id={service.id} size={20} />
           </span>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-semibold leading-tight">{service.name}</h3>
               <span className="pill !px-2 !py-0.5 !text-[10px]">{service.category}</span>
               <span className="pill !px-2 !py-0.5 !text-[10px] border-sky-500/20 text-sky-400 font-mono">
-                {service.category === "AI" ? "⚡ AI Model" : "⚡ Live Onchain"}
+                {service.category === "AI" ? <Sparkles size={11} aria-hidden="true" /> : <Activity size={11} aria-hidden="true" />}
+                {service.category === "AI" ? "AI Model" : "Live Onchain"}
               </span>
             </div>
             <p className="text-xs text-gray-400">{service.tagline}</p>
           </div>
         </div>
-        <div className="shrink-0 text-right">
-          <div className="font-mono text-sm font-bold text-emerald-300">{service.price}</div>
-          <div className="text-[10px] uppercase tracking-wider text-gray-500">per call</div>
+        <div className="flex shrink-0 items-start gap-2">
+          <div className="text-right">
+            <div className="font-mono text-sm font-bold text-emerald-300">{service.price}</div>
+            <div className="text-[10px] uppercase tracking-wider text-gray-500">per call</div>
+          </div>
+          {onClose && (
+            <button type="button" className="icon-button" onClick={onClose} aria-label="Close service console">
+              <X size={15} aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -249,7 +248,7 @@ function ServiceCard({
             disabled={walletBusy || loading || freeLoading}
             title="Try 1 free call today (no wallet required)"
           >
-            {freeLoading ? "Testing…" : "🧪 Try free"}
+            {freeLoading ? "Testing…" : <><FlaskConical size={13} aria-hidden="true" /> Try free</>}
           </button>
         )}
       </div>
@@ -273,6 +272,19 @@ function ServiceCard({
         <div className="rounded-lg border border-base-blue/30 bg-base-blue/10 px-3 py-2 text-[11px] text-sky-200">{step}</div>
       )}
 
+      {buyerEnabled && tokenRequired && tokenProp === undefined && (
+        <label className="flex flex-col gap-1">
+          <span className="label">Access token (required to pay)</span>
+          <input
+            type="password"
+            className="rounded-lg border border-base-line bg-black/40 px-3 py-2 text-sm outline-none focus:border-base-blue"
+            placeholder="Enter the shared access token"
+            value={localToken}
+            onChange={(e) => setLocalToken(e.target.value)}
+          />
+        </label>
+      )}
+
       {buyerEnabled && (
         <button className="btn-ghost !py-2 text-xs" onClick={buy} disabled={loading || walletBusy || freeLoading}>
           {loading ? "Processing…" : "Server pay (owner wallet)"}
@@ -285,18 +297,19 @@ function ServiceCard({
         <button
           type="button"
           onClick={copyCurl}
-          className="ml-auto shrink-0 rounded px-2 py-0.5 text-[10px] font-semibold text-gray-400 hover:bg-white/10 hover:text-white transition cursor-pointer"
+          className="ml-auto inline-flex shrink-0 items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold text-gray-400 hover:bg-white/10 hover:text-white transition cursor-pointer"
           title="Copy ready-to-run cURL command"
         >
-          {copied ? "✓ Copied" : "📋 cURL"}
+          {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+          {copied ? "Copied" : "cURL"}
         </button>
         <button
           type="button"
           onClick={() => setCodeModalOpen(true)}
-          className="shrink-0 rounded px-2 py-0.5 text-[10px] font-semibold text-sky-400 hover:bg-white/10 hover:text-sky-300 transition cursor-pointer"
+          className="inline-flex shrink-0 items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold text-sky-400 hover:bg-white/10 hover:text-sky-300 transition cursor-pointer"
           title="View ready-to-run TypeScript and Python SDK snippets"
         >
-          ⚡ Code
+          <Code2 size={12} aria-hidden="true" /> Code
         </button>
         <a href="/agents" className="shrink-0 text-[11px] text-sky-400 hover:underline">
           agent →
@@ -305,7 +318,7 @@ function ServiceCard({
 
       {walletData !== null && (
         <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3">
-          <div className="label mb-1 text-emerald-300">✓ Paid · response</div>
+          <div className="label mb-1 flex items-center gap-1 text-emerald-300"><Check size={12} aria-hidden="true" /> Paid · response</div>
           <pre className="max-h-48 overflow-auto rounded-lg bg-black/50 p-3 text-[11px] leading-relaxed text-sky-200">
             {JSON.stringify(walletData, null, 2)}
           </pre>

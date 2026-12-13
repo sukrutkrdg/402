@@ -16,6 +16,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Product",
     links: [
       { href: "/", label: "Marketplace" },
+      { href: "/services", label: "All services" },
       { href: "/app", label: "Token check" },
       { href: "/stocks", label: "Stocks" },
       { href: "/swap", label: "Swap" },
@@ -59,6 +60,7 @@ export const FOOTER_LINKS = [
     title: "Product",
     links: [
       { href: "/app", label: "Token check" },
+      { href: "/services", label: "All services" },
       { href: "/stocks", label: "Tokenized stocks" },
       { href: "/swap", label: "Swap" },
       { href: "/credits", label: "Prepaid credits" },

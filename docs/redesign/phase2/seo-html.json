@@ -1,0 +1,11 @@
+{
+  "url": "http://localhost:3100/services",
+  "serviceCount": 250,
+  "namesFound": 250,
+  "cardsInHtml": 250,
+  "missing": [],
+  "beforeHtmlBytes": 128548,
+  "htmlBytes": 345557,
+  "deltaBytes": 217009,
+  "deltaPercent": 168.8
+}
