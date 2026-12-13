@@ -37,7 +37,8 @@ export async function tokenVerdict(params: Record<string, string>) {
   // Reuse the composite (the FUNCTION, not the paid endpoint — no double charge).
   const b = await preTradeBundle(params);
 
-  const verdict: Verdict = b.degraded ? "UNKNOWN" : FROM_DECISION[b.decision] ?? "UNKNOWN";
+  const verdict: Verdict =
+    b.decision === "STOP" ? "AVOID" : b.degraded ? "UNKNOWN" : FROM_DECISION[b.decision] ?? "UNKNOWN";
   const confidence = b.receipt?.confidence?.band ?? "low";
   const reasons =
     b.observedRisks.length > 0
@@ -46,9 +47,11 @@ export async function tokenVerdict(params: Record<string, string>) {
         ? b.positives.slice(0, 3)
         : ["Every applicable safety check ran and came back clean."];
   const recommendedMaxSizeUsd =
-    typeof (b.sizing as { recommendedMaxSizeUsd?: unknown }).recommendedMaxSizeUsd === "number"
-      ? ((b.sizing as { recommendedMaxSizeUsd: number }).recommendedMaxSizeUsd)
-      : null;
+    verdict === "UNKNOWN"
+      ? null
+      : typeof (b.sizing as { recommendedMaxSizeUsd?: unknown }).recommendedMaxSizeUsd === "number"
+        ? ((b.sizing as { recommendedMaxSizeUsd: number }).recommendedMaxSizeUsd)
+        : null;
 
   const short = `${address.slice(0, 6)}…${address.slice(-4)}`;
   const card = `${short} → ${verdict} (${confidence} confidence). ${reasons[0]}`;
