@@ -1,0 +1,130 @@
+[
+  {
+    "name": "design-system",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/design-system",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "home",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "token-check",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/app",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "agents",
+    "theme": "dark",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/agents",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "design-system",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/design-system",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "home",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "token-check",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/app",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "agents",
+    "theme": "dark",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/agents",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "design-system",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/design-system",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "home",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "token-check",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/app",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "agents",
+    "theme": "light",
+    "viewport": "desktop",
+    "url": "http://localhost:3100/agents",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "design-system",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/design-system",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "home",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "token-check",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/app",
+    "status": 200,
+    "errors": []
+  },
+  {
+    "name": "agents",
+    "theme": "light",
+    "viewport": "mobile",
+    "url": "http://localhost:3100/agents",
+    "status": 200,
+    "errors": []
+  }
+]
