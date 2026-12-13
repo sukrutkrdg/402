@@ -3,7 +3,7 @@ import { ArrowRight, BadgeCheck, Blocks, FileCheck2, KeyRound, ShieldAlert, Wall
 import ServiceCatalog from "@/components/ServiceCatalog";
 import { AgentFlow } from "@/components/ui/AgentFlow";
 import { Button } from "@/components/ui/Button";
-import { NetworkPulse } from "@/components/ui/NetworkPulse";
+import { LazyNetworkPulse } from "@/components/LazyNetworkPulse";
 import { Section } from "@/components/ui/Section";
 import { getPublicServiceSummaries } from "@/lib/public-services";
 
@@ -41,7 +41,7 @@ export default async function Home({
           </div>
         </div>
         <div className="home-hero-pulse">
-          <NetworkPulse />
+          <LazyNetworkPulse />
         </div>
       </section>
 

@@ -176,7 +176,7 @@ export function ServiceCard({
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-base-line bg-black/40 text-base-blue">
-            <ServiceIcon category={service.category} size={20} />
+            <ServiceIcon category={service.category} id={service.id} size={20} />
           </span>
           <div>
             <div className="flex flex-wrap items-center gap-2">

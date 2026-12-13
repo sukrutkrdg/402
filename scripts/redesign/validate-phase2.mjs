@@ -73,7 +73,8 @@ for (const theme of ["dark", "light"]) {
 
     const servicesResponse = await page.goto(`${BASE}/services`, { waitUntil: "networkidle", timeout: 90000 });
     const services = await page.evaluate(() => ({
-      cards: document.querySelectorAll(".service-card-preview").length,
+      cards: [...document.querySelectorAll(".service-card-preview")].filter((element) => element.getClientRects().length > 0).length,
+      totalCards: document.querySelectorAll(".service-card-preview").length,
       overflow: document.documentElement.scrollWidth > innerWidth + 1,
       title: document.querySelector("h1")?.textContent?.trim(),
     }));
@@ -147,7 +148,7 @@ const failures = report.filter((entry) => {
     home.pulseDemo !== "Illustrative · demo" || home.cards > 6 || home.oldBanner || home.oldEmoji ||
     (home.headerNetworks?.toLowerCase() !== home.footerNetworks?.toLowerCase() && home.headerNetworks?.toLowerCase() !== "5 chains") ||
     !home.footerNetworks?.toLowerCase().includes("robinhood") || !home.themeSvg ||
-    !entry.query.url.includes("q=B20") || entry.query.cards > 12 || entry.services.cards > 24 ||
+    !entry.query.url.includes("q=B20") || entry.query.cards > 12 || entry.services.cards > 24 || entry.services.totalCards !== 250 ||
     entry.services.overflow || entry.queryPage.value !== "token verdict" || entry.queryPage.cards === 0 ||
     entry.queryPage.first !== "Token Verdict";
 });

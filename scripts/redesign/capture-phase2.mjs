@@ -41,6 +41,7 @@ for (const theme of themes) {
       entry.homeStatus = homeResponse?.status() ?? null;
       await page.evaluate(() => document.fonts.ready);
       await page.locator(".home-hero").waitFor({ state: "visible", timeout: 20000 });
+      await page.locator(".home-hero-pulse .pulse-packet").waitFor({ state: "attached", timeout: 20000 });
       await page.locator("#ledger .agent-flow-row").first().waitFor({ state: "visible", timeout: 20000 });
       await page.locator("#featured .service-card-preview").first().waitFor({ state: "visible", timeout: 20000 });
       await page.waitForTimeout(500);

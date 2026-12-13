@@ -33,6 +33,7 @@
       "servicesStatus": 200,
       "services": {
         "cards": 24,
+        "totalCards": 250,
         "overflow": false,
         "title": "Every service. One protocol."
       },
@@ -76,6 +77,7 @@
       "servicesStatus": 200,
       "services": {
         "cards": 24,
+        "totalCards": 250,
         "overflow": false,
         "title": "Every service. One protocol."
       },
@@ -119,6 +121,7 @@
       "servicesStatus": 200,
       "services": {
         "cards": 24,
+        "totalCards": 250,
         "overflow": false,
         "title": "Every service. One protocol."
       },
@@ -162,6 +165,7 @@
       "servicesStatus": 200,
       "services": {
         "cards": 24,
+        "totalCards": 250,
         "overflow": false,
         "title": "Every service. One protocol."
       },
@@ -205,6 +209,7 @@
       "servicesStatus": 200,
       "services": {
         "cards": 24,
+        "totalCards": 250,
         "overflow": false,
         "title": "Every service. One protocol."
       },
@@ -248,6 +253,7 @@
       "servicesStatus": 200,
       "services": {
         "cards": 24,
+        "totalCards": 250,
         "overflow": false,
         "title": "Every service. One protocol."
       },
@@ -261,14 +267,14 @@
   ],
   "lazy": {
     "walletChunks": [
-      "static/chunks/400o1j93of1gg.js"
+      "static/chunks/3ll20y0gvt7j-.js"
     ],
     "loadedInitially": [],
     "loadedAfterOpen": [
-      "static/chunks/400o1j93of1gg.js"
+      "static/chunks/3ll20y0gvt7j-.js"
     ],
-    "initialResourceCount": 41,
-    "afterResourceCount": 61,
+    "initialResourceCount": 42,
+    "afterResourceCount": 62,
     "metaRequests": [
       "http://localhost:3100/api/service-meta/token-verdict"
     ],

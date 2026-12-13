@@ -94,7 +94,7 @@ export function ServiceCatalog({
     [services],
   );
   const showingFeatured = mode === "home" && !query.trim() && activeCategory === "all";
-  const shown = showingFeatured ? featured : filtered.slice(0, mode === "home" ? 12 : visibleCount);
+  const rendered = mode === "all" ? filtered : showingFeatured ? featured : filtered.slice(0, 12);
   const allUrl = catalogUrl("/services", query, activeCategory);
   const Heading = mode === "all" ? "h2" : "h3";
 
@@ -167,7 +167,7 @@ export function ServiceCatalog({
         )}
       </div>
 
-      {shown.length === 0 ? (
+      {rendered.length === 0 ? (
         <div className="catalog-empty">
           <Search size={22} aria-hidden="true" />
           <Heading>No services found</Heading>
@@ -178,12 +178,17 @@ export function ServiceCatalog({
         </div>
       ) : (
         <div className="catalog-grid">
-          {shown.map((service) => {
+          {rendered.map((service, index) => {
             const open = openId === service.id;
             return (
-              <article className={`service-card-preview ${open ? "is-open" : ""}`} key={service.id} id={service.id}>
+              <article
+                className={`service-card-preview ${open ? "is-open" : ""}`}
+                key={service.id}
+                id={service.id}
+                hidden={mode === "all" && index >= visibleCount}
+              >
                 <div className="service-card-head">
-                  <span className="service-card-icon"><ServiceIcon category={service.category} /></span>
+                  <span className="service-card-icon"><ServiceIcon category={service.category} id={service.id} /></span>
                   <span className="service-card-price">{service.price}<small>/call</small></span>
                 </div>
                 <Heading>{service.name}</Heading>
