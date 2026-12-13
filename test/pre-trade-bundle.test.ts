@@ -348,14 +348,14 @@ describe("pre-trade-bundle — field shapes of each dependency", () => {
     expect(o.powers[0]).toEqual(expect.objectContaining({ flag: "is_mintable", severity: "medium" }));
   });
 
-  it("owner-powers: a row without owner_address reads 'renounced' — the bundle must not call that clean", async () => {
+  it("owner-powers: a row without owner_address reads 'unknown' — the bundle must not call that clean", async () => {
     const { owner_address: _o, ...noOwner } = cleanGoPlus();
     void _o;
     state.goplus = noOwner;
     // The chain says there IS an owner: GoPlus simply omitted the field.
     state.ownerOnChain = "0x1111111111111111111111111111111111111111";
     const o = await ownerPowers({ address: DEGEN });
-    expect(o.verdict).toBe("renounced_clean"); // the dependency's own reading
+    expect(o.verdict).toBe("unknown"); // the dependency's own reading
     expect(o.ownerAddress).toBeNull();
     const r = await preTradeBundle({ address: DEGEN });
     expect(r.checks.ownerPowers.status).toBe("unverified");

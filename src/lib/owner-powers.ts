@@ -21,7 +21,7 @@ import { goPlusSecurity } from "./upstream-cache";
 type Gp = Record<string, unknown> & { owner_address?: string };
 const validAddr = (a?: string) => /^0x[0-9a-fA-F]{40}$/.test((a ?? "").trim());
 const on = (v: unknown) => v === "1" || v === 1 || v === true;
-const ZERO = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", ""]);
+const ZERO = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead"]);
 
 type Sev = "critical" | "high" | "medium";
 interface Power { flag: string; severity: Sev; attack: string }
@@ -60,22 +60,25 @@ export async function ownerPowers(params: Record<string, string>) {
   const isOpenSource = gp.is_open_source === undefined ? null : on(gp.is_open_source);
   if (isOpenSource === false) found.push({ flag: "not_open_source", severity: "high", attack: "Source is NOT verified — the above can't be confirmed and more may be hidden; you're trading a black box." });
 
-  const ownerAddr = String(gp.owner_address ?? "").toLowerCase();
-  const ownerRenounced = ZERO.has(ownerAddr);
+  const ownerField = typeof gp.owner_address === "string" ? gp.owner_address.trim() : "";
+  const ownerKnown = ownerField !== "";
+  const ownerAddr = ownerKnown ? ownerField.toLowerCase() : "";
+  const ownerRenounced = ownerKnown && ZERO.has(ownerAddr);
   // A renounce means little if the owner can take it back or a hidden owner remains.
-  const renounceReal = ownerRenounced && !on(gp.can_take_back_ownership) && !on(gp.hidden_owner);
+  const renounceReal = ownerKnown && ownerRenounced && !on(gp.can_take_back_ownership) && !on(gp.hidden_owner);
 
   const critical = found.filter((f) => f.severity === "critical").length;
   const high = found.filter((f) => f.severity === "high").length;
   const medium = found.filter((f) => f.severity === "medium").length;
 
-  let verdict: "renounced_clean" | "limited_controls" | "weaponizable" | "owner_controlled_danger";
+  let verdict: "unknown" | "renounced_clean" | "limited_controls" | "weaponizable" | "owner_controlled_danger";
   if (critical > 0) verdict = "owner_controlled_danger";
   else if (high >= 2) verdict = "weaponizable";
   else if (high === 1 || medium > 0) verdict = "limited_controls";
+  else if (!ownerKnown) verdict = "unknown";
+  else if (!ownerRenounced) verdict = "limited_controls";
+  else if (!renounceReal) verdict = "limited_controls";
   else verdict = "renounced_clean";
-  // A real renounce with no mutable powers is the clean case; otherwise the powers stand.
-  if (verdict === "renounced_clean" && !renounceReal && !ownerRenounced) verdict = "limited_controls";
 
   const topThreats = found
     .sort((a, b) => ({ critical: 0, high: 1, medium: 2 }[a.severity] - { critical: 0, high: 1, medium: 2 }[b.severity]))
@@ -83,16 +86,18 @@ export async function ownerPowers(params: Record<string, string>) {
 
   return {
     address,
-    ownerAddress: gp.owner_address ?? null,
+    ownerAddress: ownerKnown ? ownerField : null,
     ownershipRenounced: ownerRenounced,
     renounceIsReal: renounceReal, // false if reclaimable or a hidden owner remains
     isOpenSource,
     powerCount: found.length,
     severity: { critical, high, medium },
     powers: topThreats, // each flag + the concrete attack it enables
-    verdict, // renounced_clean | limited_controls | weaponizable | owner_controlled_danger
+    verdict, // unknown | renounced_clean | limited_controls | weaponizable | owner_controlled_danger
     recommendation:
-      verdict === "owner_controlled_danger"
+      verdict === "unknown"
+        ? "Owner data is unavailable — GoPlus did not return owner_address. Treat this as UNKNOWN, not renounced or clean."
+        : verdict === "owner_controlled_danger"
         ? `🛑 The owner holds a CRITICAL power (${found.find((f) => f.severity === "critical")?.flag}) — ${found.find((f) => f.severity === "critical")?.attack} However clean the token looks now, the owner can trap you at will. Do not hold size.`
         : verdict === "weaponizable"
           ? `⚠️ ${high} high-severity owner powers present — this clean-looking token can be turned into a honeypot after you buy (e.g. ${topThreats[0]?.flag}). Treat any position as revocable; keep it small and exit-ready.`
