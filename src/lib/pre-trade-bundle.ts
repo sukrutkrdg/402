@@ -150,6 +150,12 @@ export function viewOwner(o: OwnerPowersOut, established = false, ownerlessOnCha
   if (o.verdict === "weaponizable" || o.verdict === "limited_controls") {
     return { status: "risk", decision: o.verdict, saw, reason: `mutable owner controls remain: ${o.powers.map((p) => p.flag).join(", ") || "ownership not renounced"}` };
   }
+  if (o.verdict === "unknown") {
+    if (established && ownerlessOnChain && (o.ownerAddress === null || o.ownerAddress === undefined)) {
+      return { status: "clean", decision: o.verdict, saw, reason: "no owner: the contract has no owner()/getOwner() on chain, and the token is established" };
+    }
+    return { status: "unverified", decision: o.verdict, saw, reason: "GoPlus row lacked owner_address — ownership was not actually observed" };
+  }
   if (o.verdict === "renounced_clean") {
     // owner-powers reads an absent owner_address as "" (renounced) and an absent
     // is_open_source as null. A clean verdict built on either absence is a

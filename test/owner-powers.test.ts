@@ -58,6 +58,29 @@ describe("owner-powers", () => {
     await expect(ownerPowers({ address: TOKEN })).rejects.toThrow(/not charged/);
   });
 
+  it("returns UNKNOWN when owner_address is missing", async () => {
+    ucMock.goPlusSecurity.mockResolvedValue({ is_open_source: "1" });
+    const r = await ownerPowers({ address: TOKEN });
+    expect(r.verdict).toBe("unknown");
+    expect(r.ownerAddress).toBeNull();
+    expect(r.ownershipRenounced).toBe(false);
+    expect(r.renounceIsReal).toBe(false);
+    expect(r.recommendation).toMatch(/unknown/i);
+  });
+
+  it("returns UNKNOWN when owner_address is empty", async () => {
+    ucMock.goPlusSecurity.mockResolvedValue({ is_open_source: "1", owner_address: "" });
+    const r = await ownerPowers({ address: TOKEN });
+    expect(r.verdict).toBe("unknown");
+    expect(r.ownerAddress).toBeNull();
+  });
+
+  it("preserves a critical owner power even when owner_address is missing", async () => {
+    ucMock.goPlusSecurity.mockResolvedValue({ is_open_source: "1", owner_change_balance: "1" });
+    const r = await ownerPowers({ address: TOKEN });
+    expect(r.verdict).toBe("owner_controlled_danger");
+  });
+
   it("treats empty security data as unknown, not safe", async () => {
     ucMock.goPlusSecurity.mockResolvedValue({});
     await expect(ownerPowers({ address: TOKEN })).rejects.toThrow(/unknown/i);
