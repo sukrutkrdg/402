@@ -39,11 +39,19 @@ for (const theme of ["dark", "light"]) {
             headOverlap: Boolean(heroRect && badgeRect && !(heroRect.bottom <= badgeRect.top || heroRect.top >= badgeRect.bottom || heroRect.right <= badgeRect.left || heroRect.left >= badgeRect.right)),
           };
         });
+        const themeButton = document.querySelector('.site-header button[aria-label^="Theme:"]');
         return {
           status: document.title,
           viewportWidth: window.innerWidth,
           documentWidth: doc.scrollWidth,
           horizontalOverflow: doc.scrollWidth > window.innerWidth + 1,
+          headerNetworks: document.querySelector(".site-header .brand-copy small")?.textContent?.trim() ?? null,
+          footerNetworks: document.querySelector(".footer-bottom span:last-child")?.textContent?.trim() ?? null,
+          themeControl: {
+            label: themeButton?.getAttribute("aria-label") ?? null,
+            hasSvg: Boolean(themeButton?.querySelector("svg")),
+            text: themeButton?.textContent?.trim() ?? "",
+          },
           agentFlowRows: document.querySelectorAll(".agent-flow-row").length,
           pulseDemoLabel: document.querySelector(".demo-tag")?.textContent?.trim() ?? null,
           verdictCards,
@@ -83,7 +91,7 @@ await reduced.close();
 await browser.close();
 
 await writeFile(OUT, JSON.stringify({ pages: report, mobileNav, motion }, null, 2));
-const failures = report.filter((entry) => entry.httpStatus !== 200 || entry.errors.length || entry.horizontalOverflow || entry.verdictCards.some((card) => !card.contained || card.headOverlap));
+const failures = report.filter((entry) => entry.httpStatus !== 200 || entry.errors.length || entry.horizontalOverflow || entry.headerNetworks !== entry.footerNetworks || !entry.headerNetworks?.includes("Robinhood") || !entry.themeControl.hasSvg || entry.themeControl.text || entry.verdictCards.some((card) => !card.contained || card.headOverlap));
 console.log(`Layout checks: ${report.length}; failures: ${failures.length}`);
 for (const failure of failures) console.log(failure.theme, failure.viewport, failure.page, failure.httpStatus, failure.errors, failure.documentWidth, failure.viewportWidth, failure.verdictCards);
 console.log("Mobile nav:", mobileNav);

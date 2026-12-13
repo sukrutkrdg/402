@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { Container } from "./Container";
 import { FOOTER_LINKS } from "../nav-links";
+import { NETWORK_LABEL } from "../network-labels";
 
 export function SiteFooter() {
   return (
@@ -45,7 +46,7 @@ export function SiteFooter() {
             {" · "}
             <a href="https://t.me/x402scout" target="_blank" rel="noreferrer">Token radar</a>
           </span>
-          <span>Base · Arbitrum · Robinhood · NEAR · Solana</span>
+          <span>{NETWORK_LABEL}</span>
         </div>
       </Container>
     </footer>

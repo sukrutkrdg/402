@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Monitor, Moon, Sun } from "lucide-react";
 
 type Theme = "dark" | "light" | "system";
 
@@ -33,16 +34,19 @@ export default function ThemeToggle() {
     apply(next);
   }
 
-  const icon = theme === "dark" ? "🌙" : theme === "light" ? "☀️" : "🖥️";
-  const labels: Record<Theme, string> = { dark: "Dark", light: "Light", system: "System" };
-  return (
-    <button
-      onClick={cycle}
-      aria-label={`Theme: ${labels[theme]} (click to change)`}
-      title={`Theme: ${labels[theme]}`}
-      className="shrink-0 grid h-8 w-8 place-items-center rounded-lg text-base hover:bg-white/5"
-    >
-      {icon}
-    </button>
-  );
+const icons = { dark: Moon, light: Sun, system: Monitor };
+const labels: Record<Theme, string> = { dark: "Dark", light: "Light", system: "System" };
+const Icon = icons[theme];
+
+return (
+  <button
+    type="button"
+    onClick={cycle}
+    aria-label={`Theme: ${labels[theme]} (click to change)`}
+    title={`Theme: ${labels[theme]}`}
+    className="icon-button"
+  >
+    <Icon size={16} aria-hidden="true" />
+  </button>
+);
 }

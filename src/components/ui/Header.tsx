@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Container } from "./Container";
 import HeaderNav from "../HeaderNav";
+import { NETWORK_LABEL } from "../network-labels";
 
 export function SiteHeader() {
   return (
@@ -10,7 +11,7 @@ export function SiteHeader() {
           <span className="brand-mark">402</span>
           <span className="brand-copy">
             <strong>x402 Bazaar</strong>
-            <small>Base · Arbitrum · NEAR · Solana</small>
+            <small>{NETWORK_LABEL}</small>
           </span>
         </Link>
         <HeaderNav />

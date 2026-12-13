@@ -10,6 +10,13 @@
       "viewportWidth": 1440,
       "documentWidth": 1430,
       "horizontalOverflow": false,
+      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Dark (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
       "agentFlowRows": 4,
       "pulseDemoLabel": "Illustrative · demo",
       "verdictCards": [
@@ -50,6 +57,13 @@
       "viewportWidth": 1440,
       "documentWidth": 1430,
       "horizontalOverflow": false,
+      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Dark (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
       "agentFlowRows": 0,
       "pulseDemoLabel": null,
       "verdictCards": []
@@ -64,6 +78,13 @@
       "viewportWidth": 1440,
       "documentWidth": 1430,
       "horizontalOverflow": false,
+      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Dark (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
       "agentFlowRows": 0,
       "pulseDemoLabel": null,
       "verdictCards": []
@@ -78,6 +99,13 @@
       "viewportWidth": 1440,
       "documentWidth": 1430,
       "horizontalOverflow": false,
+      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Dark (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
       "agentFlowRows": 0,
       "pulseDemoLabel": null,
       "verdictCards": []
@@ -92,6 +120,13 @@
       "viewportWidth": 390,
       "documentWidth": 380,
       "horizontalOverflow": false,
+      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Dark (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
       "agentFlowRows": 4,
       "pulseDemoLabel": "Illustrative · demo",
       "verdictCards": [
@@ -132,6 +167,13 @@
       "viewportWidth": 390,
       "documentWidth": 380,
       "horizontalOverflow": false,
+      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Dark (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
       "agentFlowRows": 0,
       "pulseDemoLabel": null,
       "verdictCards": []
@@ -146,6 +188,13 @@
       "viewportWidth": 390,
       "documentWidth": 380,
       "horizontalOverflow": false,
+      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Dark (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
       "agentFlowRows": 0,
       "pulseDemoLabel": null,
       "verdictCards": []
@@ -160,6 +209,13 @@
       "viewportWidth": 390,
       "documentWidth": 380,
       "horizontalOverflow": false,
+      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Dark (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
       "agentFlowRows": 0,
       "pulseDemoLabel": null,
       "verdictCards": []
@@ -174,6 +230,13 @@
       "viewportWidth": 1440,
       "documentWidth": 1430,
       "horizontalOverflow": false,
+      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Light (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
       "agentFlowRows": 4,
       "pulseDemoLabel": "Illustrative · demo",
       "verdictCards": [
@@ -214,6 +277,13 @@
       "viewportWidth": 1440,
       "documentWidth": 1430,
       "horizontalOverflow": false,
+      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Light (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
       "agentFlowRows": 0,
       "pulseDemoLabel": null,
       "verdictCards": []
@@ -228,6 +298,13 @@
       "viewportWidth": 1440,
       "documentWidth": 1430,
       "horizontalOverflow": false,
+      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Light (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
       "agentFlowRows": 0,
       "pulseDemoLabel": null,
       "verdictCards": []
@@ -242,6 +319,13 @@
       "viewportWidth": 1440,
       "documentWidth": 1430,
       "horizontalOverflow": false,
+      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Light (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
       "agentFlowRows": 0,
       "pulseDemoLabel": null,
       "verdictCards": []
@@ -256,6 +340,13 @@
       "viewportWidth": 390,
       "documentWidth": 380,
       "horizontalOverflow": false,
+      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Light (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
       "agentFlowRows": 4,
       "pulseDemoLabel": "Illustrative · demo",
       "verdictCards": [
@@ -296,6 +387,13 @@
       "viewportWidth": 390,
       "documentWidth": 380,
       "horizontalOverflow": false,
+      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Light (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
       "agentFlowRows": 0,
       "pulseDemoLabel": null,
       "verdictCards": []
@@ -310,6 +408,13 @@
       "viewportWidth": 390,
       "documentWidth": 380,
       "horizontalOverflow": false,
+      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Light (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
       "agentFlowRows": 0,
       "pulseDemoLabel": null,
       "verdictCards": []
@@ -324,6 +429,13 @@
       "viewportWidth": 390,
       "documentWidth": 380,
       "horizontalOverflow": false,
+      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Light (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
       "agentFlowRows": 0,
       "pulseDemoLabel": null,
       "verdictCards": []
