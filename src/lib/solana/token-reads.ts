@@ -85,7 +85,7 @@ export async function jupiterSell(mint: string, decimals: number): Promise<{ sel
       `https://lite-api.jup.ag/swap/v1/quote?inputMint=${mint}&outputMint=${SOL_USDC}&amount=${amount}&slippageBps=300`,
       { signal: AbortSignal.timeout(8000) },
     );
-    if (!res.ok) return { sellable: false, priceImpactPct: null };
+    if (!res.ok) return null;
     const j = (await res.json()) as { outAmount?: string; priceImpactPct?: string; routePlan?: unknown[] };
     const ok = Boolean(j?.outAmount && Array.isArray(j.routePlan) && j.routePlan.length > 0);
     return { sellable: ok, priceImpactPct: ok && j.priceImpactPct != null ? Number(j.priceImpactPct) : null };
