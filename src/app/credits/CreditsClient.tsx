@@ -42,6 +42,7 @@ export default function CreditsClient({ tiers }: { tiers: Tier[] }) {
   const { pay, picker, setPicker, step } = useX402Pay();
   const { signMessageAsync } = useSignMessage();
   const [busy, setBusy] = useState<string | null>(null);
+  const [pendingTier, setPendingTier] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [minted, setMinted] = useState<Minted | null>(null);
   const [copied, setCopied] = useState(false);
@@ -60,6 +61,7 @@ export default function CreditsClient({ tiers }: { tiers: Tier[] }) {
 
   function keep(m: Minted) {
     setMinted(m);
+    setPendingTier(null);
     try {
       sessionStorage.setItem(STASH, JSON.stringify(m));
     } catch {
@@ -101,6 +103,7 @@ export default function CreditsClient({ tiers }: { tiers: Tier[] }) {
 
   async function buy(tier: string, connector?: Connector) {
     setBusy(tier);
+    setPendingTier(tier);
     setError(null);
     try {
       const r = await pay(`/api/x402/buy-credits?tier=${encodeURIComponent(tier)}`, connector);
@@ -271,13 +274,19 @@ X402_CREDIT_TOKEN=${minted.creditToken} npx x402-bazaar-mcp`}
             {picker.map((c) => (
               <button
                 key={c.uid}
-                onClick={() => buy(busy ?? tiers[0].tier, c)}
+                onClick={() => buy(pendingTier ?? tiers[0].tier, c)}
                 className="btn-ghost !px-3 !py-1.5 text-xs"
               >
                 {c.name}
               </button>
             ))}
-            <button onClick={() => setPicker(null)} className="btn-ghost !px-3 !py-1.5 text-xs opacity-60">
+            <button
+              onClick={() => {
+                setPicker(null);
+                setPendingTier(null);
+              }}
+              className="btn-ghost !px-3 !py-1.5 text-xs opacity-60"
+            >
               Cancel
             </button>
           </div>
