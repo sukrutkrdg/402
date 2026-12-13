@@ -14,7 +14,7 @@ const pages = [
 const browser = await chromium.launch();
 const report = [];
 for (const theme of ["dark", "light"]) {
-  for (const [viewportName, viewport] of [["desktop", { width: 1440, height: 1000 }], ["mobile", { width: 390, height: 844 }]]) {
+  for (const [viewportName, viewport] of [["desktop", { width: 1440, height: 1000 }], ["mobile", { width: 390, height: 844 }], ["mobile-360", { width: 360, height: 800 }]]) {
     const context = await browser.newContext({ viewport, colorScheme: theme });
     for (const [name, route] of pages) {
       const page = await context.newPage();
@@ -40,13 +40,16 @@ for (const theme of ["dark", "light"]) {
           };
         });
         const themeButton = document.querySelector('.site-header button[aria-label^="Theme:"]');
+        const brandRect = document.querySelector(".brand-link")?.getBoundingClientRect();
+        const themeRect = themeButton?.getBoundingClientRect();
         return {
           status: document.title,
           viewportWidth: window.innerWidth,
           documentWidth: doc.scrollWidth,
           horizontalOverflow: doc.scrollWidth > window.innerWidth + 1,
-          headerNetworks: document.querySelector(".site-header .brand-copy small")?.textContent?.trim() ?? null,
-          footerNetworks: document.querySelector(".footer-bottom span:last-child")?.textContent?.trim() ?? null,
+          headerOverlap: Boolean(brandRect && themeRect && !(brandRect.right <= themeRect.left || brandRect.left >= themeRect.right || brandRect.bottom <= themeRect.top || brandRect.top >= themeRect.bottom)),
+          headerNetworks: document.querySelector(".site-header .brand-copy small")?.innerText.trim() ?? null,
+          footerNetworks: document.querySelector(".footer-bottom span:last-child")?.innerText.trim() ?? null,
           themeControl: {
             label: themeButton?.getAttribute("aria-label") ?? null,
             hasSvg: Boolean(themeButton?.querySelector("svg")),
@@ -91,9 +94,9 @@ await reduced.close();
 await browser.close();
 
 await writeFile(OUT, JSON.stringify({ pages: report, mobileNav, motion }, null, 2));
-const failures = report.filter((entry) => entry.httpStatus !== 200 || entry.errors.length || entry.horizontalOverflow || entry.headerNetworks !== entry.footerNetworks || !entry.headerNetworks?.includes("Robinhood") || !entry.themeControl.hasSvg || entry.themeControl.text || entry.verdictCards.some((card) => !card.contained || card.headOverlap));
+const failures = report.filter((entry) => entry.httpStatus !== 200 || entry.errors.length || entry.horizontalOverflow || entry.headerOverlap || (entry.headerNetworks?.toLowerCase() !== entry.footerNetworks?.toLowerCase() && entry.headerNetworks?.toLowerCase() !== "5 chains") || !entry.footerNetworks?.toLowerCase().includes("robinhood") || !entry.themeControl.hasSvg || entry.themeControl.text || entry.verdictCards.some((card) => !card.contained || card.headOverlap));
 console.log(`Layout checks: ${report.length}; failures: ${failures.length}`);
-for (const failure of failures) console.log(failure.theme, failure.viewport, failure.page, failure.httpStatus, failure.errors, failure.documentWidth, failure.viewportWidth, failure.verdictCards);
+for (const failure of failures) console.log(failure.theme, failure.viewport, failure.page, failure.httpStatus, failure.errors, { overflow: failure.horizontalOverflow, headerOverlap: failure.headerOverlap, headerNetworks: failure.headerNetworks, footerNetworks: failure.footerNetworks }, failure.verdictCards);
 console.log("Mobile nav:", mobileNav);
 console.log("Reduced motion:", motion);
 if (failures.length || !mobileNav.open || mobileNav.bodyOverflow !== "hidden" || mobileNav.links < 15 || !mobileNav.escapeCloses || motion.packet !== "none" || motion.node !== "none") {

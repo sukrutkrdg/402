@@ -250,6 +250,7 @@ html.light {
   letter-spacing: .1em;
   text-transform: uppercase;
 }
+.brand-networks-short { display: none; }
 .site-header {
   position: sticky;
   top: 0;
@@ -443,6 +444,8 @@ html.light {
   .agent-flow-row { grid-template-columns: 1.6rem 1.8rem 1fr; gap: .55rem; padding: .85rem; }
   .verdict-hero { font-size: clamp(2.3rem, 13vw, 3.6rem); }
   .pulse-head { align-items: flex-start; }
+  .brand-networks-full { display: none; }
+  .brand-networks-short { display: inline; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

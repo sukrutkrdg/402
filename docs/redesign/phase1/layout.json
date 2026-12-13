@@ -10,7 +10,8 @@
       "viewportWidth": 1440,
       "documentWidth": 1430,
       "horizontalOverflow": false,
-      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "headerOverlap": false,
+      "headerNetworks": "BASE · ARBITRUM · ROBINHOOD · NEAR · SOLANA",
       "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
       "themeControl": {
         "label": "Theme: Dark (click to change)",
@@ -57,7 +58,8 @@
       "viewportWidth": 1440,
       "documentWidth": 1430,
       "horizontalOverflow": false,
-      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "headerOverlap": false,
+      "headerNetworks": "BASE · ARBITRUM · ROBINHOOD · NEAR · SOLANA",
       "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
       "themeControl": {
         "label": "Theme: Dark (click to change)",
@@ -78,7 +80,8 @@
       "viewportWidth": 1440,
       "documentWidth": 1430,
       "horizontalOverflow": false,
-      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "headerOverlap": false,
+      "headerNetworks": "BASE · ARBITRUM · ROBINHOOD · NEAR · SOLANA",
       "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
       "themeControl": {
         "label": "Theme: Dark (click to change)",
@@ -99,7 +102,8 @@
       "viewportWidth": 1440,
       "documentWidth": 1430,
       "horizontalOverflow": false,
-      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "headerOverlap": false,
+      "headerNetworks": "BASE · ARBITRUM · ROBINHOOD · NEAR · SOLANA",
       "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
       "themeControl": {
         "label": "Theme: Dark (click to change)",
@@ -120,7 +124,8 @@
       "viewportWidth": 390,
       "documentWidth": 380,
       "horizontalOverflow": false,
-      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "headerOverlap": false,
+      "headerNetworks": "5 CHAINS",
       "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
       "themeControl": {
         "label": "Theme: Dark (click to change)",
@@ -167,7 +172,8 @@
       "viewportWidth": 390,
       "documentWidth": 380,
       "horizontalOverflow": false,
-      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "headerOverlap": false,
+      "headerNetworks": "5 CHAINS",
       "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
       "themeControl": {
         "label": "Theme: Dark (click to change)",
@@ -188,7 +194,8 @@
       "viewportWidth": 390,
       "documentWidth": 380,
       "horizontalOverflow": false,
-      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "headerOverlap": false,
+      "headerNetworks": "5 CHAINS",
       "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
       "themeControl": {
         "label": "Theme: Dark (click to change)",
@@ -209,7 +216,122 @@
       "viewportWidth": 390,
       "documentWidth": 380,
       "horizontalOverflow": false,
-      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "headerOverlap": false,
+      "headerNetworks": "5 CHAINS",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Dark (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
+      "agentFlowRows": 0,
+      "pulseDemoLabel": null,
+      "verdictCards": []
+    },
+    {
+      "theme": "dark",
+      "viewport": "mobile-360",
+      "page": "design-system",
+      "httpStatus": 200,
+      "errors": [],
+      "status": "Design system",
+      "viewportWidth": 360,
+      "documentWidth": 350,
+      "horizontalOverflow": false,
+      "headerOverlap": false,
+      "headerNetworks": "5 CHAINS",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Dark (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
+      "agentFlowRows": 4,
+      "pulseDemoLabel": "Illustrative · demo",
+      "verdictCards": [
+        {
+          "text": "SAFE",
+          "contained": true,
+          "headOverlap": false
+        },
+        {
+          "text": "CAUTION",
+          "contained": true,
+          "headOverlap": false
+        },
+        {
+          "text": "AVOID",
+          "contained": true,
+          "headOverlap": false
+        },
+        {
+          "text": "STOP",
+          "contained": true,
+          "headOverlap": false
+        },
+        {
+          "text": "UNKNOWN",
+          "contained": true,
+          "headOverlap": false
+        }
+      ]
+    },
+    {
+      "theme": "dark",
+      "viewport": "mobile-360",
+      "page": "home",
+      "httpStatus": 200,
+      "errors": [],
+      "status": "x402 Bazaar — Pay-per-call API marketplace on Base, Arbitrum, Robinhood, NEAR & Solana",
+      "viewportWidth": 360,
+      "documentWidth": 350,
+      "horizontalOverflow": false,
+      "headerOverlap": false,
+      "headerNetworks": "5 CHAINS",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Dark (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
+      "agentFlowRows": 0,
+      "pulseDemoLabel": null,
+      "verdictCards": []
+    },
+    {
+      "theme": "dark",
+      "viewport": "mobile-360",
+      "page": "token-check",
+      "httpStatus": 200,
+      "errors": [],
+      "status": "x402 Bazaar — Pay-per-call API marketplace on Base, Arbitrum, Robinhood, NEAR & Solana",
+      "viewportWidth": 360,
+      "documentWidth": 350,
+      "horizontalOverflow": false,
+      "headerOverlap": false,
+      "headerNetworks": "5 CHAINS",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Dark (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
+      "agentFlowRows": 0,
+      "pulseDemoLabel": null,
+      "verdictCards": []
+    },
+    {
+      "theme": "dark",
+      "viewport": "mobile-360",
+      "page": "agents",
+      "httpStatus": 200,
+      "errors": [],
+      "status": "For Agents & Developers — x402 Bazaar",
+      "viewportWidth": 360,
+      "documentWidth": 350,
+      "horizontalOverflow": false,
+      "headerOverlap": false,
+      "headerNetworks": "5 CHAINS",
       "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
       "themeControl": {
         "label": "Theme: Dark (click to change)",
@@ -230,7 +352,8 @@
       "viewportWidth": 1440,
       "documentWidth": 1430,
       "horizontalOverflow": false,
-      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "headerOverlap": false,
+      "headerNetworks": "BASE · ARBITRUM · ROBINHOOD · NEAR · SOLANA",
       "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
       "themeControl": {
         "label": "Theme: Light (click to change)",
@@ -277,7 +400,8 @@
       "viewportWidth": 1440,
       "documentWidth": 1430,
       "horizontalOverflow": false,
-      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "headerOverlap": false,
+      "headerNetworks": "BASE · ARBITRUM · ROBINHOOD · NEAR · SOLANA",
       "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
       "themeControl": {
         "label": "Theme: Light (click to change)",
@@ -298,7 +422,8 @@
       "viewportWidth": 1440,
       "documentWidth": 1430,
       "horizontalOverflow": false,
-      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "headerOverlap": false,
+      "headerNetworks": "BASE · ARBITRUM · ROBINHOOD · NEAR · SOLANA",
       "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
       "themeControl": {
         "label": "Theme: Light (click to change)",
@@ -319,7 +444,8 @@
       "viewportWidth": 1440,
       "documentWidth": 1430,
       "horizontalOverflow": false,
-      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "headerOverlap": false,
+      "headerNetworks": "BASE · ARBITRUM · ROBINHOOD · NEAR · SOLANA",
       "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
       "themeControl": {
         "label": "Theme: Light (click to change)",
@@ -340,7 +466,8 @@
       "viewportWidth": 390,
       "documentWidth": 380,
       "horizontalOverflow": false,
-      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "headerOverlap": false,
+      "headerNetworks": "5 CHAINS",
       "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
       "themeControl": {
         "label": "Theme: Light (click to change)",
@@ -387,7 +514,8 @@
       "viewportWidth": 390,
       "documentWidth": 380,
       "horizontalOverflow": false,
-      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "headerOverlap": false,
+      "headerNetworks": "5 CHAINS",
       "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
       "themeControl": {
         "label": "Theme: Light (click to change)",
@@ -408,7 +536,8 @@
       "viewportWidth": 390,
       "documentWidth": 380,
       "horizontalOverflow": false,
-      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "headerOverlap": false,
+      "headerNetworks": "5 CHAINS",
       "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
       "themeControl": {
         "label": "Theme: Light (click to change)",
@@ -429,7 +558,122 @@
       "viewportWidth": 390,
       "documentWidth": 380,
       "horizontalOverflow": false,
-      "headerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "headerOverlap": false,
+      "headerNetworks": "5 CHAINS",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Light (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
+      "agentFlowRows": 0,
+      "pulseDemoLabel": null,
+      "verdictCards": []
+    },
+    {
+      "theme": "light",
+      "viewport": "mobile-360",
+      "page": "design-system",
+      "httpStatus": 200,
+      "errors": [],
+      "status": "Design system",
+      "viewportWidth": 360,
+      "documentWidth": 350,
+      "horizontalOverflow": false,
+      "headerOverlap": false,
+      "headerNetworks": "5 CHAINS",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Light (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
+      "agentFlowRows": 4,
+      "pulseDemoLabel": "Illustrative · demo",
+      "verdictCards": [
+        {
+          "text": "SAFE",
+          "contained": true,
+          "headOverlap": false
+        },
+        {
+          "text": "CAUTION",
+          "contained": true,
+          "headOverlap": false
+        },
+        {
+          "text": "AVOID",
+          "contained": true,
+          "headOverlap": false
+        },
+        {
+          "text": "STOP",
+          "contained": true,
+          "headOverlap": false
+        },
+        {
+          "text": "UNKNOWN",
+          "contained": true,
+          "headOverlap": false
+        }
+      ]
+    },
+    {
+      "theme": "light",
+      "viewport": "mobile-360",
+      "page": "home",
+      "httpStatus": 200,
+      "errors": [],
+      "status": "x402 Bazaar — Pay-per-call API marketplace on Base, Arbitrum, Robinhood, NEAR & Solana",
+      "viewportWidth": 360,
+      "documentWidth": 350,
+      "horizontalOverflow": false,
+      "headerOverlap": false,
+      "headerNetworks": "5 CHAINS",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Light (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
+      "agentFlowRows": 0,
+      "pulseDemoLabel": null,
+      "verdictCards": []
+    },
+    {
+      "theme": "light",
+      "viewport": "mobile-360",
+      "page": "token-check",
+      "httpStatus": 200,
+      "errors": [],
+      "status": "x402 Bazaar — Pay-per-call API marketplace on Base, Arbitrum, Robinhood, NEAR & Solana",
+      "viewportWidth": 360,
+      "documentWidth": 350,
+      "horizontalOverflow": false,
+      "headerOverlap": false,
+      "headerNetworks": "5 CHAINS",
+      "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
+      "themeControl": {
+        "label": "Theme: Light (click to change)",
+        "hasSvg": true,
+        "text": ""
+      },
+      "agentFlowRows": 0,
+      "pulseDemoLabel": null,
+      "verdictCards": []
+    },
+    {
+      "theme": "light",
+      "viewport": "mobile-360",
+      "page": "agents",
+      "httpStatus": 200,
+      "errors": [],
+      "status": "For Agents & Developers — x402 Bazaar",
+      "viewportWidth": 360,
+      "documentWidth": 350,
+      "horizontalOverflow": false,
+      "headerOverlap": false,
+      "headerNetworks": "5 CHAINS",
       "footerNetworks": "Base · Arbitrum · Robinhood · NEAR · Solana",
       "themeControl": {
         "label": "Theme: Light (click to change)",

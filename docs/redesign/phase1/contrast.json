@@ -652,7 +652,7 @@
     "viewport": "desktop",
     "route": "design-system",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       162,
       173,
@@ -3418,7 +3418,7 @@
     "viewport": "desktop",
     "route": "home",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       162,
       173,
@@ -4204,7 +4204,7 @@
     "viewport": "desktop",
     "route": "token-check",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       162,
       173,
@@ -4990,7 +4990,7 @@
     "viewport": "desktop",
     "route": "agents",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       162,
       173,
@@ -5776,7 +5776,7 @@
     "viewport": "desktop",
     "route": "credits",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       162,
       173,
@@ -7114,7 +7114,7 @@
     "viewport": "mobile",
     "route": "design-system",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       162,
       173,
@@ -9730,7 +9730,7 @@
     "viewport": "mobile",
     "route": "home",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       162,
       173,
@@ -10402,7 +10402,7 @@
     "viewport": "mobile",
     "route": "token-check",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       162,
       173,
@@ -11074,7 +11074,7 @@
     "viewport": "mobile",
     "route": "agents",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       162,
       173,
@@ -11746,7 +11746,7 @@
     "viewport": "mobile",
     "route": "credits",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       162,
       173,
@@ -12970,7 +12970,7 @@
     "viewport": "desktop",
     "route": "design-system",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       70,
       83,
@@ -15736,7 +15736,7 @@
     "viewport": "desktop",
     "route": "home",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       70,
       83,
@@ -16522,7 +16522,7 @@
     "viewport": "desktop",
     "route": "token-check",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       70,
       83,
@@ -17308,7 +17308,7 @@
     "viewport": "desktop",
     "route": "agents",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       70,
       83,
@@ -18094,7 +18094,7 @@
     "viewport": "desktop",
     "route": "credits",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       70,
       83,
@@ -19432,7 +19432,7 @@
     "viewport": "mobile",
     "route": "design-system",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       70,
       83,
@@ -22048,7 +22048,7 @@
     "viewport": "mobile",
     "route": "home",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       70,
       83,
@@ -22720,7 +22720,7 @@
     "viewport": "mobile",
     "route": "token-check",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       70,
       83,
@@ -23392,7 +23392,7 @@
     "viewport": "mobile",
     "route": "agents",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       70,
       83,
@@ -24064,7 +24064,7 @@
     "viewport": "mobile",
     "route": "credits",
     "selector": ".brand-copy small",
-    "text": "Base · Arbitrum · Robinhood · NEAR · Solana",
+    "text": "Base · Arbitrum · Robinhood · NEAR · Solana5 chain",
     "color": [
       70,
       83,

@@ -10,6 +10,17 @@ describe("shared UI metadata", () => {
     const footer = readFileSync(new URL("../src/components/ui/Footer.tsx", import.meta.url), "utf8");
     expect(header).toContain("{NETWORK_LABEL}");
     expect(footer).toContain("{NETWORK_LABEL}");
+    expect(header).toContain("brand-networks-full");
+    expect(header).toContain("brand-networks-short");
+    expect(header).toContain("{NETWORKS.length} chains");
+  });
+
+  it("shows the public builder code when the status API provides it", () => {
+    const statusBar = readFileSync(new URL("../src/components/StatusBar.tsx", import.meta.url), "utf8");
+    const statusRoute = readFileSync(new URL("../src/app/api/status/route.ts", import.meta.url), "utf8");
+    expect(statusBar).toContain("status.appBuilderCode ?");
+    expect(statusRoute).toContain("appBuilderCode");
+    expect(statusRoute).toContain("getConfig()");
   });
 
   it("renders the theme control from the icon set", () => {
