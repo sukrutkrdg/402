@@ -12,7 +12,7 @@
  */
 
 import "server-only";
-import { kvGet, kvSet } from "./kv";
+import { kvGet, kvSet, kvSoftBudgetExceeded } from "./kv";
 import { toPreview } from "./preview";
 
 // Services whose responses mint per-caller secrets or capabilities (credit
@@ -82,7 +82,7 @@ function headline(preview: Record<string, unknown>): Record<string, unknown> {
 
 /** Cache a preview of a successful response as this service's shop-window sample. Best-effort. */
 export async function saveSample(serviceId: string, data: unknown): Promise<void> {
-  if (NO_SAMPLE.has(serviceId)) return;
+  if (NO_SAMPLE.has(serviceId) || kvSoftBudgetExceeded?.()) return;
   try {
     const preview = headline(sanitize(toPreview(data)));
     if (Object.keys(preview).length === 0) return;
@@ -102,7 +102,7 @@ const MEM_TTL_MS = 600_000;
 
 /** The cached sample for a service, or null when none has been captured yet. */
 export async function loadSample(serviceId: string): Promise<Record<string, unknown> | null> {
-  if (NO_SAMPLE.has(serviceId)) return null;
+  if (NO_SAMPLE.has(serviceId) || kvSoftBudgetExceeded?.()) return null;
   const m = mem.get(serviceId);
   if (m && Date.now() - m.at < MEM_TTL_MS) return m.v;
   try {

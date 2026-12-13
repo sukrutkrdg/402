@@ -21,12 +21,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
  * date, rather than to argue for either answer now.
  */
 const { kvMock } = vi.hoisted(() => ({
-  kvMock: {
-    kvConfigured: vi.fn(),
-    kvGet: vi.fn(),
-    kvSet: vi.fn(),
-    kvIncrBy: vi.fn(),
-  },
+kvMock: {
+      kvConfigured: vi.fn(),
+      kvGet: vi.fn(),
+      kvSet: vi.fn(),
+      kvIncrBy: vi.fn(),
+      kvSoftBudgetExceeded: vi.fn(() => false),
+    },
 }));
 vi.mock("@/lib/kv", () => kvMock);
 

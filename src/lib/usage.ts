@@ -228,11 +228,13 @@ async function monotonicCounter(key: string): Promise<number> {
 
 /** Single cheap read for the public "N calls served" strip. */
 export async function getCallsServed(): Promise<number> {
+  if (kvSoftBudgetExceeded()) return 0;
   return monotonicCounter("usage:calls:total");
 }
 
 /** Public social-proof counter: total PAID calls (real agents that paid). */
 export async function getPaidServed(): Promise<number> {
+  if (kvSoftBudgetExceeded()) return 0;
   return monotonicCounter("usage:paid:total");
 }
 
@@ -285,6 +287,24 @@ export async function getUsage(serviceIds: string[], ownerSources: string[] = []
     noReferer: number;
   };
 }> {
+  if (kvSoftBudgetExceeded()) {
+    return {
+      per: [],
+      recent: [],
+      totalCalls: 0,
+      totalPaid: 0,
+      perTotalCalls: 0,
+      paidToday: 0,
+      today: 0,
+      sourcesToday: 0,
+      botSourcesToday: 0,
+      internalSourcesToday: 0,
+      externalSourcesToday: 0,
+      payersToday: 0,
+      degraded: true,
+      channels: { sample: 0, viaMcp: 0, viaMcpPaid: 0, clients: { browser: 0, bot: 0, api: 0 }, referers: [], noReferer: 0 },
+    };
+  }
   const d = day();
   // One MGET for the whole per-service matrix. The old shape issued five
   // parallel GETs per service (1,255 commands for the full catalog) on every

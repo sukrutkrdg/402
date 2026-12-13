@@ -21,7 +21,7 @@
  */
 
 import "server-only";
-import { kvGet, kvSet } from "./kv";
+import { kvGet, kvSet, kvSoftBudgetExceeded } from "./kv";
 import { getPayerServices } from "./usage";
 
 /** Calls before we say anything. Low enough to catch a real workflow, high
@@ -57,7 +57,7 @@ export interface ReturningCallerNote {
  * a counter that already exists rather than adding one.
  */
 export async function returningCallerNote(serviceId: string, payerHash: string, origin: string): Promise<ReturningCallerNote | null> {
-  if (!payerHash) return null;
+  if (!payerHash || kvSoftBudgetExceeded?.()) return null;
   try {
     const seenKey = `notified:${payerHash}`;
     if (await kvGet(seenKey)) return null;

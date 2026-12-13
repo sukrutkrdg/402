@@ -12,7 +12,7 @@
  */
 
 import "server-only";
-import { kvGet, kvSet } from "./kv";
+import { kvGet, kvSet, kvSoftBudgetExceeded } from "./kv";
 
 const TTL = 60 * 60 * 24 * 60; // remember a caller's last score for 60 days
 
@@ -45,6 +45,7 @@ export async function sinceLastCheck(
   score: number,
   level: string,
 ): Promise<SinceLast | null> {
+  if (kvSoftBudgetExceeded?.()) return null;
   const key = `lastcheck:${src}:${addr}`;
   let prev: { sc: number; lv: string; t: number } | null = null;
   try {

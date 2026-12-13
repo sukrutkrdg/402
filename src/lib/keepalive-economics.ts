@@ -54,7 +54,7 @@
 
 import "server-only";
 import { createHash } from "node:crypto";
-import { kvGet, kvSet, kvIncrBy, kvConfigured, kvHIncrBy, kvHGetAll, kvSAdd, kvSMembers } from "./kv";
+import { kvGet, kvSet, kvIncrBy, kvConfigured, kvHIncrBy, kvHGetAll, kvSAdd, kvSMembers, kvSoftBudgetExceeded } from "./kv";
 import { recordPaidCall } from "./live-events";
 
 const KEY = {
@@ -120,7 +120,7 @@ export async function externalLeaderboard(): Promise<{
   distinctPayers: number;
   services: { id: string; calls: number }[];
 }> {
-  if (!kvConfigured()) return { since: null, externalCalls: 0, distinctPayers: 0, services: [] };
+  if (!kvConfigured() || kvSoftBudgetExceeded?.()) return { since: null, externalCalls: 0, distinctPayers: 0, services: [] };
   const [perServiceSince, bySvc, payers] = await Promise.all([
     kvGet(KEY.externalByServiceSince),
     kvHGetAll(KEY.externalByService),
@@ -144,7 +144,7 @@ export async function externalLeaderboard(): Promise<{
  * that books revenue elsewhere (NEAR_LEDGER) is not double-counted.
  */
 export async function recordChainSettlement(chain: string, mills: number): Promise<void> {
-  if (!kvConfigured() || !Number.isFinite(mills) || mills <= 0) return;
+  if (!kvConfigured() || !Number.isFinite(mills) || mills <= 0 || kvSoftBudgetExceeded?.()) return;
   try {
     await Promise.all([
       kvHIncrBy(KEY.externalByChain, chain, 1),
@@ -160,7 +160,7 @@ export async function recordChainSettlement(chain: string, mills: number): Promi
  * dashboard can show which chain agents actually pay on.
  */
 export async function externalByChain(): Promise<{ chain: string; calls: number; usd: number }[]> {
-  if (!kvConfigured()) return [];
+  if (!kvConfigured() || kvSoftBudgetExceeded?.()) return [];
   const [calls, mills] = await Promise.all([kvHGetAll(KEY.externalByChain), kvHGetAll(KEY.externalChainMills)]);
   return Object.entries(calls)
     .map(([chain, c]) => ({ chain, calls: Number(c) || 0, usd: (Number(mills[chain]) || 0) / 1000 }))
@@ -176,9 +176,11 @@ export async function externalByChain(): Promise<{ chain: string; calls: number;
  */
 export async function recordExternalRevenue(mills: number, serviceId?: string, payer?: string, network?: "base" | "solana"): Promise<void> {
   if (!kvConfigured() || !Number.isFinite(mills) || mills <= 0) return;
+  const analyticsOff = kvSoftBudgetExceeded?.();
   try {
     if (!(await kvGet(KEY.since))) await kvSet(KEY.since, new Date().toISOString());
     await Promise.all([kvIncrBy(KEY.externalMills, Math.round(mills)), kvIncrBy(KEY.externalCalls, 1)]);
+    if (analyticsOff) return;
     if (serviceId) {
       if (!(await kvGet(KEY.externalByServiceSince))) await kvSet(KEY.externalByServiceSince, new Date().toISOString());
       await kvHIncrBy(KEY.externalByService, serviceId, 1);
@@ -241,7 +243,7 @@ export interface KeepaliveEconomics {
  * date, so no caller has to supply a figure and no two periods can be mixed.
  */
 export async function keepaliveEconomics(): Promise<KeepaliveEconomics | null> {
-  if (!kvConfigured()) return null;
+  if (!kvConfigured() || kvSoftBudgetExceeded?.()) return null;
   const [since, spentRaw, callsRaw, extRaw, extCallsRaw, extMillsRaw] = await Promise.all([
     kvGet(KEY.since),
     kvGet(KEY.spent),

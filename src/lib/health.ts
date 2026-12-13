@@ -93,6 +93,7 @@ export function failureLine(service: string, message: string, at = Date.now()): 
 }
 
 async function recordFailure(service: string, message: string): Promise<void> {
+  if (kvSoftBudgetExceeded()) return;
   try {
     await kvLPush(FAILURES_KEY, failureLine(service, message), FAILURES_KEEP);
   } catch {
@@ -111,6 +112,7 @@ function recordFailureLater(service: string, message: string): Promise<void> {
 
 /** Recent failure reasons per service: the most frequent first, with a count and the latest time. */
 export async function readFailures(): Promise<Record<string, Array<{ reason: string; count: number; lastAt: string }>>> {
+  if (kvSoftBudgetExceeded()) return {};
   const rows = await kvLRange(FAILURES_KEY, 0, FAILURES_KEEP - 1).catch(() => [] as string[]);
   const by = new Map<string, Map<string, { count: number; lastAt: number }>>();
   for (const r of rows) {
@@ -182,6 +184,7 @@ function percentile(counts: Record<string, number>, q: number): string | null {
 
 /** Per-service health over the last `days` days (today included). */
 export async function readHealth(days = 7): Promise<{ from: string; to: string; services: ServiceHealth[] }> {
+  if (kvSoftBudgetExceeded()) throw new Error("health analytics disabled");
   const now = new Date();
   const keys = Array.from({ length: days }, (_, i) => dayKey(new Date(now.getTime() - i * 86400_000)));
   // A failed read throws rather than reading as "no calls": the page is ISR, and
