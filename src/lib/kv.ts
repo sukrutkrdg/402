@@ -338,7 +338,7 @@ export async function kvSetChecked(
     mem.set(key, { value, expireAt: ttlSeconds ? Date.now() + ttlSeconds * 1000 : undefined });
     return { ok: true };
   }
-  const args: (string | number)[] = ttlSeconds ? ["SET", key, value, "EX", ttlSeconds] : ["SET", key, value];
+const args: (string | number)[] = ttlSeconds ? ["SET", key, value, "EX", ttlSeconds] : ["SET", key, value];
   if (REDIS_URL_ENV) {
     countCommands(1);
     try {
