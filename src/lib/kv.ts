@@ -12,12 +12,14 @@
  */
 
 import "server-only";
+import Redis from "ioredis";
 
+const REDIS_URL_ENV = process.env.REDIS_URL || "";
 const URL_ENV = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || "";
 const TOKEN_ENV = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || "";
 
 export function kvConfigured(): boolean {
-  return Boolean(URL_ENV && TOKEN_ENV);
+  return Boolean(REDIS_URL_ENV || (URL_ENV && TOKEN_ENV));
 }
 
 // ---- soft daily command budget (per instance) ----
@@ -54,6 +56,7 @@ export function kvAnalyticsOff(): boolean {
  *  consult this. */
 export function kvSoftBudgetExceeded(): boolean {
   if (kvAnalyticsOff()) return true;
+  if (REDIS_URL_ENV) return false;
   if (new Date().toISOString().slice(0, 10) !== budgetDay) return false;
   return budgetUsed >= Number(process.env.KV_DAILY_SOFT_BUDGET || 12_000);
 }
@@ -74,6 +77,31 @@ function memValid(k: string): Entry | undefined {
   return e;
 }
 
+let redisClient: Redis | null = null;
+
+function getRedis(): Redis | null {
+  if (!REDIS_URL_ENV) return null;
+  if (!redisClient) {
+    redisClient = new Redis(REDIS_URL_ENV, {
+      lazyConnect: true,
+      connectTimeout: 5000,
+      maxRetriesPerRequest: 2,
+      retryStrategy: (times) => (times > 2 ? null : Math.min(times * 200, 1000)),
+    });
+    redisClient.on("error", () => {
+      /* command callers receive the failure through their own promise */
+    });
+  }
+  return redisClient;
+}
+
+async function redisCommand<T>(args: (string | number)[]): Promise<T> {
+  const client = getRedis();
+  if (!client) throw new Error("REDIS_URL not configured");
+  const [command, ...rest] = args;
+  return (await client.call(String(command), ...rest.map(String))) as T;
+}
+
 // ---- Upstash REST command ----
 // Single attempt, distinguishing a TRANSPORT failure (fetch threw / non-2xx —
 // e.g. a rate-limited 429) from a successful read whose value is genuinely null
@@ -81,6 +109,13 @@ function memValid(k: string): Entry | undefined {
 // use this via cmdRead() to retry only the transport-failure case.
 async function cmdOnce<T = unknown>(args: (string | number)[]): Promise<{ ok: boolean; result: T | null }> {
   countCommands(1);
+  if (REDIS_URL_ENV) {
+    try {
+      return { ok: true, result: await redisCommand<T>(args) };
+    } catch {
+      return { ok: false, result: null };
+    }
+  }
   try {
     const res = await fetch(URL_ENV, {
       method: "POST",
@@ -141,6 +176,14 @@ async function cmdRead<T = unknown>(args: (string | number)[]): Promise<T | null
  */
 export async function kvPipeline(commands: (string | number)[][]): Promise<unknown[] | null> {
   if (!kvConfigured()) return null;
+  if (REDIS_URL_ENV) {
+    countCommands(commands.length);
+    try {
+      return await Promise.all(commands.map((command) => redisCommand(command)));
+    } catch {
+      return null;
+    }
+  }
   countCommands(commands.length);
   try {
     const res = await fetch(`${URL_ENV}/pipeline`, {
@@ -295,7 +338,16 @@ export async function kvSetChecked(
     mem.set(key, { value, expireAt: ttlSeconds ? Date.now() + ttlSeconds * 1000 : undefined });
     return { ok: true };
   }
-  const args = ttlSeconds ? ["SET", key, value, "EX", ttlSeconds] : ["SET", key, value];
+const args: (string | number)[] = ttlSeconds ? ["SET", key, value, "EX", ttlSeconds] : ["SET", key, value];
+  if (REDIS_URL_ENV) {
+    countCommands(1);
+    try {
+      const result = await redisCommand(args);
+      return result === "OK" ? { ok: true } : { ok: false, detail: `redis: ${String(result)}` };
+    } catch (err) {
+      return { ok: false, detail: `redis request failed: ${(err as Error).name}: ${(err as Error).message}`.slice(0, 200) };
+    }
+  }
   countCommands(1);
   try {
     const res = await fetch(URL_ENV, {
