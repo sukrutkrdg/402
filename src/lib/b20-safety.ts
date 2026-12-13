@@ -691,8 +691,8 @@ async function seizeExposure(
   const holderPol = await withRetry<bigint | null>(
     () => client.readContract({ address: token, abi: B20_ABI, functionName: "policyId", args: [SEIZE_HOLDER_POLICY] }) as Promise<bigint | null>,
     null,
-    true,
-  );
+  ).catch(() => undefined);
+  if (holderPol === undefined) return { status: "unknown", policyId: null };
   if (holderPol === null || holderPol === 0n) return { status: "none", policyId: null };
 
   const authorized = await withRetry<boolean | null>(
@@ -1103,17 +1103,18 @@ export async function b20Portfolio(params: Record<string, string>) {
       continue;
     }
     if (!s.isB20) continue;
+    const seizeExposed = s.canSeize || s.seizeArmed;
     let walletBlocked: boolean | null = null;
-    if (s.canSeize && !s.degraded) {
+    if (seizeExposed && !s.degraded) {
       const fc = (await b20FreezeCheck({ token: c, wallet })) as { verdict?: string };
-      walletBlocked = fc.verdict === "BLOCKED" ? true : fc.verdict === "clear" ? false : null;
+      walletBlocked = fc.verdict === "BLOCKED" || fc.verdict === "SEIZABLE" ? true : fc.verdict === "clear" ? false : null;
       await sleep(120);
     }
     holdings.push({
       token: c, symbol: s.symbol, variant: s.variant,
-      seizable: s.canSeize, freezable: s.transferGated, pausedNow: s.paused.transfer, rebase: s.rebase,
+      seizable: seizeExposed, freezable: s.transferGated, pausedNow: s.paused.transfer, rebase: s.rebase,
       walletBlocked, degraded: s.degraded,
-      risk: s.paused.transfer || s.canSeize ? "high" : s.transferGated || s.rebase ? "medium" : "low",
+      risk: s.paused.transfer || seizeExposed ? "high" : s.transferGated || s.rebase ? "medium" : "low",
     });
     await sleep(150);
   }
