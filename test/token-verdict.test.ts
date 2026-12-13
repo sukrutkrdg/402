@@ -55,6 +55,22 @@ describe("token-verdict", () => {
     expect((await tokenVerdict({ address: DEGEN })).verdict).toBe("AVOID");
   });
 
+  it("keeps terminal STOP → AVOID even when another composite read is degraded", async () => {
+    bundleMock.mockResolvedValue(
+      bundle({ decision: "STOP", degraded: true, observedRisks: ["[gate] honeypot"] }),
+    );
+    expect((await tokenVerdict({ address: DEGEN })).verdict).toBe("AVOID");
+  });
+
+  it("does not carry a max size on UNKNOWN", async () => {
+    bundleMock.mockResolvedValue(
+      bundle({ decision: "HOLD", degraded: true, observedRisks: [], sizing: { recommendedMaxSizeUsd: 500 } }),
+    );
+    const r = await tokenVerdict({ address: DEGEN });
+    expect(r.verdict).toBe("UNKNOWN");
+    expect(r.recommendedMaxSizeUsd).toBeNull();
+  });
+
   it("a degraded composite is UNKNOWN — never a false SAFE/CAUTION", async () => {
     bundleMock.mockResolvedValue(bundle({ decision: "HOLD", degraded: true, observedRisks: [] }));
     expect((await tokenVerdict({ address: DEGEN })).verdict).toBe("UNKNOWN");
