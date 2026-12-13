@@ -156,6 +156,9 @@ export interface AppConfig {
 }
 
 export function getConfig(): AppConfig {
+  const production = process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production";
+  const buyerFlag = process.env.ENABLE_BUYER?.trim().toLowerCase();
+
   return {
     appBuilderCode: process.env.APP_BUILDER_CODE?.trim() || DEFAULT_BUILDER_CODE,
     clientBuilderCode: process.env.CLIENT_BUILDER_CODE?.trim() || DEFAULT_BUILDER_CODE,
@@ -164,8 +167,7 @@ export function getConfig(): AppConfig {
     cdpApiKeyId: process.env.CDP_API_KEY_ID?.trim() || undefined,
     cdpApiKeySecret: process.env.CDP_API_KEY_SECRET?.trim() || undefined,
     rpcUrl: process.env.BASE_RPC_URL?.trim() || undefined,
-    // Default ON locally; set ENABLE_BUYER=false on public deploys to disable spending.
-    enableBuyer: process.env.ENABLE_BUYER?.trim().toLowerCase() !== "false",
+    enableBuyer: production ? buyerFlag === "true" : buyerFlag !== "false",
     buyAccessToken: process.env.BUY_ACCESS_TOKEN?.trim() || undefined,
     statsToken: process.env.STATS_TOKEN?.trim() || undefined,
     internalSecret: process.env.WARDEN_INTERNAL_SECRET?.trim() || undefined,
