@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>402 — The trust layer for agent commerce</title>
+  <link rel="stylesheet" href="style.css" />
+  <script>try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t;else if(!document.documentElement.dataset.theme)document.documentElement.dataset.theme='light'}catch(e){if(!document.documentElement.dataset.theme)document.documentElement.dataset.theme='light'}</script>
+</head>
+<body>
+  <div class="topline"><div class="shell"><span>402 / Verifiable API commerce</span><span>Base · Solana · Arbitrum · NEAR</span></div></div>
+  <header class="header"><div class="shell nav">
+    <a class="brand" href="index.html"><span class="mark">402</span><span>x402 Bazaar<small>Machine trust, metered</small></span></a>
+    <nav class="links" aria-label="Primary"><a class="active" href="index.html">Product</a><a href="#protocol">Agents</a><a href="#index">Developers</a></nav>
+    <div class="nav-actions"><button class="icon-btn" data-theme-toggle aria-label="Toggle theme">◐</button><a class="btn btn-secondary" href="#index">Index</a><a class="btn btn-primary" href="check.html">Check token</a></div>
+  </div></header>
+
+  <main class="shell">
+    <section class="hero">
+      <div class="hero-main">
+        <div class="eyebrow">An API marketplace for autonomous software</div>
+        <h1>Trust, at the<br />speed of an <em>API call.</em></h1>
+        <p class="lead">Agents do not need another dashboard. They need a price, a decision and a receipt. 402 turns token safety and onchain intelligence into callable, payable HTTP resources.</p>
+        <div class="hero-actions"><a class="btn btn-primary" href="check.html">Inspect a token →</a><a class="btn btn-secondary" href="#protocol">Read the protocol</a></div>
+        <div class="hero-note">No account · No API key · USDC settlement · MCP ready</div>
+      </div>
+      <aside class="hero-side">
+        <div class="ledger">
+          <div class="ledger-head"><span>Call ledger</span><span>Specimen · demo</span></div>
+          <div class="ledger-row"><b>01</b><p>Agent requests token-verdict<small>GET /api/x402/token-verdict</small></p><span>HTTP</span></div>
+          <div class="ledger-row"><b>02</b><p>Server returns exact price<small>0.03 USDC · Base</small></p><span>402</span></div>
+          <div class="ledger-row"><b>03</b><p>Agent signs authorization<small>EIP-3009 · scoped amount</small></p><span>SIGN</span></div>
+          <div class="ledger-row"><b>04</b><p>Decision + settlement proof<small>SAFE · confidence high</small></p><span>200</span></div>
+        </div>
+        <div class="stamp">Verified, not asserted</div>
+      </aside>
+    </section>
+
+    <section class="manifesto">
+      <div class="section-index">01 / Premise</div>
+      <div><p>A wallet can sign. It cannot tell an agent whether the trade is a trap.</p><p>402 makes that missing judgment callable. Every service is priced, discoverable and independently attributable onchain. The result is not a score in a database; it is a receipt your agent can verify.</p></div>
+    </section>
+
+    <section class="protocol" id="protocol">
+      <div class="protocol-row"><b>02.1</b><h3>One request</h3><p>Use plain HTTP, MCP, AgentKit, LangChain or the SDKs. The catalog is the interface; there is no separate integration portal.</p></div>
+      <div class="protocol-row"><b>02.2</b><h3>One decision</h3><p>Structured output carries SAFE / CAUTION / AVOID / UNKNOWN, the reasons and confidence. Agents branch on fields, not prose.</p></div>
+      <div class="protocol-row"><b>02.3</b><h3>One receipt</h3><p>USDC settlement on Base or Solana, with Builder Codes in calldata and an Ed25519-signed response when enabled.</p></div>
+    </section>
+
+    <section class="decision">
+      <div><div class="section-index">03 / Example</div><h2>A verdict<br />you can parse.</h2><p>Illustrative response for design review. No live API call is made from this prototype.</p><div class="decision-meta"><div><span>Price</span><b>0.03 USDC</b></div><div><span>Network</span><b>Base</b></div><div><span>Confidence</span><b>High</b></div><div><span>Receipt</span><b>Signed</b></div></div></div>
+      <div><pre>{
+  <span class="safe">"verdict"</span>: "SAFE",
+  "confidence": "high",
+  "reasons": [
+    "all applicable checks passed"
+  ],
+  "receipt": {
+    "decision": "GO",
+    "payment": "0x7e57…4779f"
+  }
+}</pre></div>
+    </section>
+
+    <section class="index" id="index">
+      <div class="index-head"><div><div class="section-index">04 / Service index</div><h2>Browse the callable catalog.</h2></div><p>250 public services across safety, onchain data, markets, business and AI. Each entry is a real x402 resource.</p></div>
+      <div class="service-list">
+        <a class="service-row" href="check.html"><span>001</span><h3>Token Verdict</h3><p>One structured safety decision before a trade.</p><span>$0.03</span><span class="arrow">→</span></a>
+        <a class="service-row" href="check.html"><span>002</span><h3>Sign Guard</h3><p>Human-readable transaction intent, including nested batches.</p><span>$0.03</span><span class="arrow">→</span></a>
+        <a class="service-row" href="check.html"><span>003</span><h3>B20 Pre-Trade Gate</h3><p>Freeze, seize and mint powers at protocol level.</p><span>$0.10</span><span class="arrow">→</span></a>
+        <a class="service-row" href="check.html"><span>004</span><h3>Base Block</h3><p>Raw block data from Base, metered per call.</p><span>$0.002</span><span class="arrow">→</span></a>
+        <a class="service-row" href="#protocol"><span>005</span><h3>Agent Integrations</h3><p>MCP, AgentKit, LangChain, ElizaOS and HTTP.</p><span>open</span><span class="arrow">→</span></a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer"><div class="shell footer-inner"><span>402 / Agent commerce, with receipts</span><nav><a href="#index">Catalog</a><a href="#protocol">Protocol</a><a href="#">Docs</a><a href="#">Status</a><a href="#">Terms</a></nav></div></footer>
+  <script>document.querySelector('[data-theme-toggle]').addEventListener('click',()=>{const next=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=next;try{localStorage.setItem('theme',next)}catch(e){}});</script>
+</body>
+</html>
