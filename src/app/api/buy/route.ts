@@ -10,14 +10,14 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { timingSafeEqual } from "node:crypto";
 import { decodePaymentResponseHeader } from "@x402/fetch";
 import { getPayingFetch } from "@/lib/x402-client";
 import { getService } from "@/lib/services";
-import { tierPrice, parseTier, InvalidTierError } from "@/lib/credits";
+import { tierPrice } from "@/lib/credits";
 import { recordPayment } from "@/lib/store";
 import { getConfig } from "@/lib/config";
 import { rateLimitKv, clientIp } from "@/lib/rate-limit";
-import { safeEqual } from "@/lib/secure";
 
 export const dynamic = "force-dynamic";
 // The paying flow (402 → sign → settle → handler) exceeds the default
@@ -42,11 +42,31 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  // 2) Optional shared-secret gate so a public URL can't drain the buyer wallet.
+  const service = getService(body.serviceId || "");
+  if (!service) {
+    return NextResponse.json({ error: "Unknown service" }, { status: 404 });
+  }
+
+  if (service.id === "buy-credits") {
+    return NextResponse.json(
+      { error: "buy-credits cannot be purchased through the server buyer — use /api/x402/buy-credits." },
+      { status: 403 },
+    );
+  }
+
+  const production = process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production";
+  if (production && !cfg.buyAccessToken) {
+    return NextResponse.json(
+      { error: "BUY_ACCESS_TOKEN is required when the server buyer is enabled in production." },
+      { status: 503 },
+    );
+  }
+
   // Header only (not body) so the secret doesn't end up in request logs.
   if (cfg.buyAccessToken) {
-    const provided = req.headers.get("x-buy-token") || "";
-    if (!safeEqual(provided, cfg.buyAccessToken)) {
+    const provided = Buffer.from(req.headers.get("x-buy-token") || "");
+    const expected = Buffer.from(cfg.buyAccessToken);
+    if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
       return NextResponse.json({ error: "Invalid or missing access token." }, { status: 401 });
     }
   }
@@ -62,16 +82,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const service = getService(body.serviceId || "");
-  if (!service) {
-    return NextResponse.json({ error: "Unknown service" }, { status: 404 });
-  }
-
-  if (service.id === "buy-credits" && !parseTier(body.params?.tier)) {
-    return NextResponse.json({ error: new InvalidTierError().message }, { status: 400 });
-  }
-
-  // 4) Extra guard on the expensive/metered services. Without a configured
+// 4) Extra guard on the expensive/metered services. Without a configured
   // BUY_ACCESS_TOKEN a public URL lets anyone drive AI (Anthropic-cost) and
   // metered-upstream calls; cap those hard per IP so the public endpoint stays open for the
   // cheap onchain calls but the cost-drain vector is bounded. Setting
