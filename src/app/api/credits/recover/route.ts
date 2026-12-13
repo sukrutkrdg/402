@@ -81,7 +81,8 @@ export async function POST(req: NextRequest) {
 
   // One use per signature: inside the 10-minute window a replay would otherwise
   // let a captured signature re-issue the token again and take the balance.
-  const sigId = createHash("sha256").update(signature).digest("hex").slice(0, 32);
+  const canonicalSignature = `0x${signature.replace(/^0x/i, "").toLowerCase()}`;
+  const sigId = createHash("sha256").update(canonicalSignature).digest("hex").slice(0, 32);
   if (!(await kvSetNx(`credit:recover:sig:${sigId}`, 3600))) {
     return NextResponse.json({ error: "This signature was already used. Sign again." }, { status: 409 });
   }
