@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // 4) Extra guard on the expensive/metered services. Without a configured
+// 4) Extra guard on the expensive/metered services. Without a configured
   // BUY_ACCESS_TOKEN a public URL lets anyone drive AI (Anthropic-cost) and
   // metered-upstream calls; cap those hard per IP so the public endpoint stays open for the
   // cheap onchain calls but the cost-drain vector is bounded. Setting
