@@ -38,6 +38,7 @@ vi.mock("@/lib/kv", () => ({
     const arr = lists.get(k) ?? [];
     return stop === -1 ? arr.slice(start) : arr.slice(start, stop + 1);
   }),
+  kvSoftBudgetExceeded: vi.fn(() => false),
 }));
 
 const { deliverWebhook } = vi.hoisted(() => ({ deliverWebhook: vi.fn(async () => ({ ok: true })) }));

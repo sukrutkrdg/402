@@ -20,6 +20,7 @@ vi.mock("@/lib/kv", () => ({
   kvHGetAll: vi.fn(async (k: string) => hashes.get(k) ?? {}),
   kvSAdd: vi.fn(async (k: string, m: string) => void (sets.get(k) ?? sets.set(k, new Set()).get(k)!).add(m)),
   kvSMembers: vi.fn(async (k: string) => [...(sets.get(k) ?? [])]),
+  kvSoftBudgetExceeded: vi.fn(() => false),
 }));
 
 const { recordExternalRevenue, externalLeaderboard, isOwnPayer } = await import("@/lib/keepalive-economics");

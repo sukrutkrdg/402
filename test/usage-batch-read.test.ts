@@ -54,4 +54,13 @@ describe("usage reads", () => {
       { id: "alpha", total: 1, paid: 2, internal: 3, preview: 4, challenge: 5 },
     ]);
   });
+
+  it("spends no KV reads when analytics are disabled", async () => {
+    kvMock.kvSoftBudgetExceeded.mockReturnValue(true);
+    const result = await getUsage(["alpha", "beta"]);
+    expect(result.degraded).toBe(true);
+    expect(kvMock.kvGetNumbers).not.toHaveBeenCalled();
+    expect(kvMock.kvLRange).not.toHaveBeenCalled();
+    expect(kvMock.kvSMembers).not.toHaveBeenCalled();
+  });
 });

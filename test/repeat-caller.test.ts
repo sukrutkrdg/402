@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
  * of the response, and nothing in it that is not cheaper for them.
  */
 const { kvMock, usageMock } = vi.hoisted(() => ({
-  kvMock: { kvGet: vi.fn(), kvSet: vi.fn() },
+  kvMock: { kvGet: vi.fn(), kvSet: vi.fn(), kvSoftBudgetExceeded: vi.fn(() => false) },
   usageMock: { getPayerServices: vi.fn() },
 }));
 vi.mock("@/lib/kv", () => kvMock);

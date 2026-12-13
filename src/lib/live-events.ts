@@ -128,6 +128,7 @@ const finite = (n: unknown): number | null => (typeof n === "number" && Number.i
 /** Record one paid call by an outside payer. No payer, no request data — service, price, time. */
 export async function recordPaidCall(serviceId: string, mills: number, now = Date.now(), network?: "base" | "solana"): Promise<void> {
   try {
+    if (kvSoftBudgetExceeded?.()) return;
     if (!SERVICE_ID.test(serviceId) || !Number.isFinite(mills) || mills <= 0) return;
     const ev: PaidCallEvent = {
       kind: "paid_call",
@@ -149,6 +150,7 @@ export async function recordAlertFiring(
   now = Date.now(),
 ): Promise<void> {
   try {
+    if (kvSoftBudgetExceeded?.()) return;
     if (!TOKEN.test(input.token)) return;
     if (input.type !== "price_alert" && input.type !== "rug_warning") return;
     const pct = finite(input.changePct);
@@ -206,6 +208,7 @@ export interface ScanInput {
 /** Record one token-scout scan. Never throws — the scan already happened; this is only its record. */
 export async function recordScan(input: ScanInput, now = Date.now()): Promise<ScanEvent | null> {
   try {
+    if (kvSoftBudgetExceeded?.()) return null;
     const ev = sanitizeEvent({ ...input, kind: "scan", id: newId(now), at: new Date(now).toISOString() });
     if (!ev || ev.kind !== "scan") return null;
     await kvLPush(LIVE_KEYS.scans, JSON.stringify(ev), SCANS_CAP);
@@ -281,6 +284,7 @@ function parseList(rows: string[]): LiveEvent[] {
  * live:events merged with the newest scout scans (at most FEED_SCANS of them).
  */
 export async function readFeed(limit = 30): Promise<LiveEvent[]> {
+  if (kvSoftBudgetExceeded?.()) return [];
   const n = Math.max(0, limit - 1);
   const [feed, scans] = await Promise.all([
     kvLRange(LIVE_KEYS.feed, 0, n),
@@ -293,6 +297,7 @@ export async function readFeed(limit = 30): Promise<LiveEvent[]> {
 
 /** Most recent scout scans, newest first. */
 export async function readScans(limit = 20): Promise<ScanEvent[]> {
+  if (kvSoftBudgetExceeded?.()) return [];
   return parseList(await kvLRange(LIVE_KEYS.scans, 0, Math.max(0, limit - 1))).filter(
     (e): e is ScanEvent => e.kind === "scan",
   );
@@ -300,6 +305,7 @@ export async function readScans(limit = 20): Promise<ScanEvent[]> {
 
 /** Most recent alert firings, newest first. */
 export async function readAlertFirings(limit = 20): Promise<AlertEvent[]> {
+  if (kvSoftBudgetExceeded?.()) return [];
   return parseList(await kvLRange(LIVE_KEYS.alerts, 0, Math.max(0, limit - 1))).filter(
     (e): e is AlertEvent => e.kind === "alert",
   );
@@ -314,7 +320,7 @@ export function readFeedShared(maxAgeMs = 4000, limit = 30): Promise<LiveEvent[]
   if (shared && now - shared.at < maxAgeMs) return shared.p;
   // Over the instance's daily KV allowance the poll stops refreshing: open
   // streams keep the last answer (or silence) instead of spending the quota.
-  if (kvSoftBudgetExceeded()) return shared?.p ?? Promise.resolve([] as LiveEvent[]);
+  if (kvSoftBudgetExceeded?.()) return shared?.p ?? Promise.resolve([] as LiveEvent[]);
   const p = readFeed(limit).catch(() => [] as LiveEvent[]);
   shared = { at: now, p };
   return p;

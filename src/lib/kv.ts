@@ -296,6 +296,7 @@ export async function kvSetChecked(
     return { ok: true };
   }
   const args = ttlSeconds ? ["SET", key, value, "EX", ttlSeconds] : ["SET", key, value];
+  countCommands(1);
   try {
     const res = await fetch(URL_ENV, {
       method: "POST",
