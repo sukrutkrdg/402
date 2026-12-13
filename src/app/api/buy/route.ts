@@ -80,7 +80,7 @@ export async function POST(req: NextRequest) {
       { error: `Rate limit: try again in ${Math.ceil(rl.retryAfterMs / 1000)}s.` },
       { status: 429, headers: { "retry-after": String(Math.ceil(rl.retryAfterMs / 1000)) } },
     );
-  }
+}
 
   // 4) Extra guard on the expensive/metered services. Without a configured
   // BUY_ACCESS_TOKEN a public URL lets anyone drive AI (Anthropic-cost) and
