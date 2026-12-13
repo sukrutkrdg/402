@@ -306,7 +306,9 @@ describe("the conveyor can see what the index says, not only what we recorded", 
    * cost money every cycle to maintain.
    */
   it("treats absence from discovery as stale, whatever our own key says", () => {
-    expect(cron).toMatch(/!missingNow\.has\(s\.id\) && \(await kvGet\(indexFreshKey\(s\.id\)\)\)/);
+    expect(cron).toMatch(/kvGetMany\(\s*pool\.flatMap/);
+    expect(cron).toMatch(/const fresh = freshness\[i \* 2\]/);
+    expect(cron).toMatch(/!missingNow\.has\(s\.id\) && fresh/);
   });
 
   it("reads the list the gap check writes, through one shared key", () => {

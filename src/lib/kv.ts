@@ -253,6 +253,20 @@ export async function kvGet(key: string): Promise<string | null> {
   return memValid(key)?.value ?? null;
 }
 
+export async function kvGetMany(keys: string[]): Promise<(string | null)[]> {
+  if (keys.length === 0) return [];
+  if (kvConfigured()) {
+    const values = await cmd<(string | null)[]>(["MGET", ...keys]);
+    return values ?? keys.map(() => null);
+  }
+  return keys.map((key) => memValid(key)?.value ?? null);
+}
+
+export async function kvGetNumbers(keys: string[]): Promise<number[]> {
+  const values = await kvGetMany(keys);
+  return values.map((value) => (value ? parseInt(value, 10) || 0 : 0));
+}
+
 export async function kvSet(key: string, value: string, ttlSeconds?: number): Promise<void> {
   if (kvConfigured()) {
     await cmd(ttlSeconds ? ["SET", key, value, "EX", ttlSeconds] : ["SET", key, value]);

@@ -28,7 +28,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPayingFetch } from "@/lib/x402-client";
 import { safeEqual } from "@/lib/secure";
 import { SERVICES } from "@/lib/services";
-import { kvGet, kvSet } from "@/lib/kv";
+import { kvGet, kvGetMany, kvSet } from "@/lib/kv";
 import { getConfig } from "@/lib/config";
 import { exampleInputFor } from "@/lib/discovery-examples";
 import { priceCents } from "@/lib/price";
@@ -220,16 +220,20 @@ Wallet: ${funds.address}`);
       .filter(Boolean),
   );
 
+  const freshness = await kvGetMany(
+    pool.flatMap((s) => [indexFreshKey(s.id), indexSeededKey(s.id)]),
+  );
   const staleSet: Array<{ s: (typeof pool)[number]; seededAt: number }> = [];
-  for (const s of pool) {
+  for (const [i, s] of pool.entries()) {
     // Fresh already — either this cron settled it recently, or, better, a real
     // customer did. Unless discovery says it is not there at all, in which case
     // our record of having paid is exactly the thing that is wrong.
-    if (!only.length && !missingNow.has(s.id) && (await kvGet(indexFreshKey(s.id)))) {
+    const fresh = freshness[i * 2];
+    if (!only.length && !missingNow.has(s.id) && fresh) {
       results.push({ service: s.id, status: "fresh" });
       continue;
     }
-    const seen = await kvGet(indexSeededKey(s.id));
+    const seen = freshness[i * 2 + 1];
     const seededAt = Number(seen);
     staleSet.push({ s, seededAt: Number.isFinite(seededAt) && seen ? seededAt : 0 });
   }

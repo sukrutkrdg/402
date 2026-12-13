@@ -10,6 +10,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { kvIncr, kvConfigured } from "./kv";
 
 const hits = new Map<string, number[]>();
+const blockedUntil = new Map<string, number>();
 
 export function rateLimit(key: string, limit: number, windowMs: number): { ok: boolean; retryAfterMs: number } {
   const now = Date.now();
@@ -37,7 +38,13 @@ export async function rateLimitKv(
   windowSec: number,
 ): Promise<{ ok: boolean; retryAfterMs: number }> {
   if (!kvConfigured()) return rateLimit(key, limit, windowSec * 1000);
-  const nowSec = Math.floor(Date.now() / 1000);
+  const now = Date.now();
+  const until = blockedUntil.get(key);
+  if (until !== undefined) {
+    if (until > now) return { ok: false, retryAfterMs: until - now };
+    blockedUntil.delete(key);
+  }
+  const nowSec = Math.floor(now / 1000);
   const bucket = Math.floor(nowSec / windowSec);
   const n = await kvIncr(`rl:${key}:${bucket}`, windowSec);
   // KV unreachable (kvIncr never throws — it returns null) → fall back to the
@@ -45,6 +52,11 @@ export async function rateLimitKv(
   if (n === null) return rateLimit(key, limit, windowSec * 1000);
   if (n > limit) {
     const retryAfterMs = (windowSec - (nowSec % windowSec)) * 1000;
+    blockedUntil.set(key, now + retryAfterMs);
+    if (blockedUntil.size > 5000) {
+      for (const [k, until] of blockedUntil) if (until <= now) blockedUntil.delete(k);
+      if (blockedUntil.size > 5000) blockedUntil.clear();
+    }
     return { ok: false, retryAfterMs };
   }
   return { ok: true, retryAfterMs: 0 };

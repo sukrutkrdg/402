@@ -9,7 +9,7 @@
 
 import "server-only";
 import { createHash } from "node:crypto";
-import { kvIncr, kvGetNumber, kvGetNumberStable, kvLPush, kvLRange, kvSAdd, kvSMembers, kvPipeline, kvConfigured, kvHIncrBy, kvHGetAll, ttlDue, kvSoftBudgetExceeded } from "./kv";
+import { kvIncr, kvGetNumber, kvGetNumbers, kvGetNumberStable, kvLPush, kvLRange, kvSAdd, kvSMembers, kvPipeline, kvConfigured, kvHIncrBy, kvHGetAll, ttlDue, kvSoftBudgetExceeded } from "./kv";
 
 const day = () => new Date().toISOString().slice(0, 10);
 
@@ -286,20 +286,25 @@ export async function getUsage(serviceIds: string[], ownerSources: string[] = []
   };
 }> {
   const d = day();
-  // Per-service counters, read in parallel (the proven path). Each kvGetNumber
-  // now retries a transient failure internally, so a rate-limited read recovers
-  // instead of returning a false 0 — no giant single pipeline (which risked the
-  // whole read, incl. the recent-activity feed, failing at once).
-  const per = await Promise.all(
-    serviceIds.map(async (id) => ({
-      id,
-      total: await kvGetNumber(`usage:total:${id}`),
-      paid: await kvGetNumber(`usage:paid:${id}`),
-      internal: await kvGetNumber(`usage:internal:${id}`),
-      preview: await kvGetNumber(`usage:preview:${id}`),
-      challenge: await kvGetNumber(`usage:challenge:${id}`),
-    })),
-  );
+  // One MGET for the whole per-service matrix. The old shape issued five
+  // parallel GETs per service (1,255 commands for the full catalog) on every
+  // dashboard refresh; Upstash bills each command, not each HTTP round trip.
+  const counterKeys = serviceIds.flatMap((id) => [
+    `usage:total:${id}`,
+    `usage:paid:${id}`,
+    `usage:internal:${id}`,
+    `usage:preview:${id}`,
+    `usage:challenge:${id}`,
+  ]);
+  const counterValues = await kvGetNumbers(counterKeys);
+  const per = serviceIds.map((id, i) => ({
+    id,
+    total: counterValues[i * 5],
+    paid: counterValues[i * 5 + 1],
+    internal: counterValues[i * 5 + 2],
+    preview: counterValues[i * 5 + 3],
+    challenge: counterValues[i * 5 + 4],
+  }));
   // Read a wider window (up to the 500-entry cap) for channel/referer breakdowns;
   // the UI activity feed still shows just the newest 30.
   const recentAll = (await kvLRange("usage:recent", 0, 499))
