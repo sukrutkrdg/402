@@ -19,6 +19,7 @@ import { BuilderCodeClientExtension } from "@x402/extensions/builder-code";
 import OnrampButton from "@/components/OnrampButton";
 import WalletProtect from "@/components/WalletProtect";
 import { PAY_TO } from "@/lib/x402-wallet";
+import { UNKNOWN_VERDICT_STATUS, verdictStatusFromData, type VerdictStatus } from "@/lib/verdict-status";
 
 // On-chain pay rail (opt-in): a REAL USDC transfer broadcast from the user's own
 // wallet, so it registers as a Base App transacting user (climbs App Rankings).
@@ -220,47 +221,12 @@ function formatResult(id: string, d: Record<string, unknown>): string {
   }
 }
 
-function getVerdictStatus(text: string): { label: "DANGER" | "CAUTION" | "PASSED"; icon: string; style: string } {
-  // If explicitly blocked, scam, or abort
-  const isDanger =
-    /VERDICT:\s*(BLOCKED|IMPERSONATOR|HIGH_RISK|DANGEROUS|AVOID)|CRITICAL:\s*Token detected as honeypot|🚫\s*CANNOT SELL|🚨\s*HIGH SCAM|Danger:\s*CRITICAL|Rug score:.*\(CRITICAL\)|Rug score:.*\(HIGH\)|decision:\s*STOP|Recommendation:\s*ABORT/i.test(
-      text
-    );
-
-  if (isDanger) {
-    return {
-      label: "DANGER",
-      icon: "🚨",
-      style: "border-red-500/40 bg-red-500/15 text-red-300",
-    };
-  }
-
-  // If caution, degraded, illiquid, or hold
-  const isCaution =
-    /VERDICT:\s*(ILLIQUID|CAUTION|HOLD|UNKNOWN)|⚠️|degraded|HIGH RISK|SUSPICIOUS|POOR|MODERATE|Rug score:.*\(MEDIUM\)|Recommendation:\s*(REDUCE_SIZE|HOLD|CAUTION)/i.test(
-      text
-    );
-
-  if (isCaution) {
-    return {
-      label: "CAUTION",
-      icon: "⚠️",
-      style: "border-amber-500/40 bg-amber-500/15 text-amber-300",
-    };
-  }
-
-  return {
-    label: "PASSED",
-    icon: "🛡️",
-    style: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
-  };
-}
-
 export default function MiniApp() {
   const [addr, setAddr] = useState("");
   const [selected, setSelected] = useState<string>(CHECKS[0].id);
   const [busy, setBusy] = useState<"free" | "paid" | null>(null);
   const [out, setOut] = useState<string | null>(null);
+  const [verdict, setVerdict] = useState<VerdictStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [step, setStep] = useState<string | null>(null);
   // When a plain browser has several wallets installed, we can't guess which one
@@ -372,6 +338,11 @@ export default function MiniApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill, valid, mode]);
 
+  function showResult(id: string, data: Record<string, unknown>) {
+    setOut(formatResult(id, data));
+    setVerdict(verdictStatusFromData(data));
+  }
+
   async function freeCheck() {
     if (!valid) return;
     saveRecent(addr.trim());
@@ -385,7 +356,7 @@ export default function MiniApp() {
         const rs = await fetch(`/api/x402/${selected}?mint=${addr.trim()}&free=1`);
         const js = await rs.json();
         if (!rs.ok) throw new Error(js.error || "Check failed");
-        setOut(formatResult(selected, (js.data ?? js) as Record<string, unknown>));
+        showResult(selected, (js.data ?? js) as Record<string, unknown>);
         setPreviewShown(false);
         return;
       }
@@ -395,13 +366,16 @@ export default function MiniApp() {
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "Check failed");
       const d = j.data as { rugScore?: number; level?: string; signals?: string[]; signalsCount?: number };
+      const structured = d as unknown as Record<string, unknown>;
       if (j.preview) {
         // Daily free check used → teaser: score + how many signals, details locked.
+        setVerdict(verdictStatusFromData(structured));
         setOut(
           `Rug score: ${d.rugScore}/100 (${d.level})\n🔒 ${d.signalsCount ?? 0} risk signal${(d.signalsCount ?? 0) === 1 ? "" : "s"} found — details locked.`,
         );
         setPreviewShown(true);
       } else {
+        setVerdict(verdictStatusFromData(structured));
         setOut(`Rug score: ${d.rugScore}/100 (${d.level})\n${(d.signals || []).join("\n")}`);
         setPreviewShown(false);
       }
@@ -547,7 +521,8 @@ export default function MiniApp() {
       } catch {
         throw new Error(`Unexpected response: ${text.slice(0, 160)}`);
       }
-      setOut(formatResult(selected, (parsed.data ?? parsed) as Record<string, unknown>));
+      const data = (parsed.data ?? parsed) as Record<string, unknown>;
+      showResult(selected, data);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Failed";
       // If the failure looks balance-related, point the user at the Buy-USDC
@@ -717,7 +692,7 @@ export default function MiniApp() {
     } catch {
       throw new Error(`Unexpected response: ${text.slice(0, 160)}`);
     }
-    setOut(formatResult(pay.service, (parsed.data ?? parsed) as Record<string, unknown>));
+    showResult(pay.service, (parsed.data ?? parsed) as Record<string, unknown>);
     setLastPaid(null); // delivered — nothing left to retry
   }
 
@@ -957,18 +932,18 @@ export default function MiniApp() {
           )}
 
           {out && (() => {
-            const verdictStatus = getVerdictStatus(out);
+            const badge = verdict ?? UNKNOWN_VERDICT_STATUS;
             return (
               <div className="card flex flex-col gap-3 p-4 border border-white/15 bg-[#0b0e15] shadow-2xl backdrop-blur">
                 <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
                   <div className="flex items-center gap-2">
-                    <span className="text-base">{verdictStatus.icon}</span>
+                    <span className="text-base">{badge.icon}</span>
                     <span className="text-xs font-bold text-white tracking-wide">
                       {check.label.split("·")[0].trim()} Verdict
                     </span>
                   </div>
-                  <span className={`pill !px-2.5 !py-0.5 text-[11px] font-bold ${verdictStatus.style}`}>
-                    {verdictStatus.label}
+                  <span className={`pill !px-2.5 !py-0.5 text-[11px] font-bold ${badge.style}`}>
+                    {badge.label}
                   </span>
                 </div>
 
