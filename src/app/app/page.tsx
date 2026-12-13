@@ -20,6 +20,7 @@ import OnrampButton from "@/components/OnrampButton";
 import WalletProtect from "@/components/WalletProtect";
 import { PAY_TO } from "@/lib/x402-wallet";
 import { UNKNOWN_VERDICT_STATUS, verdictStatusFromData, type VerdictStatus } from "@/lib/verdict-status";
+import { PENDING_PAYMENT_KEY, parsePendingPayment, type PendingPayment } from "@/lib/pending-payment";
 
 // On-chain pay rail (opt-in): a REAL USDC transfer broadcast from the user's own
 // wallet, so it registers as a Base App transacting user (climbs App Rankings).
@@ -242,7 +243,7 @@ export default function MiniApp() {
   const [gasMode, setGasMode] = useState(false);
   // A confirmed on-chain payment whose report wasn't delivered yet (e.g. an RPC
   // race on redeem). Kept so the user can retry the SAME payment — never re-charged.
-  const [lastPaid, setLastPaid] = useState<{ hash: string; service: string; address: string; label: string; price: string } | null>(null);
+  const [lastPaid, setLastPaid] = useState<PendingPayment | null>(null);
 
   // Set true when a valid ?token= is deep-linked, so we can auto-run the free
   // score once the address state has taken → instant value on open from a cast.
@@ -261,6 +262,23 @@ export default function MiniApp() {
       if (raw) setRecents(JSON.parse(raw));
     } catch {}
   }, []);
+
+  useEffect(() => {
+    try {
+      const pending = parsePendingPayment(localStorage.getItem(PENDING_PAYMENT_KEY));
+      if (pending) {
+        setLastPaid(pending);
+        setAddr(pending.address);
+        if (CHECKS.some((c) => c.id === pending.service)) setSelected(pending.service);
+      }
+    } catch {}
+  }, []);
+
+  function clearPendingPayment() {
+    try {
+      localStorage.removeItem(PENDING_PAYMENT_KEY);
+    } catch {}
+  }
 
   function saveRecent(tokenAddress: string) {
     if (!/^0x[0-9a-fA-F]{40}$/.test(tokenAddress.trim())) return;
@@ -544,6 +562,10 @@ export default function MiniApp() {
   // it does not touch paidReport / the x402 flow.
   async function payOnchain(chosenConnector?: Connector) {
     if (!valid) return;
+    if (lastPaid) {
+      setErr(`A payment is already pending for ${lastPaid.label}. Use the retry button below — do not pay again.`);
+      return;
+    }
     saveRecent(addr.trim());
     setErr(null);
     setOut(null);
@@ -553,6 +575,7 @@ export default function MiniApp() {
     setBusy("paid");
     const withTimeout = <T,>(p: Promise<T>, ms: number, label: string): Promise<T> =>
       Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`Timed out: ${label}`)), ms))]);
+    let broadcast: PendingPayment | null = null;
     try {
       setStep("Connecting wallet…");
       if (connectors.length === 0) throw new Error("No wallet connector available.");
@@ -648,21 +671,29 @@ export default function MiniApp() {
         "send payment",
       )) as `0x${string}`;
 
+      const pay: PendingPayment = { hash: txHash, service: selected, address: addr.trim(), label: check.label, price };
+      broadcast = pay;
+      setLastPaid(pay);
+      try {
+        localStorage.setItem(PENDING_PAYMENT_KEY, JSON.stringify(pay));
+      } catch {}
+
       setStep("Waiting for confirmation…");
       const pub = createPublicClient({ chain: base, transport: http() });
       await withTimeout(pub.waitForTransactionReceipt({ hash: txHash }), 150000, "confirmation");
 
-      // Payment is confirmed — remember it so a redeem hiccup never loses the paid
-      // report (the user can retry the same tx, never re-charged).
-      const pay = { hash: txHash, service: selected, address: addr.trim(), label: check.label, price };
-      setLastPaid(pay);
       await withTimeout(redeemReport(pay), 90000, "report");
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Failed";
-      const needsGas = /insufficient funds|gas|exceeds balance|balance/i.test(msg);
-      setErr(
-        `${msg}${needsGas ? " — an on-chain payment needs a little ETH on Base for gas (plus USDC for the price). Add funds and retry, or turn off “Pay onchain” to pay gaslessly." : ""}${step ? ` (at: ${step})` : ""}`,
-      );
+      const pending = broadcast;
+      if (pending) {
+        setErr(`${msg} — this payment is already broadcast. Do not pay again; use “Retry pending payment” below. tx: ${pending.hash}`);
+      } else {
+        const needsGas = /insufficient funds|gas|exceeds balance|balance/i.test(msg);
+        setErr(
+          `${msg}${needsGas ? " — an on-chain payment needs a little ETH on Base for gas (plus USDC for the price). Add funds and retry, or turn off “Pay onchain” to pay gaslessly." : ""}${step ? ` (at: ${step})` : ""}`,
+        );
+      }
     } finally {
       setBusy(null);
       setStep(null);
@@ -672,7 +703,7 @@ export default function MiniApp() {
   // Redeem a confirmed on-chain payment for its report. Reused by payOnchain and
   // by the "retry" button — same txHash is safe (server serves it once, and only
   // clears the used-key when it genuinely can't deliver).
-  async function redeemReport(pay: { hash: string; service: string; address: string; label: string; price: string }) {
+  async function redeemReport(pay: PendingPayment) {
     setStep(`Running ${pay.label}…`);
     const tokenParam = pay.service.startsWith("sol-") ? "mint" : "address";
     const r = await fetch(`/api/onchain/${pay.service}?${tokenParam}=${pay.address}&txHash=${pay.hash}`, { method: "POST" });
@@ -693,7 +724,8 @@ export default function MiniApp() {
       throw new Error(`Unexpected response: ${text.slice(0, 160)}`);
     }
     showResult(pay.service, (parsed.data ?? parsed) as Record<string, unknown>);
-    setLastPaid(null); // delivered — nothing left to retry
+    clearPendingPayment();
+    setLastPaid(null);
   }
 
   // Retry delivery of an already-confirmed payment (no new charge).
@@ -880,10 +912,14 @@ export default function MiniApp() {
             </button>
             <button
               onClick={() => (gasMode ? payOnchain() : paidReport())}
-              disabled={!valid || busy !== null || !price}
+              disabled={!valid || busy !== null || !price || (gasMode && lastPaid !== null)}
               className="btn-primary flex-1 !py-2.5 text-xs font-semibold disabled:opacity-40 shadow-lg shadow-base-blue/20 cursor-pointer"
             >
-              {busy === "paid" ? "Paying…" : `${gasMode ? "⛽ Pay onchain" : "⚡ Run Check"}${price ? ` · ${price}` : " · …"}`}
+              {busy === "paid"
+                ? "Paying…"
+                : gasMode && lastPaid !== null
+                  ? "⏳ Pending payment"
+                  : `${gasMode ? "⛽ Pay onchain" : "⚡ Run Check"}${price ? ` · ${price}` : " · …"}`}
             </button>
           </div>
 
@@ -926,9 +962,9 @@ export default function MiniApp() {
           )}
           {err && <div className="card border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300">{err}</div>}
           {lastPaid && busy === null && (
-            <button onClick={retryRedeem} className="btn-primary !py-2 text-sm cursor-pointer">
-              🔁 Retry — already paid {lastPaid.price}, no new charge
-            </button>
+<button onClick={retryRedeem} className="btn-primary !py-2 text-sm cursor-pointer">
+                ⏳ Pending payment — retry report for {lastPaid.price} (no new charge)
+              </button>
           )}
 
           {out && (() => {
