@@ -5,8 +5,14 @@ import { CREDIT_TIERS } from "@/lib/credits";
 import { Bot, Blocks, ShieldCheck, Zap } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
 import { ServiceIcon } from "@/components/ServiceIcon";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata = { title: "For Agents & Developers — x402 Bazaar" };
+export const metadata = pageMetadata({
+  path: "/agents",
+  title: "For Agents & Developers — x402 Bazaar",
+  description:
+    "Connect AI agents to pay-per-call APIs for token safety, market data and onchain intelligence. No API keys or sign-up: use the free daily tier, a prepaid credit token, or pay USDC over x402. MCP-ready.",
+});
 
 const SITE_URL = getSiteUrl();
 const TIER_IDS = Object.keys(CREDIT_TIERS);

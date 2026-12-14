@@ -159,6 +159,7 @@ console.log(data);`;
               onChange={(e) => setSearch(e.target.value)}
               placeholder={`Search ${services.length} services (e.g. polymarket, risk, swap)...`}
               className="page-input"
+              aria-label="Search services"
             />
             <div className="playground-service-list mt-2 space-y-1 pr-1">
               {filtered.slice(0, 30).map((svc) => (
@@ -177,6 +178,12 @@ console.log(data);`;
                 </button>
               ))}
             </div>
+            {filtered.length === 0 && (
+              <div className="page-small page-muted flex flex-col gap-2 py-3">
+                <span>No services found.</span>
+                <button type="button" className="page-link w-fit" onClick={() => setSearch("")}>Clear search</button>
+              </div>
+            )}
           </div>
 
           {/* Parameters Form */}

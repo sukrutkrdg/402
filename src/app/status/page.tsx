@@ -9,11 +9,13 @@ import { readHealth } from "@/lib/health";
 import { snapshot } from "@/lib/snapshot";
 import { SERVICES } from "@/lib/services";
 import { PageHero } from "@/components/ui/PageHero";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata = {
+export const metadata = pageMetadata({
+  path: "/status",
   title: "Status — x402 Bazaar",
   description: "Live reliability of every x402 Bazaar endpoint over the last 7 days: calls, success rate and latency, measured on the calls themselves.",
-};
+});
 
 // Render on demand, not at build: readHealth() does a raw KV read that throws on
 // failure (same build-time risk as /leaderboard under an Upstash rate limit).

@@ -2,10 +2,14 @@
   "url": "http://localhost:3100/services",
   "serviceCount": 250,
   "namesFound": 250,
+  "descriptionsFound": 250,
+  "endpointsFound": 250,
   "cardsInHtml": 250,
   "missing": [],
+  "missingDescriptions": [],
+  "missingEndpoints": [],
   "beforeHtmlBytes": 128548,
-  "htmlBytes": 345557,
-  "deltaBytes": 217009,
-  "deltaPercent": 168.8
+  "htmlBytes": 557274,
+  "deltaBytes": 428726,
+  "deltaPercent": 333.5
 }

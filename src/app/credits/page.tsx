@@ -1,15 +1,19 @@
 import { CREDIT_TIERS } from "@/lib/credits";
 import { SERVICES } from "@/lib/services";
+import { Ticket } from "lucide-react";
 import { Providers } from "../app/providers";
 import CreditsClient from "./CreditsClient";
 import NearCreditsClient from "./NearCreditsClient";
 import { nearCreditsOn } from "@/lib/near-funding";
+import { pageMetadata } from "@/lib/page-metadata";
+import { PageHero } from "@/components/ui/PageHero";
 
-export const metadata = {
+export const metadata = pageMetadata({
+  path: "/credits",
   title: "Prepaid API credits — x402 Bazaar",
   description:
     "Buy a prepaid balance once and your agent calls every API in the catalog with no wallet, no signature per call and no API key. Pay with USDC on Base, a card through Coinbase, or NEAR (USDC, USDT or NEAR via NEAR Intents).",
-};
+});
 
 export const dynamic = "force-dynamic";
 
@@ -18,17 +22,18 @@ export default function CreditsPage() {
   const visible = SERVICES.filter((s) => !s.hidden).length;
 
   return (
-    <div className="flex flex-col gap-8">
-      <section className="flex flex-col gap-2">
-        <span className="pill w-fit">🎟️ Prepaid credits</span>
-        <h1 className="text-3xl font-bold tracking-tight">Pay once. Your agent never signs again.</h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-gray-400">
-          One purchase gives you a credit token. Send it as the{" "}
-          <code className="text-sky-300">x-credit-token</code> header and all {visible} services work — no
-          wallet, no signature per call, no API key, no subscription. Each call debits its own price from the
-          balance.
-        </p>
-      </section>
+    <div className="flex flex-col">
+      <PageHero
+        icon={Ticket}
+        eyebrow="Prepaid credits"
+        title="Pay once. Your agent never signs again."
+        description={
+          <>
+            One purchase gives you a credit token. Send it as the <code className="codechip">x-credit-token</code> header and all {visible} services work — no
+            wallet, no signature per call, no API key, no subscription. Each call debits its own price from the balance.
+          </>
+        }
+      />
 
       <Providers>
         <CreditsClient tiers={tiers} />
@@ -36,7 +41,7 @@ export default function CreditsPage() {
 
       {nearCreditsOn() && <NearCreditsClient tiers={tiers} />}
 
-      <section className="flex flex-col gap-3 rounded-2xl border border-base-line bg-black/30 p-5">
+      <section className="page-panel flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Why buy credit instead of paying per call</h2>
         <ul className="flex list-disc flex-col gap-2 pl-5 text-sm text-gray-400">
           <li>
@@ -67,7 +72,7 @@ export default function CreditsPage() {
           instead of your main one. Children spend from your balance — nothing extra to buy — under a daily cap,
           an optional per-call limit and service allowlist you set. Pausing or deleting one stops it on its
           very next call.{" "}
-          <a className="text-sky-400 hover:underline" href="/fleet">
+          <a className="page-link" href="/fleet">
             Manage a fleet
           </a>
           .
@@ -78,7 +83,7 @@ export default function CreditsPage() {
           {nearCreditsOn() && (
             <>
               , or from NEAR with <code className="text-sky-300">POST /api/credits/near/quote</code> (see{" "}
-              <a className="text-sky-400 hover:underline" href="/agents">
+              <a className="page-link" href="/agents">
                 For agents
               </a>
               )

@@ -131,6 +131,7 @@ export default function FleetClient({ serviceIds }: { serviceIds: string[] }) {
             }}
             placeholder="ck_…"
             className="page-input flex-1 font-mono"
+            aria-label="Parent credit token"
           />
           <button
             onClick={load}

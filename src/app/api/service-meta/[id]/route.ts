@@ -13,6 +13,6 @@ export async function GET(
     return NextResponse.json({ error: "Service not found" }, { status: 404 });
   }
   return NextResponse.json(service, {
-    headers: { "cache-control": "public, max-age=300, s-maxage=3600" },
+    headers: { "cache-control": "no-store" },
   });
 }

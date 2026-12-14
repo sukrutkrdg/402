@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ComponentType } from "react";
+import { Check } from "lucide-react";
 
 function PulsePlaceholder() {
   return (
@@ -13,7 +14,7 @@ function PulsePlaceholder() {
       <div className="pulse-foot">
         <div><b>01</b><span>call</span></div>
         <div><b>402</b><span>price</span></div>
-        <div><b>✓</b><span>proof</span></div>
+        <div><b><Check size={12} aria-hidden="true" /></b><span>proof</span></div>
       </div>
     </div>
   );
@@ -29,9 +30,13 @@ export function LazyNetworkPulse() {
 
     const load = () => {
       const run = () => {
-        import("./ui/NetworkPulse").then((module) => {
-          if (!cancelled) setPulse(() => module.NetworkPulse);
-        });
+        import("./ui/NetworkPulse")
+          .then((module) => {
+            if (!cancelled) setPulse(() => module.NetworkPulse);
+          })
+          .catch(() => {
+            // Keep the static placeholder if the decorative chunk cannot load.
+          });
       };
       if (typeof window.requestIdleCallback === "function") {
         const id = window.requestIdleCallback(run, { timeout: 1500 });
@@ -41,6 +46,14 @@ export function LazyNetworkPulse() {
         cancelIdle = () => window.clearTimeout(id);
       }
     };
+
+    if (typeof IntersectionObserver !== "function") {
+      load();
+      return () => {
+        cancelled = true;
+        cancelIdle?.();
+      };
+    }
 
     const observer = new IntersectionObserver(
       (entries) => {

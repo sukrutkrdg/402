@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Bot, Check, Code2, Copy, X } from "lucide-react";
 
 type Tab = "cursor" | "claude" | "elizaos" | "python" | "langchain" | "crewai";
 
@@ -109,9 +110,9 @@ market_agent = Agent(
         <div className="flex items-center justify-between pb-4 border-b border-white/10">
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-xl font-bold tracking-tight text-white">⚡ Connect AI Agent</span>
+              <span className="flex items-center gap-2 text-xl font-bold tracking-tight text-white"><Bot size={20} aria-hidden="true" /> Connect AI Agent</span>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                228 Tools Active
+                MCP tools
               </span>
             </div>
             <p className="text-xs text-gray-400 mt-1">
@@ -121,8 +122,9 @@ market_agent = Agent(
           <button
             onClick={onClose}
             className="p-1 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 transition"
+            aria-label="Close integration dialog"
           >
-            ✕
+            <X size={14} aria-hidden="true" />
           </button>
         </div>
 
@@ -150,7 +152,7 @@ market_agent = Agent(
               tab === "elizaos" ? "bg-purple-600 text-white shadow-md shadow-purple-600/20" : "text-gray-400 hover:text-white hover:bg-white/5"
             }`}
           >
-            🤖 ElizaOS
+            ElizaOS
           </button>
           <button
             onClick={() => setTab("python")}
@@ -158,7 +160,7 @@ market_agent = Agent(
               tab === "python" ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20" : "text-gray-400 hover:text-white hover:bg-white/5"
             }`}
           >
-            🐍 Python
+            <Code2 size={13} aria-hidden="true" /> Python
           </button>
           <button
             onClick={() => setTab("langchain")}
@@ -219,7 +221,7 @@ market_agent = Agent(
             onClick={handleCopy}
             className="absolute top-3 right-3 px-3 py-1 rounded-lg text-xs font-sans font-semibold bg-white/10 hover:bg-white/20 text-white transition flex items-center gap-1.5 cursor-pointer shadow"
           >
-            {copied ? <span className="text-emerald-400">✓ Copied!</span> : <span>📋 Copy</span>}
+            {copied ? <span className="text-emerald-400"><Check size={13} aria-hidden="true" /> Copied!</span> : <span><Copy size={13} aria-hidden="true" /> Copy</span>}
           </button>
         </div>
 

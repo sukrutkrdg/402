@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { ArrowUpRight, Download, Image as ImageIcon, Palette } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/brand",
   title: "Brand assets — x402 Bazaar",
   description: "Official x402 Bazaar marks, app icons, share cards and launch screens for integrations and listings.",
-};
+});
 
 const ASSETS = [
   { href: "/brand/icon", name: "App icon", detail: "1024 × 1024 · square" },

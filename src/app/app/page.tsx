@@ -54,31 +54,31 @@ export const TRENDING_TOKENS = [
 ] as const;
 
 const CHECKS = [
-  { id: "token-verdict", label: "⚖️ Token Verdict · SAFE / CAUTION / AVOID" },
-  { id: "sol-token-verdict", label: "◎ Solana Token Verdict · SAFE / CAUTION / AVOID" },
-  { id: "sol-pre-trade-gate", label: "◎ Solana Pre-Trade Gate · GO/HOLD/STOP" },
-  { id: "sol-holder-concentration", label: "◎ Solana Holder Concentration · insider/bundle %" },
-  { id: "sol-liquidity", label: "◎ Solana Liquidity & Volume" },
-  { id: "pre-trade-bundle", label: "🧰 Pre-Trade Bundle · 5 checks, one verdict" },
-  { id: "pre-trade-gate", label: "🚦 Pre-Trade Gate · GO/HOLD/STOP" },
-  { id: "ai-token-report", label: "🛡️ AI Token Safety" },
-  { id: "b20-safety", label: "🆕 B20 Safety · freeze/seize" },
-  { id: "b20-gate", label: "🚦 B20 Pre-Trade Gate" },
-  { id: "b20-policy-watch", label: "👁️ B20: when did it turn seizable?" },
-  { id: "sellability", label: "🔒 Can I sell? (honeypot)" },
-  { id: "deep-dd", label: "🏛️ Deep Due-Diligence" },
-  { id: "position-health", label: "🩺 Position Health (I'm in it)" },
-  { id: "whale-flow", label: "🐋 Whale Flow · selling now?" },
-  { id: "deployer-rep", label: "🕵️ Deployer Reputation" },
-  { id: "holder-forensics", label: "🧬 Holder Forensics" },
-  { id: "volume-check", label: "📊 Volume Authenticity (wash?)" },
-  { id: "exit-liquidity", label: "🚪 Exit Liquidity" },
-  { id: "lp-lock", label: "🔐 LP Lock Details" },
-  { id: "token-unlock", label: "📆 LP Unlock Calendar" },
-  { id: "proxy-check", label: "🧩 Proxy / Upgrade Risk" },
-  { id: "contract-danger", label: "⚠️ Contract Danger" },
-  { id: "token-momentum", label: "📈 Momentum (price/volume)" },
-  { id: "token-risk", label: "🔎 Token Risk" },
+  { id: "token-verdict", label: "Token Verdict · SAFE / CAUTION / AVOID" },
+  { id: "sol-token-verdict", label: "Solana Token Verdict · SAFE / CAUTION / AVOID" },
+  { id: "sol-pre-trade-gate", label: "Solana Pre-Trade Gate · GO/HOLD/STOP" },
+  { id: "sol-holder-concentration", label: "Solana Holder Concentration · insider/bundle %" },
+  { id: "sol-liquidity", label: "Solana Liquidity & Volume" },
+  { id: "pre-trade-bundle", label: "Pre-Trade Bundle · 5 checks, one verdict" },
+  { id: "pre-trade-gate", label: "Pre-Trade Gate · GO/HOLD/STOP" },
+  { id: "ai-token-report", label: "AI Token Safety" },
+  { id: "b20-safety", label: "B20 Safety · freeze/seize" },
+  { id: "b20-gate", label: "B20 Pre-Trade Gate" },
+  { id: "b20-policy-watch", label: "B20: when did it turn seizable?" },
+  { id: "sellability", label: "Can I sell? (honeypot)" },
+  { id: "deep-dd", label: "Deep Due-Diligence" },
+  { id: "position-health", label: "Position Health (I'm in it)" },
+  { id: "whale-flow", label: "Whale Flow · selling now?" },
+  { id: "deployer-rep", label: "Deployer Reputation" },
+  { id: "holder-forensics", label: "Holder Forensics" },
+  { id: "volume-check", label: "Volume Authenticity (wash?)" },
+  { id: "exit-liquidity", label: "Exit Liquidity" },
+  { id: "lp-lock", label: "LP Lock Details" },
+  { id: "token-unlock", label: "LP Unlock Calendar" },
+  { id: "proxy-check", label: "Proxy / Upgrade Risk" },
+  { id: "contract-danger", label: "Contract Danger" },
+  { id: "token-momentum", label: "Momentum (price/volume)" },
+  { id: "token-risk", label: "Token Risk" },
 ] as const;
 
 type EthProvider = { request: (a: { method: string; params?: unknown[] }) => Promise<unknown> };
@@ -140,7 +140,7 @@ function formatResult(id: string, d: Record<string, unknown>): string {
     }
     case "sol-holder-concentration": {
       if (d.top10Pct === null || d.top10Pct === undefined) return s(d.note) || "Holder data unavailable — not charged.";
-      return `TOP-10 CONCENTRATION: ${s(d.concentration).toUpperCase()}\n${s(d.headline)}\n\nℹ️ ${s(d.note)}`;
+      return `TOP-10 CONCENTRATION: ${s(d.concentration).toUpperCase()}\n${s(d.headline)}\n\nNote: ${s(d.note)}`;
     }
     case "sol-liquidity": {
       if (d.liquidityUsd === null || d.liquidityUsd === undefined) return s(d.note) || "No DEX liquidity found — not charged.";
@@ -152,20 +152,20 @@ function formatResult(id: string, d: Record<string, unknown>): string {
       const rows = Object.entries(checks).map(([k, c]) => `• ${label[k] ?? k}: ${s(c.status).replace(/_/g, " ")}${c.decision ? ` (${c.decision})` : ""}`).join("\n");
       const unv = Array.isArray(d.unverified) ? (d.unverified as Array<{ check?: string }>) : [];
       const sz = (d.sizing ?? {}) as { recommendedMaxSizeUsd?: number | null };
-      const pos = Array.isArray(d.positives) ? (d.positives as string[]).map((p) => `✅ ${p}`).join("\n") : "";
-      return `${s(d.decision)}${d.degraded ? " · ⚠️ not every check could run (not charged)" : ""}\n${rows}${unv.length ? `\nUnverified: ${unv.map((u) => u.check).join(", ")}` : ""}${typeof sz.recommendedMaxSizeUsd === "number" ? `\nMax size (≤2% impact): $${sz.recommendedMaxSizeUsd.toLocaleString("en-US")}` : ""}${pos ? `\n${pos}` : ""}\n\n➡️ ${s(d.recommendation)}`;
+      const pos = Array.isArray(d.positives) ? (d.positives as string[]).map((p) => `yes ${p}`).join("\n") : "";
+      return `${s(d.decision)}${d.degraded ? " · not every check could run (not charged)" : ""}\n${rows}${unv.length ? `\nUnverified: ${unv.map((u) => u.check).join(", ")}` : ""}${typeof sz.recommendedMaxSizeUsd === "number" ? `\nMax size (≤2% impact): $${sz.recommendedMaxSizeUsd.toLocaleString("en-US")}` : ""}${pos ? `\n${pos}` : ""}\n\nNext: ${s(d.recommendation)}`;
     }
     case "pre-trade-gate": {
       const rc = (d.receipt ?? {}) as { observedRisks?: string[] };
       const risks = Array.isArray(rc.observedRisks) && rc.observedRisks.length ? rc.observedRisks.map((r) => `• ${r}`).join("\n") : "";
-      return `${s(d.decision)}${d.degraded ? " · ⚠️ degraded (a check couldn't run)" : ""}\n${risks || "No blocking flags across risk, sellability, routing & deployer."}\n\n➡️ ${s(d.recommendation)}`;
+      return `${s(d.decision)}${d.degraded ? " · degraded (a check couldn't run)" : ""}\n${risks || "No blocking flags across risk, sellability, routing & deployer."}\n\nNext: ${s(d.recommendation)}`;
     }
     case "whale-flow":
-      return `${s(d.verdict).toUpperCase().replace(/_/g, " ")} · sell pressure ${s(d.sellPressurePct)}%\nPools: ${s(d.poolsTracked)} · large transfers (${s(d.windowHours)}h): ${s(d.largeTransfers)}\n\n➡️ ${s(d.recommendation)}`;
+      return `${s(d.verdict).toUpperCase().replace(/_/g, " ")} · sell pressure ${s(d.sellPressurePct)}%\nPools: ${s(d.poolsTracked)} · large transfers (${s(d.windowHours)}h): ${s(d.largeTransfers)}\n\nNext: ${s(d.recommendation)}`;
     case "volume-check":
-      return `${s(d.verdict).toUpperCase().replace(/_/g, " ")} · suspicion ${s(d.suspicionScore)}/100\nVol 24h: $${s(d.volume24h)} · Liq: $${s(d.liquidityUsd)} · vol/liq ${s(d.volumeToLiquidity)}×\nBuys/Sells: ${s((d.txns24h as { buys?: number })?.buys)}/${s((d.txns24h as { sells?: number })?.sells)}\n\n➡️ ${s(d.recommendation)}`;
+      return `${s(d.verdict).toUpperCase().replace(/_/g, " ")} · suspicion ${s(d.suspicionScore)}/100\nVol 24h: $${s(d.volume24h)} · Liq: $${s(d.liquidityUsd)} · vol/liq ${s(d.volumeToLiquidity)}×\nBuys/Sells: ${s((d.txns24h as { buys?: number })?.buys)}/${s((d.txns24h as { sells?: number })?.sells)}\n\nNext: ${s(d.recommendation)}`;
     case "lp-lock":
-      return `Rug risk: ${s(d.rugRisk).toUpperCase()}\nLP secured: ${s(d.lpSecuredPercent)}% (locked ${s(d.lpLockedPercent)}% + burned ${s(d.lpBurnedPercent)}%) · pullable ${s(d.lpUnlockedPercent)}%\n\n➡️ ${s(d.recommendation)}`;
+      return `Rug risk: ${s(d.rugRisk).toUpperCase()}\nLP secured: ${s(d.lpSecuredPercent)}% (locked ${s(d.lpLockedPercent)}% + burned ${s(d.lpBurnedPercent)}%) · pullable ${s(d.lpUnlockedPercent)}%\n\nNext: ${s(d.recommendation)}`;
     case "proxy-check":
       return `Upgrade risk: ${s(d.upgradeRisk).toUpperCase()}\n${d.isProxy ? `Upgradeable (${s(d.proxyStandard)}) · admin: ${s(d.adminType)}` : "Not an upgradeable proxy"}${(Array.isArray(d.flags) && d.flags.length) ? "\n" + (d.flags as string[]).map((f) => `• ${f}`).join("\n") : ""}\n\n${s(d.note)}`;
     case "token-momentum": {
@@ -176,10 +176,10 @@ function formatResult(id: string, d: Record<string, unknown>): string {
       return `${s(d.verdict).toUpperCase()} · safety ${s(d.safetyScore)}/100\n\n${s(d.summary)}${factors ? "\n\n" + factors : ""}`;
     case "deep-dd": {
       const tr = d.tradeability as { canBuy?: boolean; canSell?: boolean } | undefined;
-      return `${s(d.verdict).toUpperCase()} · safety ${s(d.safetyScore)}/100\nBuy: ${tr?.canBuy} · Sell: ${tr?.canSell}\n\n${s(d.summary)}\n\n➡️ ${s(d.recommendation)}`;
+      return `${s(d.verdict).toUpperCase()} · safety ${s(d.safetyScore)}/100\nBuy: ${tr?.canBuy} · Sell: ${tr?.canSell}\n\n${s(d.summary)}\n\nNext: ${s(d.recommendation)}`;
     }
     case "sellability":
-      return `${d.canSell === null ? "❔ UNKNOWN" : d.canSell ? "✅ SELLABLE" : "🚫 CANNOT SELL"} (${s(d.verdict)})\nSell tax: ${s(d.sellTaxPct)}% · Buy tax: ${s(d.buyTaxPct)}%${reasons ? "\n\n" + reasons : ""}`;
+      return `${d.canSell === null ? "UNKNOWN" : d.canSell ? "SELLABLE" : "CANNOT SELL"} (${s(d.verdict)})\nSell tax: ${s(d.sellTaxPct)}% · Buy tax: ${s(d.buyTaxPct)}%${reasons ? "\n\n" + reasons : ""}`;
     case "holder-forensics":
       return `Concentration risk: ${s(d.concentrationRisk).toUpperCase()}\nLargest wallet: ${s(d.largestWalletPercent)}% · Creator: ${s(d.creatorPercent)}%\nHolders: ${s(d.holderCount)}\nFlags: ${(Array.isArray(d.flags) ? d.flags : []).join(", ") || "none"}`;
     case "exit-liquidity":
@@ -187,32 +187,32 @@ function formatResult(id: string, d: Record<string, unknown>): string {
     case "position-health": {
       const exit = d.exit as { canExit?: boolean | null; estSellImpactPct?: number | null; maxSafeExitUsd?: number | null } | null;
       const rug = d.rug as { score?: number | null; level?: string | null } | null;
-      return `${s(d.verdict).toUpperCase().replace("_", " ")}\nPrice: $${s(d.currentPriceUsd)} · Liquidity: $${s(d.liquidityUsd)}\nExit: ${exit?.canExit ? "✅" : "🚫"} (impact ${s(exit?.estSellImpactPct)}% · max safe $${s(exit?.maxSafeExitUsd)})\nRug score: ${s(rug?.score)}/100 (${s(rug?.level)})${reasons ? "\n\n" + reasons : ""}\n\n➡️ ${s(d.recommendation)}`;
+      return `${s(d.verdict).toUpperCase().replace("_", " ")}\nPrice: $${s(d.currentPriceUsd)} · Liquidity: $${s(d.liquidityUsd)}\nExit: ${exit?.canExit ? "yes" : "no"} (impact ${s(exit?.estSellImpactPct)}% · max safe $${s(exit?.maxSafeExitUsd)})\nRug score: ${s(rug?.score)}/100 (${s(rug?.level)})${reasons ? "\n\n" + reasons : ""}\n\nNext: ${s(d.recommendation)}`;
     }
     case "deployer-rep": {
       const sig = Array.isArray(d.signals) ? (d.signals as string[]).map((x) => `• ${x}`).join("\n") : "";
-      return `Deployer: ${s(d.reputation).toUpperCase().replace("_", " ")} (${s(d.reputationScore)}/100)\nCreator holds: ${d.creatorHoldingPct ?? "?"}% · Renounced: ${d.ownershipRenounced === true ? "✅" : d.ownershipRenounced === false ? "❌" : "?"}${sig ? "\n\n" + sig : ""}\n\n➡️ ${s(d.recommendation)}`;
+      return `Deployer: ${s(d.reputation).toUpperCase().replace("_", " ")} (${s(d.reputationScore)}/100)\nCreator holds: ${d.creatorHoldingPct ?? "?"}% · Renounced: ${d.ownershipRenounced === true ? "yes" : d.ownershipRenounced === false ? "no" : "?"}${sig ? "\n\n" + sig : ""}\n\nNext: ${s(d.recommendation)}`;
     }
     case "token-unlock": {
       const next = d.nextUnlock as { daysUntil?: number; percentOfLp?: number | null; lockerLabel?: string | null } | null;
-      return `${d.hasImminentUnlock ? `🚨 ${s(d.imminentUnlockPct)}% of LP unlocks within 30 days` : "No imminent LP unlock"}\nLP secured: ${s(d.lpSecuredPercent)}% · Scheduled unlocks: ${s(d.unlockCount)}${next ? `\nNext: in ${next.daysUntil}d (${next.percentOfLp ?? "?"}%${next.lockerLabel ? ` · ${next.lockerLabel}` : ""})` : ""}\n\n➡️ ${s(d.recommendation)}`;
+      return `${d.hasImminentUnlock ? `Alert: ${s(d.imminentUnlockPct)}% of LP unlocks within 30 days` : "No imminent LP unlock"}\nLP secured: ${s(d.lpSecuredPercent)}% · Scheduled unlocks: ${s(d.unlockCount)}${next ? `\nUnlock in ${next.daysUntil}d (${next.percentOfLp ?? "?"}%${next.lockerLabel ? ` · ${next.lockerLabel}` : ""})` : ""}\n\nNext: ${s(d.recommendation)}`;
     }
     case "b20-safety": {
       if (d.isB20 === false) return `Not a B20 token.\n\n${s(d.note)}`;
       const p = (d.powers ?? {}) as { seizable?: boolean; freezable?: boolean; rebase?: boolean };
-      return `${s(d.verdict).toUpperCase()} · risk ${s(d.riskScore)}/100 · ${s(d.variant)}\nSeize: ${p.seizable ? "⚠️ yes" : "no"} · Freeze: ${p.freezable ? "⚠️ yes" : "no"} · Rebase: ${p.rebase ? "⚠️ yes" : "no"}\n\n➡️ ${s(d.recommendation)}`;
+      return `${s(d.verdict).toUpperCase()} · risk ${s(d.riskScore)}/100 · ${s(d.variant)}\nSeize: ${p.seizable ? "yes" : "no"} · Freeze: ${p.freezable ? "yes" : "no"} · Rebase: ${p.rebase ? "yes" : "no"}\n\nNext: ${s(d.recommendation)}`;
     }
     case "b20-gate": {
       if (d.isB20 === false) return `Not a B20 token.\n\n${s(d.note)}`;
       const risks = Array.isArray(d.observedRisks) && d.observedRisks.length ? (d.observedRisks as string[]).map((r) => `• ${r}`).join("\n") : "";
-      return `${s(d.decision)}${d.degraded ? " · ⚠️ degraded" : ""} · ${s(d.symbol)}\n${risks || "No high-control B20 powers detected."}\n\n➡️ ${s(d.recommendation)}`;
+      return `${s(d.decision)}${d.degraded ? " · degraded" : ""} · ${s(d.symbol)}\n${risks || "No high-control B20 powers detected."}\n\nNext: ${s(d.recommendation)}`;
     }
     case "b20-policy-watch": {
       if (d.isB20 === false) return `Not a B20 token.\n\n${s(d.note)}`;
-      return `${s(d.verdict).toUpperCase()}${d.seizableNow ? ` · seizable since ${s(d.seizableSince) || "before launch history"}` : ""}\nPolicy/pause changes on record: ${s(d.changeCount)}\n\n➡️ ${s(d.recommendation)}`;
+      return `${s(d.verdict).toUpperCase()}${d.seizableNow ? ` · seizable since ${s(d.seizableSince) || "before launch history"}` : ""}\nPolicy/pause changes on record: ${s(d.changeCount)}\n\nNext: ${s(d.recommendation)}`;
     }
     case "contract-danger":
-      return `Danger: ${s(d.dangerLevel).toUpperCase()}\n${(Array.isArray(d.dangerCategories) ? d.dangerCategories : []).join(", ") || "no dangerous owner functions"}\n\n➡️ ${s(d.recommendation)}`;
+      return `Danger: ${s(d.dangerLevel).toUpperCase()}\n${(Array.isArray(d.dangerCategories) ? d.dangerCategories : []).join(", ") || "no dangerous owner functions"}\n\nNext: ${s(d.recommendation)}`;
     case "token-risk": {
       const rc = (d.receipt ?? {}) as { decision?: string; wouldChangeCall?: string };
       return `${rc.decision ? `${rc.decision} · ` : ""}Risk: ${s(d.riskLevel).toUpperCase()} (${s(d.riskScore)}/100)\n${(Array.isArray(d.flags) ? d.flags : []).join(", ") || "no flags"}${rc.wouldChangeCall ? `\n\n↻ ${rc.wouldChangeCall}` : ""}`;
@@ -389,7 +389,7 @@ export default function MiniApp() {
         // Daily free check used → teaser: score + how many signals, details locked.
         setVerdict(verdictStatusFromData(structured));
         setOut(
-          `Rug score: ${d.rugScore}/100 (${d.level})\n🔒 ${d.signalsCount ?? 0} risk signal${(d.signalsCount ?? 0) === 1 ? "" : "s"} found — details locked.`,
+          `Rug score: ${d.rugScore}/100 (${d.level})\nLocked: ${d.signalsCount ?? 0} risk signal${(d.signalsCount ?? 0) === 1 ? "" : "s"} found — details locked.`,
         );
         setPreviewShown(true);
       } else {
@@ -503,7 +503,7 @@ export default function MiniApp() {
       const client = new x402Client();
       client.register(
         "eip155:8453",
-        new ExactEvmScheme(makeSigner(provider, acct, () => setStep("✍️ Approve the signature in your wallet…"))),
+        new ExactEvmScheme(makeSigner(provider, acct, () => setStep("Approve the signature in your wallet…"))),
       );
       // Client (`s`) code — use the registered 402.com.tr Builder Code so
       // mini-app payments attribute to this app on the Base dashboard.
@@ -664,7 +664,7 @@ export default function MiniApp() {
       if (!price) throw new Error("Price unavailable right now — reload before paying.");
       const amount = BigInt(priceToCents(price)) * 10_000n;
       const data = encodeFunctionData({ abi: ERC20_TRANSFER_ABI, functionName: "transfer", args: [PAY_TO, amount] });
-      setStep("⛽ Confirm the on-chain payment in your wallet…");
+      setStep("Confirm the on-chain payment in your wallet…");
       const txHash = (await withTimeout(
         provider.request({ method: "eth_sendTransaction", params: [{ from: acct, to: USDC, data }] }),
         120000,
@@ -749,10 +749,10 @@ export default function MiniApp() {
       <header className="flex flex-col gap-1.5">
         <div className="flex items-center gap-2">
           <span className="pill w-fit border-sky-500/30 bg-sky-500/10 text-sky-300">
-            🛡️ x402 Bazaar
+            x402 Bazaar
           </span>
           <span className="pill w-fit border-emerald-500/30 bg-emerald-500/10 text-emerald-300 font-mono text-[10px]">
-            ⚡ Base Mainnet
+            Base Mainnet
           </span>
         </div>
         <h1 className="text-xl font-bold tracking-tight">Base Token Safety Suite</h1>
@@ -766,13 +766,13 @@ export default function MiniApp() {
           onClick={() => setMode("token")}
           className={`btn-ghost flex-1 !py-2 text-xs ${mode === "token" ? "border-base-blue/50 bg-base-blue/15 text-sky-200" : ""}`}
         >
-          🪙 Token safety
+          Token safety
         </button>
         <button
           onClick={() => setMode("wallet")}
           className={`btn-ghost flex-1 !py-2 text-xs ${mode === "wallet" ? "border-base-blue/50 bg-base-blue/15 text-sky-200" : ""}`}
         >
-          🛡️ Protect wallet
+          Protect wallet
         </button>
       </div>
 
@@ -787,7 +787,7 @@ export default function MiniApp() {
               </label>
               {valid && (
                 <span className="font-mono text-[10px] text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">
-                  ✓ Valid 0x address
+                  Valid 0x address
                 </span>
               )}
             </div>
@@ -807,7 +807,7 @@ export default function MiniApp() {
                     className="text-gray-400 hover:text-white text-xs px-1.5 py-0.5 rounded cursor-pointer"
                     title="Clear address"
                   >
-                    ✕
+                    x
                   </button>
                 )}
                 <button
@@ -825,7 +825,7 @@ export default function MiniApp() {
                   className="text-[11px] font-medium text-sky-400 hover:text-sky-300 bg-white/5 hover:bg-white/10 px-2 py-1 rounded transition cursor-pointer"
                   title="Paste from clipboard"
                 >
-                  📋 Paste
+                  Paste
                 </button>
               </div>
             </div>
@@ -833,7 +833,7 @@ export default function MiniApp() {
             {/* Quick-Pick Popular Base Tokens */}
             <div className="flex flex-col gap-1.5 pt-1">
               <div className="flex items-center justify-between text-[11px] text-gray-400">
-                <span>⚡ Trending on Base (1-tap):</span>
+                <span>Trending on Base (1-tap):</span>
                 {recents.length > 0 && (
                   <button
                     type="button"
@@ -908,7 +908,7 @@ export default function MiniApp() {
               disabled={!valid || busy !== null}
               className="btn-ghost flex-1 !py-2.5 text-xs font-semibold disabled:opacity-40 cursor-pointer"
             >
-              {busy === "free" ? "Checking…" : "🧪 Free Rug-Score"}
+              {busy === "free" ? "Checking…" : "Free Rug-Score"}
             </button>
             <button
               onClick={() => (gasMode ? payOnchain() : paidReport())}
@@ -918,8 +918,8 @@ export default function MiniApp() {
               {busy === "paid"
                 ? "Paying…"
                 : gasMode && lastPaid !== null
-                  ? "⏳ Pending payment"
-                  : `${gasMode ? "⛽ Pay onchain" : "⚡ Run Check"}${price ? ` · ${price}` : " · …"}`}
+                  ? "Pending payment"
+                  : `${gasMode ? "Pay onchain" : "Run Check"}${price ? ` · ${price}` : " · …"}`}
             </button>
           </div>
 
@@ -931,7 +931,7 @@ export default function MiniApp() {
               className="mt-0.5 accent-base-blue cursor-pointer"
             />
             <span>
-              ⛽ Pay onchain from my wallet <span className="text-gray-500">(counts on the Base App leaderboard · costs a little ETH for gas)</span>. Off = gasless one-tap, no gas.
+              Pay onchain from my wallet <span className="text-gray-500">(counts on the Base App leaderboard · costs a little ETH for gas)</span>. Off = gasless one-tap, no gas.
             </span>
           </label>
 
@@ -963,7 +963,7 @@ export default function MiniApp() {
           {err && <div className="card border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300">{err}</div>}
           {lastPaid && busy === null && (
 <button onClick={retryRedeem} className="btn-primary !py-2 text-sm cursor-pointer">
-                ⏳ Pending payment — retry report for {lastPaid.price} (no new charge)
+                Pending payment — retry report for {lastPaid.price} (no new charge)
               </button>
           )}
 
@@ -993,21 +993,21 @@ export default function MiniApp() {
                     onClick={copyResult}
                     className="btn-ghost !py-1.5 !px-3 text-xs flex items-center gap-1.5 cursor-pointer"
                   >
-                    {copied ? "✓ Copied" : "📋 Copy"}
+                    {copied ? "Copied" : "Copy"}
                   </button>
                   <button
                     type="button"
                     onClick={() =>
                       sdk.actions
                         .composeCast({
-                          text: `${check.label.replace(/^[^A-Za-z0-9]+\s*/, "")} for ${addr.trim().slice(0, 6)}…${addr.trim().slice(-4)} 🛡️\n\n${out.slice(0, 200)}\n\nCheck any Base token 👇`,
+                          text: `${check.label.replace(/^[^A-Za-z0-9]+\s*/, "")} for ${addr.trim().slice(0, 6)}…${addr.trim().slice(-4)}\n\n${out.slice(0, 200)}\n\nCheck any Base token`,
                           embeds: [`https://402.com.tr/app?token=${addr.trim()}&check=${selected}`],
                         })
                         .catch(() => {})
                     }
                     className="btn-primary !py-1.5 !px-3 text-xs flex items-center gap-1.5 cursor-pointer"
                   >
-                    ↗ Cast on Farcaster
+                    Cast on Farcaster
                   </button>
                 </div>
               </div>
@@ -1016,7 +1016,7 @@ export default function MiniApp() {
 
           {previewShown && busy === null && (
             <button onClick={() => (gasMode ? payOnchain() : paidReport())} className="btn-primary !py-2 text-sm cursor-pointer">
-              🔓 Unlock full report · {check.label}
+              Unlock full report · {check.label}
               {price ? ` · ${price}` : ""}
             </button>
           )}
@@ -1031,7 +1031,7 @@ export default function MiniApp() {
           onClick={() => sdk.actions.addMiniApp().catch(() => {})}
           className="btn-ghost flex-1 !py-2 text-xs"
         >
-          ➕ Add to Base App
+          Add to Base App
         </button>
         <button
           onClick={() =>
@@ -1041,8 +1041,8 @@ export default function MiniApp() {
                 // generic pitch. The embed carries the token so a tap opens the mini
                 // app already on this token's check — every cast is a funnel entry.
                 text: out
-                  ? `${check.label.replace(/^[^A-Za-z0-9]+\s*/, "")} · ${addr.trim().slice(0, 6)}…${addr.trim().slice(-4)} 🛡️\n${out.split("\n").slice(0, 2).join(" · ").slice(0, 180)}\n\nCheck any Base token 👇`
-                  : "Check any Base token before you ape 🛡️ rug-score, honeypot, sellability, holders & liquidity — free score, full check pays per-call over x402 👇",
+                  ? `${check.label.replace(/^[^A-Za-z0-9]+\s*/, "")} · ${addr.trim().slice(0, 6)}…${addr.trim().slice(-4)}\n${out.split("\n").slice(0, 2).join(" · ").slice(0, 180)}\n\nCheck any Base token`
+                  : "Check any Base token before you ape rug-score, honeypot, sellability, holders & liquidity — free score, full check pays per-call over x402",
                 embeds: [
                   valid
                     ? `https://402.com.tr/app?token=${addr.trim()}${selected ? `&check=${selected}` : ""}`

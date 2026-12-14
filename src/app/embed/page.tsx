@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 import { Boxes, Code2, ShieldCheck } from "lucide-react";
 import { CodeBlock } from "@/components/ui/CodeBlock";
 import { PageHero } from "@/components/ui/PageHero";
+import { pageMetadata } from "@/lib/page-metadata";
 
 export const metadata: Metadata = {
-  title: "Embed token-verdict — x402 Bazaar",
-  description:
-    "Drop a live SAFE/CAUTION/AVOID token-safety badge into your trading bot, wallet or launchpad in one line. Or install the token-verdict tool in AgentKit, LangChain, CrewAI, ElizaOS, or via MCP/REST.",
-  alternates: { canonical: "https://402.com.tr/embed" },
+  ...pageMetadata({
+    path: "/embed",
+    title: "Embed token-verdict — x402 Bazaar",
+    description:
+      "Drop a live SAFE/CAUTION/AVOID token-safety badge into your trading bot, wallet or launchpad in one line. Or install the token-verdict tool in AgentKit, LangChain, CrewAI, ElizaOS, or via MCP/REST.",
+  }),
 };
 
 const DEGEN = "0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed";

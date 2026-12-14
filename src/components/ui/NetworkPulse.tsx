@@ -1,5 +1,7 @@
 "use client";
 
+import { Check } from "lucide-react";
+
 export function NetworkPulse() {
   return (
     <div className="pulse-card">
@@ -36,7 +38,7 @@ export function NetworkPulse() {
           <text x="410" y="162">receipt</text>
         </g>
       </svg>
-      <div className="pulse-foot"><div><b>01</b><span>call</span></div><div><b>402</b><span>price</span></div><div><b>✓</b><span>proof</span></div></div>
+      <div className="pulse-foot"><div><b>01</b><span>call</span></div><div><b>402</b><span>price</span></div><div><b><Check size={12} aria-hidden="true" /></b><span>proof</span></div></div>
     </div>
   );
 }

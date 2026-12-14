@@ -20,10 +20,11 @@ export function getPublicServices(): ServiceMeta[] {
 }
 
 export function getPublicServiceSummaries(): ServiceSummary[] {
-  return getPublicServices().map(({ id, name, tagline, price, category, tags }) => ({
+  return getPublicServices().map(({ id, name, tagline, description, price, category, tags }) => ({
     id,
     name,
     tagline,
+    description,
     price,
     category,
     tags,

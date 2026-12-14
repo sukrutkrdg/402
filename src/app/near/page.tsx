@@ -16,12 +16,14 @@ import { nearCreditsOn } from "@/lib/near-funding";
 import { PageHero } from "@/components/ui/PageHero";
 import { ServiceIcon } from "@/components/ServiceIcon";
 import { NearTokenTable } from "./NearTokenTable";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata = {
+export const metadata = pageMetadata({
+  path: "/near",
   title: "NEAR — x402 Bazaar",
   description:
     "Safety and market checks for agents on NEAR: token control, transfer preflight, NEAR Intents swap quotes, pre-trade gate, account and portfolio. Pay from NEAR with USDC, USDT or NEAR.",
-};
+});
 
 // Prices move; the list of routed assets does not. Five minutes is plenty.
 export const revalidate = 300;

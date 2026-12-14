@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AlertTriangle, Check, HelpCircle, ShieldCheck, Snowflake, Zap } from "lucide-react";
 import { useAccount, useSendTransaction } from "wagmi";
 import { useX402Pay, PICK_WALLET } from "@/lib/x402-wallet";
 import type { Connector } from "wagmi";
@@ -326,7 +327,7 @@ export default function WalletProtect() {
         disabled={busy || b20Busy || !valid}
         className="btn-primary !py-2 text-sm disabled:opacity-40"
       >
-        {busy ? (step ?? "Scanning…") : "🛡️ Scan approvals · $0.05"}
+        {busy ? (step ?? "Scanning…") : <><ShieldCheck size={14} aria-hidden="true" /> Scan approvals · $0.05</>}
       </button>
 
       <button
@@ -334,7 +335,7 @@ export default function WalletProtect() {
         disabled={busy || b20Busy || !valid}
         className="btn-ghost !py-2 text-sm disabled:opacity-40"
       >
-        {b20Busy ? (step ?? "Scanning B20s…") : "🧊 Scan B20 holdings · freeze/seize risk · $0.06"}
+        {b20Busy ? (step ?? "Scanning B20s…") : <><Snowflake size={14} aria-hidden="true" /> Scan B20 holdings · freeze/seize risk · $0.06</>}
       </button>
 
       {picker && (
@@ -381,7 +382,7 @@ export default function WalletProtect() {
           disabled={revoking !== null || revokeMismatch}
           className="btn-primary !py-2 text-sm disabled:opacity-40"
         >
-          {revoking === "all" ? "Revoking all…" : "⚡ Revoke all · one signature · gas-free"}
+          {revoking === "all" ? "Revoking all…" : <><Zap size={14} aria-hidden="true" /> Revoke all · one signature · gas-free</>}
         </button>
       )}
 
@@ -403,7 +404,7 @@ export default function WalletProtect() {
                   </div>
                 </div>
                 {isDone ? (
-                  <span className="shrink-0 text-emerald-300">✓ revoked</span>
+                  <span className="shrink-0 text-emerald-300"><Check size={13} aria-hidden="true" /> revoked</span>
                 ) : (
                   <button
                     onClick={() => revoke(it)}
@@ -420,22 +421,22 @@ export default function WalletProtect() {
       )}
 
       {queue && queue.length === 0 && (
-        <div className="card p-3 text-xs text-emerald-300">✓ No risky approvals found — your wallet looks clean.</div>
+        <div className="card p-3 text-xs text-emerald-300"><Check size={13} aria-hidden="true" /> No risky approvals found — your wallet looks clean.</div>
       )}
 
       {b20 && (
         <div className="card p-3 text-xs">
           <div className="font-semibold">
             {b20.verdict === "action_required" ? (
-              <span className="text-red-300">⚠️ You are blocked/seizable on {b20.blockedCount} B20 token{b20.blockedCount === 1 ? "" : "s"}</span>
+              <span className="text-red-300"><AlertTriangle size={13} aria-hidden="true" /> You are blocked/seizable on {b20.blockedCount} B20 token{b20.blockedCount === 1 ? "" : "s"}</span>
             ) : b20.verdict === "exposed" ? (
-              <span className="text-amber-300">🧊 {b20.seizableCount} of {b20.b20Count} B20 holding{b20.b20Count === 1 ? "" : "s"} can be frozen/seized</span>
+              <span className="text-amber-300"><Snowflake size={13} aria-hidden="true" /> {b20.seizableCount} of {b20.b20Count} B20 holding{b20.b20Count === 1 ? "" : "s"} can be frozen/seized</span>
             ) : b20.verdict === "clear" ? (
-              <span className="text-emerald-300">✓ {b20.b20Count} B20 holding{b20.b20Count === 1 ? "" : "s"} — no active freeze/seize powers</span>
+              <span className="text-emerald-300"><Check size={13} aria-hidden="true" /> {b20.b20Count} B20 holding{b20.b20Count === 1 ? "" : "s"} — no active freeze/seize powers</span>
             ) : b20.verdict === "clear_partial" ? (
               <span className="text-amber-300">◑ {b20.b20Count} B20 holding{b20.b20Count === 1 ? "" : "s"} — clean so far, some could not be fully checked</span>
             ) : b20.verdict === "unknown" ? (
-              <span className="text-amber-300">❔ Could not read your B20 holdings — re-scan shortly</span>
+              <span className="text-amber-300"><HelpCircle size={13} aria-hidden="true" /> Could not read your B20 holdings — re-scan shortly</span>
             ) : (
               <span className="text-gray-400">No B20 (Base-native) tokens in this wallet</span>
             )}

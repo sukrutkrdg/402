@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import { ShieldCheck } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
+import { pageMetadata } from "@/lib/page-metadata";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — x402 Bazaar",
-  description:
-    "Privacy Policy for x402 Bazaar (402.com.tr). We collect minimal data — no accounts, no sign-up. What we log, why, and the third parties involved.",
-  alternates: { canonical: "https://402.com.tr/privacy" },
+  ...pageMetadata({
+    path: "/privacy",
+    title: "Privacy Policy — x402 Bazaar",
+    description:
+      "Privacy Policy for x402 Bazaar (402.com.tr). We collect minimal data — no accounts, no sign-up. What we log, why, and the third parties involved.",
+  }),
 };
 
 const UPDATED = "18 November 2026";

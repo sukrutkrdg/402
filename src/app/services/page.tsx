@@ -1,11 +1,12 @@
-import type { Metadata } from "next";
 import ServiceCatalog from "@/components/ServiceCatalog";
 import { getPublicServiceSummaries } from "@/lib/public-services";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
+  path: "/services",
   title: "Service catalog",
   description: "Browse every pay-per-call API on x402 Bazaar. Search by protocol, category or capability, then open a service console to call it.",
-};
+});
 
 function first(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] ?? "" : value ?? "";

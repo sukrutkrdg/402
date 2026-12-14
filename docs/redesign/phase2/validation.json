@@ -28,7 +28,7 @@
       "query": {
         "url": "/?q=B20",
         "cards": 12,
-        "meta": "33 matchesBrowse all 250 services "
+        "meta": "35 matchesBrowse all 250 services "
       },
       "servicesStatus": 200,
       "services": {
@@ -72,7 +72,7 @@
       "query": {
         "url": "/?q=B20",
         "cards": 12,
-        "meta": "33 matchesBrowse all 250 services "
+        "meta": "35 matchesBrowse all 250 services "
       },
       "servicesStatus": 200,
       "services": {
@@ -116,7 +116,7 @@
       "query": {
         "url": "/?q=B20",
         "cards": 12,
-        "meta": "33 matchesBrowse all 250 services "
+        "meta": "35 matchesBrowse all 250 services "
       },
       "servicesStatus": 200,
       "services": {
@@ -160,7 +160,7 @@
       "query": {
         "url": "/?q=B20",
         "cards": 12,
-        "meta": "33 matchesBrowse all 250 services "
+        "meta": "35 matchesBrowse all 250 services "
       },
       "servicesStatus": 200,
       "services": {
@@ -204,7 +204,7 @@
       "query": {
         "url": "/?q=B20",
         "cards": 12,
-        "meta": "33 matchesBrowse all 250 services "
+        "meta": "35 matchesBrowse all 250 services "
       },
       "servicesStatus": 200,
       "services": {
@@ -248,7 +248,7 @@
       "query": {
         "url": "/?q=B20",
         "cards": 12,
-        "meta": "33 matchesBrowse all 250 services "
+        "meta": "35 matchesBrowse all 250 services "
       },
       "servicesStatus": 200,
       "services": {
@@ -267,14 +267,14 @@
   ],
   "lazy": {
     "walletChunks": [
-      "static/chunks/3ll20y0gvt7j-.js"
+      "static/chunks/3-4es6redyhr0.js"
     ],
     "loadedInitially": [],
     "loadedAfterOpen": [
-      "static/chunks/3ll20y0gvt7j-.js"
+      "static/chunks/3-4es6redyhr0.js"
     ],
-    "initialResourceCount": 42,
-    "afterResourceCount": 62,
+    "initialResourceCount": 41,
+    "afterResourceCount": 60,
     "metaRequests": [
       "http://localhost:3100/api/service-meta/token-verdict"
     ],

@@ -12,11 +12,13 @@ import { snapshot } from "@/lib/snapshot";
 import { SERVICES } from "@/lib/services";
 import { PageHero } from "@/components/ui/PageHero";
 import { ServiceIcon } from "@/components/ServiceIcon";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata = {
+export const metadata = pageMetadata({
+  path: "/leaderboard",
   title: "Leaderboard — x402 Bazaar",
   description: "Which x402 Bazaar services outside agents actually pay for, counted at settlement with our own purchases excluded.",
-};
+});
 
 // Render on demand, not at build: externalLeaderboard()/readHealth() do raw KV
 // reads that throw on failure, so a build-time prerender died when Upstash was

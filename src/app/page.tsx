@@ -6,6 +6,14 @@ import { Button } from "@/components/ui/Button";
 import { LazyNetworkPulse } from "@/components/LazyNetworkPulse";
 import { Section } from "@/components/ui/Section";
 import { getPublicServiceSummaries } from "@/lib/public-services";
+import { pageMetadata } from "@/lib/page-metadata";
+
+export const metadata = pageMetadata({
+  path: "/",
+  title: "x402 Bazaar — Pay-per-call API marketplace on Base, Arbitrum, Robinhood, NEAR & Solana",
+  description:
+    "A pay-per-call API marketplace for agents on Base, Arbitrum, Robinhood, NEAR and Solana, powered by x402 and Base Builder Codes. Check SPL tokens on Solana and ERC-20s on Base; every payment settles in USDC, attributed onchain via ERC-8021.",
+});
 
 function first(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] ?? "" : value ?? "";
