@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { ArrowRight, Code2, LoaderCircle, Search, Target } from "lucide-react";
+import { PageHero } from "@/components/ui/PageHero";
 
 interface MatchResult {
   serviceId: string;
@@ -42,8 +44,8 @@ const PRESET_QUERIES = [
 ];
 
 export default function ScoutPage() {
-  const [query, setQuery] = useState<string>("");
-  const [loading, setLoading] = useState<boolean>(false);
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ResolveResponse | null>(null);
 
   const handleSearch = async (searchQuery: string) => {
@@ -62,172 +64,131 @@ export default function ScoutPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-6xl mx-auto space-y-12">
-        {/* Header */}
-        <div className="text-center space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-            <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
-            AUTONOMOUS AGENT SERVICE SCOUT · BASE MAINNET
-          </div>
-          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 via-teal-300 to-amber-300">
-            Find & Buy Any Service with x402
-          </h1>
-          <p className="max-w-3xl mx-auto text-base sm:text-lg text-slate-400 leading-relaxed">
-            Whatever an AI agent needs—forensic security audits, predictive odds, cross-chain bridges, or niche data feeds—our autonomous semantic resolver matches the exact endpoint with a 0-gas EIP-3009 settlement payload.
-          </p>
-        </div>
+    <div className="mx-auto flex max-w-6xl flex-col gap-8 py-2">
+      <PageHero
+        icon={Search}
+        eyebrow="Autonomous agent service scout"
+        title="Find the right endpoint for any agent intent"
+        description="Forensic security audits, predictive odds, cross-chain bridges or niche data feeds — the semantic resolver matches the exact endpoint with a zero-gas EIP-3009 settlement payload."
+      />
 
-        {/* Semantic Search Box */}
-        <div className="p-8 rounded-3xl bg-slate-900/90 border border-slate-800 space-y-4 shadow-2xl">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSearch(query);
-            }}
-            className="flex flex-col sm:flex-row gap-3"
-          >
-            <div className="relative flex-1">
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Describe your agent's need in natural language (e.g. check if token is a rug, get polymarket odds...)"
-                className="w-full px-4 py-3.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 text-sm"
-              />
-            </div>
+      <section className="page-panel flex flex-col gap-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSearch(query);
+          }}
+          className="flex flex-col gap-3 sm:flex-row"
+        >
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Describe your agent's need in natural language (e.g. check if token is a rug, get polymarket odds...)"
+            className="page-input flex-1"
+            aria-label="Describe the service your agent needs"
+          />
+          <button type="submit" disabled={loading || !query.trim()} className="btn btn-primary">
+            {loading ? <LoaderCircle size={15} className="animate-spin" aria-hidden="true" /> : <Target size={15} aria-hidden="true" />}
+            {loading ? "Resolving intent…" : "Resolve & buy"}
+          </button>
+        </form>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="page-small page-muted">Quick prompts:</span>
+          {PRESET_QUERIES.map((preset) => (
             <button
-              type="submit"
-              disabled={loading || !query.trim()}
-              className="px-6 py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-cyan-500 to-teal-400 text-slate-950 hover:opacity-95 transition shadow-lg shadow-cyan-500/20 disabled:opacity-50 flex items-center justify-center gap-2"
+              key={preset}
+              onClick={() => {
+                setQuery(preset);
+                handleSearch(preset);
+              }}
+              className="btn btn-ghost btn-sm text-left"
             >
-              {loading ? "Resolving Intent..." : "🎯 Resolve & Buy"}
+              {preset}
             </button>
-          </form>
-
-          {/* Preset Chips */}
-          <div className="flex flex-wrap items-center gap-2 pt-2">
-            <span className="text-xs text-slate-500 font-medium">Quick Prompts:</span>
-            {PRESET_QUERIES.map((preset) => (
-              <button
-                key={preset}
-                onClick={() => {
-                  setQuery(preset);
-                  handleSearch(preset);
-                }}
-                className="text-xs px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 text-slate-400 border border-slate-800 transition text-left"
-              >
-                {preset}
-              </button>
-            ))}
-          </div>
+          ))}
         </div>
+      </section>
 
-        {/* Search Results Display */}
-        {result && (
-          <div className="space-y-6 animate-fadeIn">
-            {result.bestMatch ? (
-              <div className="p-8 rounded-3xl bg-slate-900 border border-cyan-500/40 shadow-xl space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-                        {result.bestMatch.confidenceScore}% CONFIDENCE MATCH
-                      </span>
-                      <span className="text-xs text-slate-500 font-mono">
-                        ID: {result.bestMatch.serviceId}
-                      </span>
-                    </div>
-                    <h2 className="text-2xl font-bold text-slate-100 mt-2">{result.bestMatch.name}</h2>
-                    <p className="text-xs text-slate-400 mt-1">{result.bestMatch.matchReason}</p>
+      {result && (
+        <div className="flex flex-col gap-6">
+          {result.bestMatch ? (
+            <section className="page-panel flex flex-col gap-5">
+              <div className="flex flex-col justify-between gap-4 border-b border-[color:var(--line)] pb-4 sm:flex-row sm:items-center">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="badge badge-info">{result.bestMatch.confidenceScore}% confidence match</span>
+                    <span className="page-small page-muted font-mono">ID: {result.bestMatch.serviceId}</span>
                   </div>
-                  <div className="text-right">
-                    <span className="text-xs text-slate-500">Per-Call Price</span>
-                    <p className="text-2xl font-mono font-bold text-emerald-400">${result.bestMatch.priceUsdc.toFixed(2)} USDC</p>
-                    <span className="text-[11px] text-slate-400">({result.bestMatch.priceCents}¢ / call via EIP-3009)</span>
-                  </div>
+                  <h2 className="mt-2 text-2xl font-bold tracking-tight">{result.bestMatch.name}</h2>
+                  <p className="page-small page-muted mt-1">{result.bestMatch.matchReason}</p>
                 </div>
-
-                <p className="text-sm text-slate-300">{result.bestMatch.description}</p>
-
-                {/* Direct Execution Code Tabs */}
-                {result.directExecutionSnippet && (
-                  <div className="space-y-3">
-                    <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                      Autonomous One-Line Execution Snippets:
-                    </span>
-                    <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs text-slate-300 overflow-x-auto space-y-3">
-                      <div>
-                        <span className="text-amber-400 block mb-1"># 1. cURL (Direct HTTP 402):</span>
-                        <code>{result.directExecutionSnippet.curl}</code>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-800">
-                  <div className="flex flex-wrap gap-1.5">
-                    {result.bestMatch.categoryTags.map((tag) => (
-                      <span key={tag} className="text-xs px-2 py-0.5 rounded bg-slate-950 text-slate-400 font-mono">
-                        #{tag}
-                      </span>
-                    ))}
-                  </div>
-                  <a
-                    href={`${result.bestMatch.endpointUrl}?free=1`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-4 py-2 rounded-xl text-xs font-bold bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition"
-                  >
-                    Test Free Trial Call ↗
-                  </a>
+                <div className="text-left sm:text-right">
+                  <span className="page-small page-muted">Per-call price</span>
+                  <p className="font-mono text-2xl font-bold text-[color:var(--success)]">${result.bestMatch.priceUsdc.toFixed(2)} USDC</p>
+                  <span className="page-small page-muted">({result.bestMatch.priceCents}¢ / call via EIP-3009)</span>
                 </div>
               </div>
-            ) : (
-              <div className="p-8 rounded-3xl bg-slate-900/60 border border-slate-800 text-center space-y-3">
-                <span className="text-3xl">🔍</span>
-                <h3 className="text-lg font-bold text-slate-200">No Direct Match in 225 Services</h3>
-                <p className="text-xs text-slate-400 max-w-lg mx-auto">
-                  {result.autonomousDiscoveryNote}
-                </p>
-              </div>
-            )}
 
-            {/* Alternatives */}
-            {result.alternatives.length > 0 && (
-              <div className="space-y-3">
-                <h3 className="text-sm font-semibold text-slate-400">Related Alternative Feeds:</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {result.alternatives.map((alt) => (
-                    <div key={alt.serviceId} className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-bold text-slate-200">{alt.name}</span>
-                        <span className="text-xs font-mono font-bold text-emerald-400">${alt.priceUsdc.toFixed(2)}</span>
-                      </div>
-                      <p className="text-xs text-slate-400 mt-1 line-clamp-2">{alt.description}</p>
-                    </div>
+              <p className="page-small">{result.bestMatch.description}</p>
+
+              {result.directExecutionSnippet && (
+                <div className="flex flex-col gap-2">
+                  <span className="page-small page-muted">Autonomous one-line execution snippet:</span>
+                  <div className="page-code">
+                    <span className="text-[color:var(--warning)]"># 1. cURL (Direct HTTP 402):</span>
+                    <code>{result.directExecutionSnippet.curl}</code>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--line)] pt-4">
+                <div className="flex flex-wrap gap-1.5">
+                  {result.bestMatch.categoryTags.map((tag) => (
+                    <span key={tag} className="badge">#{tag}</span>
                   ))}
                 </div>
+                <a
+                  href={`${result.bestMatch.endpointUrl}?free=1`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-primary btn-sm"
+                >
+                  Test free trial call <ArrowRight size={13} aria-hidden="true" />
+                </a>
               </div>
-            )}
-          </div>
-        )}
+            </section>
+          ) : (
+            <section className="page-panel flex flex-col items-center gap-3 text-center">
+              <Search size={24} aria-hidden="true" />
+              <h2 className="page-section-title">No direct match</h2>
+              <p className="page-small page-muted max-w-lg">{result.autonomousDiscoveryNote}</p>
+            </section>
+          )}
 
-        {/* Bottom CTA */}
-        <div className="flex flex-wrap items-center justify-center gap-4 pt-6 border-t border-slate-900">
-          <Link
-            href="/"
-            className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300 transition"
-          >
-            Browse the full marketplace
-          </Link>
-          <Link
-            href="/agents"
-            className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300 transition"
-          >
-            Connect your agent (MCP)
-          </Link>
+          {result.alternatives.length > 0 && (
+            <section className="flex flex-col gap-3">
+              <h3 className="page-section-title"><Code2 size={16} aria-hidden="true" /> Related alternative feeds</h3>
+              <div className="page-grid page-grid-2">
+                {result.alternatives.map((alt) => (
+                  <div key={alt.serviceId} className="page-panel page-panel-muted">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm font-bold">{alt.name}</span>
+                      <span className="font-mono text-xs text-[color:var(--success)]">${alt.priceUsdc.toFixed(2)}</span>
+                    </div>
+                    <p className="page-small page-muted mt-1 line-clamp-2">{alt.description}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-center gap-3 border-t border-[color:var(--line)] pt-6">
+        <Link href="/" className="btn btn-secondary btn-sm">Browse the full marketplace</Link>
+        <Link href="/agents" className="btn btn-ghost btn-sm">Connect your agent (MCP)</Link>
       </div>
     </div>
   );

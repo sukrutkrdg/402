@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { Terminal } from "lucide-react";
+import { PageHero } from "@/components/ui/PageHero";
 import { CREDIT_TOKEN_RE, loadSessionToken, maskToken, saveSessionToken } from "@/lib/session-credit-token";
 
 export interface TerminalCommand {
@@ -209,37 +211,39 @@ export default function TerminalClient({ commands, templates }: { commands: Term
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-8 space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold">Terminal</h1>
-        <p className="text-sm opacity-75 mt-1">
-          Every command calls the real endpoint and prints its real response. Without a token, services that offer it use
-          the free tier (one call per day per service, then a preview); paid-only services need a{" "}
-          <Link href="/credits" className="underline">
-            prepaid credit token
-          </Link>
-          , which is debited exactly as a direct call would be. The token stays in this tab&apos;s sessionStorage.
-          {" "}Multi-step runs: <Link href="/workflows" className="underline">/workflows</Link>.
-        </p>
-        <p className="text-xs opacity-60 mt-1">{token ? `Credit token: ${maskToken(token)}` : "No credit token set."}</p>
-      </div>
-      <div className="rounded-xl border border-slate-700 bg-slate-950 text-slate-100 font-mono text-xs sm:text-sm p-3 h-[60vh] overflow-auto">
-        {lines.length === 0 && <div className="opacity-60">Type help. Example: price 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913</div>}
+    <div className="mx-auto max-w-5xl space-y-4 py-2">
+      <PageHero
+        icon={Terminal}
+        eyebrow="Terminal"
+        title="Call real endpoints from a command line"
+        description={
+          <>
+            Every command calls the real endpoint and prints its real response. Without a token, services that offer it use
+            the free tier (one call per day per service, then a preview); paid-only services need a{" "}
+            <Link href="/credits" className="page-link">prepaid credit token</Link>, which is debited exactly as a direct call would be.
+            The token stays in this tab&apos;s sessionStorage. Multi-step runs: <Link href="/workflows" className="page-link">/workflows</Link>.
+          </>
+        }
+      >
+        <p className="page-small page-muted">{token ? `Credit token: ${maskToken(token)}` : "No credit token set."}</p>
+      </PageHero>
+      <div className="page-panel h-[60vh] overflow-auto font-mono text-xs sm:text-sm">
+        {lines.length === 0 && <div className="page-muted">Type help. Example: price 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913</div>}
         {lines.map((l, i) =>
           l.kind === "json" ? (
-            <pre key={i} className="whitespace-pre-wrap break-all text-slate-300 my-1">
+            <pre key={i} className="my-1 whitespace-pre-wrap break-all text-[color:var(--text)]">
               {l.text}
             </pre>
           ) : (
             <div
               key={i}
-              className={`whitespace-pre-wrap break-all ${l.kind === "in" ? "text-cyan-300" : l.kind === "err" ? "text-red-400" : "text-slate-200"}`}
+              className={`whitespace-pre-wrap break-all ${l.kind === "in" ? "text-[color:var(--accent)]" : l.kind === "err" ? "text-[color:var(--danger)]" : "text-[color:var(--text)]"}`}
             >
               {l.text}
             </div>
           ),
         )}
-        {busy && <div className="opacity-60">waiting for the endpoint…</div>}
+        {busy && <div className="page-muted">waiting for the endpoint…</div>}
         <div ref={endRef} />
       </div>
       <form onSubmit={submit} className="flex gap-2">
@@ -251,11 +255,9 @@ export default function TerminalClient({ commands, templates }: { commands: Term
           spellCheck={false}
           autoComplete="off"
           placeholder="risk 0x…   ·   run pre-buy 0x… 500   ·   help"
-          className="flex-1 rounded-lg border border-slate-600 bg-slate-900 text-slate-100 font-mono px-3 py-2"
+          className="page-input flex-1 font-mono"
         />
-        <button type="submit" disabled={busy} className="rounded-lg bg-cyan-600 text-white px-4 py-2 font-semibold disabled:opacity-50">
-          Run
-        </button>
+        <button type="submit" disabled={busy} className="btn btn-primary">Run</button>
       </form>
     </div>
   );

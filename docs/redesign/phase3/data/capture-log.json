@@ -1,0 +1,366 @@
+[
+  {
+    "theme": "dark",
+    "viewport": "desktop",
+    "page": "radar",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\dark\\desktop\\radar-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "desktop",
+    "page": "scout",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\dark\\desktop\\scout-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "desktop",
+    "page": "stocks",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\dark\\desktop\\stocks-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "desktop",
+    "page": "terminal",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\dark\\desktop\\terminal-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "desktop",
+    "page": "leaderboard",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\dark\\desktop\\leaderboard-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "desktop",
+    "page": "status",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\dark\\desktop\\status-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "desktop",
+    "page": "dashboard",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\dark\\desktop\\dashboard-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "mobile",
+    "page": "radar",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\dark\\mobile\\radar-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "mobile",
+    "page": "scout",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\dark\\mobile\\scout-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "mobile",
+    "page": "stocks",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\dark\\mobile\\stocks-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "mobile",
+    "page": "terminal",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\dark\\mobile\\terminal-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "mobile",
+    "page": "leaderboard",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\dark\\mobile\\leaderboard-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "mobile",
+    "page": "status",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\dark\\mobile\\status-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "mobile",
+    "page": "dashboard",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\dark\\mobile\\dashboard-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "desktop",
+    "page": "radar",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\light\\desktop\\radar-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "desktop",
+    "page": "scout",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\light\\desktop\\scout-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "desktop",
+    "page": "stocks",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\light\\desktop\\stocks-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "desktop",
+    "page": "terminal",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\light\\desktop\\terminal-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "desktop",
+    "page": "leaderboard",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\light\\desktop\\leaderboard-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "desktop",
+    "page": "status",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\light\\desktop\\status-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "desktop",
+    "page": "dashboard",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\light\\desktop\\dashboard-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "mobile",
+    "page": "radar",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\light\\mobile\\radar-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "mobile",
+    "page": "scout",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\light\\mobile\\scout-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "mobile",
+    "page": "stocks",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\light\\mobile\\stocks-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "mobile",
+    "page": "terminal",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\light\\mobile\\terminal-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "mobile",
+    "page": "leaderboard",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\light\\mobile\\leaderboard-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "mobile",
+    "page": "status",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\light\\mobile\\status-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "mobile",
+    "page": "dashboard",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\data\\light\\mobile\\dashboard-top.png"
+      }
+    ],
+    "status": 200
+  }
+]

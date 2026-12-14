@@ -554,6 +554,18 @@ html.light {
 .page-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .page-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .page-muted { color: var(--muted); }
+.radar-spreads { min-height: 1143px; }
+.radar-alerts { min-height: 286px; }
+.radar-scans { min-height: 426px; }
+.radar-live { min-height: 225px; }
+.radar-spreads .page-table tbody td { height: 145px; vertical-align: top; }
+@media (min-width: 640px) {
+  .radar-spreads { min-height: 667px; }
+  .radar-alerts { min-height: 153px; }
+  .radar-scans { min-height: 179px; }
+  .radar-live { min-height: 130px; }
+  .radar-spreads .page-table tbody td { height: 82px; }
+}
 .page-small { font-size: .72rem; line-height: 1.65; }
 .page-hero > p + p { margin-top: .85rem; }
 .playground-shell { display: grid; gap: 1.5rem; max-width: 80rem; margin: 0 auto; padding: 1rem 0 4rem; }

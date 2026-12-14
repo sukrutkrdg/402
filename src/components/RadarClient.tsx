@@ -13,6 +13,7 @@
 import { useEffect, useState } from "react";
 import type { RadarSnapshot, RadarRow } from "@/lib/radar";
 import type { AlertEvent, LiveEvent, PublicScan, ScanEvent } from "@/lib/live-events";
+import { RADAR_METHOD } from "@/lib/radar-method";
 
 interface RadarResponse {
   spreads: RadarSnapshot | null;
@@ -30,10 +31,10 @@ const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const pct = (n: number | null) => (n === null ? "—" : `${n > 0 ? "+" : ""}${n}%`);
 
 const VERDICT: Record<string, { label: string; cls: string }> = {
-  tight: { label: "tight", cls: "text-emerald-400" },
-  arb_window: { label: "arb window", cls: "text-amber-300" },
-  wide: { label: "wide", cls: "text-rose-400" },
-  single_venue: { label: "one liquid venue", cls: "text-gray-400" },
+  tight: { label: "tight", cls: "text-[color:var(--success)]" },
+  arb_window: { label: "arb window", cls: "text-[color:var(--warning)]" },
+  wide: { label: "wide", cls: "text-[color:var(--danger)]" },
+  single_venue: { label: "one liquid venue", cls: "page-muted" },
 };
 
 function SpreadRow({ r }: { r: RadarRow }) {
@@ -41,16 +42,16 @@ function SpreadRow({ r }: { r: RadarRow }) {
     return (
       <tr className="border-t border-white/5">
         <td className="px-4 py-3 font-medium">{r.symbol}</td>
-        <td className="px-4 py-3 text-right text-gray-500" colSpan={3}>
+        <td className="px-4 py-3 text-right page-muted" colSpan={3}>
           no data
         </td>
-        <td className="px-4 py-3 text-xs text-gray-500">{r.reason ?? "could not be read"}</td>
+        <td className="px-4 py-3 text-xs page-muted">{r.reason ?? "could not be read"}</td>
       </tr>
     );
   }
   const v = r.verdict ? VERDICT[r.verdict] : null;
   return (
-    <tr className="border-t border-white/5 align-top">
+    <tr className="align-top">
       <td className="px-4 py-3 font-medium">
         <a className="hover:underline" href={`https://basescan.org/token/${r.address}`} target="_blank" rel="noreferrer">
           {r.symbol}
@@ -82,14 +83,14 @@ function AlertLine({ e }: { e: AlertEvent }) {
       : `price crossed ${e.direction ?? ""} a subscriber's threshold (${pct(e.changePct)} since set)`;
   return (
     <span>
-      <span className={e.type === "rug_warning" ? "text-rose-300" : "text-amber-300"}>
+      <span className={e.type === "rug_warning" ? "text-[color:var(--danger)]" : "text-[color:var(--warning)]"}>
         {e.type === "rug_warning" ? "Liquidity warning" : "Price alert"}
       </span>{" "}
-      <a className="font-mono hover:underline" href={`https://basescan.org/token/${e.token}`} target="_blank" rel="noreferrer">
+      <a className="font-mono page-link" href={`https://basescan.org/token/${e.token}`} target="_blank" rel="noreferrer">
         {short(e.token)}
       </a>{" "}
       — {what}.{" "}
-      <a className="text-sky-400 hover:underline" href={`/api/x402/token-risk?address=${e.token}&free=1`}>
+      <a className="page-link" href={`/api/x402/token-risk?address=${e.token}&free=1`}>
         check it
       </a>
     </span>
@@ -97,18 +98,18 @@ function AlertLine({ e }: { e: AlertEvent }) {
 }
 
 const LEVEL_CLS: Record<string, string> = {
-  high: "text-rose-400",
-  medium: "text-amber-300",
-  low: "text-emerald-400",
-  unknown: "text-gray-400",
+  high: "text-[color:var(--danger)]",
+  medium: "text-[color:var(--warning)]",
+  low: "text-[color:var(--success)]",
+  unknown: "page-muted",
 };
 
 /** What the scan computed, in words — "flagged" is about our check, not a claim about the token. */
 function scanSummary(s: Pick<ScanEvent, "verdict" | "level" | "score">): { text: string; cls: string } {
-  if (s.verdict === "sell_side_flags") return { text: "sell-side flags", cls: "text-rose-400" };
-  if (s.verdict === "not_scored") return { text: "not scored", cls: "text-gray-400" };
+  if (s.verdict === "sell_side_flags") return { text: "sell-side flags", cls: "text-[color:var(--danger)]" };
+  if (s.verdict === "not_scored") return { text: "not scored", cls: "page-muted" };
   const lvl = s.level ?? "unknown";
-  return { text: `risk ${lvl}${s.score === null ? "" : ` · ${s.score}/100`}`, cls: LEVEL_CLS[lvl] ?? "text-gray-400" };
+  return { text: `risk ${lvl}${s.score === null ? "" : ` · ${s.score}/100`}`, cls: LEVEL_CLS[lvl] ?? "page-muted" };
 }
 
 const scanFlags = (s: Pick<ScanEvent, "sellSideFlags" | "riskSignals">) => [...s.sellSideFlags, ...s.riskSignals];
@@ -118,15 +119,15 @@ function ScanLine({ e }: { e: ScanEvent }) {
   const flags = scanFlags(e);
   return (
     <span>
-      <span className="text-sky-300">Scout scan</span>{" "}
-      <a className="font-mono hover:underline" href={`https://basescan.org/token/${e.token}`} target="_blank" rel="noreferrer">
+      <span className="text-[color:var(--accent)]">Scout scan</span>{" "}
+      <a className="font-mono page-link" href={`https://basescan.org/token/${e.token}`} target="_blank" rel="noreferrer">
         {e.symbol ? `${e.symbol} ` : ""}
         {short(e.token)}
       </a>{" "}
       — our scan computed <span className={sum.cls}>{sum.text}</span>
       {flags.length ? `: ${flags.slice(0, 3).join(", ")}` : ""}
       {e.degraded ? " (partial check)" : ""}.{" "}
-      <a className="text-sky-400 hover:underline" href={`/api/x402/rug-score?address=${e.token}&free=1`}>
+      <a className="page-link" href={`/api/x402/rug-score?address=${e.token}&free=1`}>
         re-check
       </a>
     </span>
@@ -137,7 +138,7 @@ function ScanRow({ s }: { s: PublicScan }) {
   const sum = scanSummary(s);
   const flags = scanFlags(s);
   return (
-    <tr className="border-t border-white/5 align-top">
+    <tr className="align-top">
       <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-gray-500" title={s.at}>
         {dateTime(s.at)}
       </td>
@@ -157,7 +158,7 @@ function ScanRow({ s }: { s: PublicScan }) {
         {s.sourcesMissing.length ? <span className="block text-amber-300/80">no answer: {s.sourcesMissing.join(", ")}</span> : null}
       </td>
       <td className="whitespace-nowrap px-4 py-3 text-xs">
-        <a className="text-sky-400 hover:underline" href={s.recheck}>
+        <a className="page-link" href={s.recheck}>
           re-check
         </a>
         {s.attestationUrl ? (
@@ -174,8 +175,8 @@ function FeedLine({ e }: { e: LiveEvent }) {
   if (e.kind === "paid_call") {
     return (
       <span>
-        <span className="text-emerald-400">Paid call</span> <code>{e.service}</code> · ${e.priceUsd}
-        {e.network === "solana" ? <span className="text-violet-400"> · ◎ Solana</span> : null}
+        <span className="text-[color:var(--success)]">Paid call</span> <code>{e.service}</code> · ${e.priceUsd}
+        {e.network === "solana" ? <span className="text-[color:var(--accent)]"> · ◎ Solana</span> : null}
       </span>
     );
   }
@@ -231,16 +232,16 @@ function LivePanel() {
 
   const dot = state === "open" ? "bg-emerald-400" : state === "paused" ? "bg-gray-500" : "bg-amber-400";
   return (
-    <section className="card p-4">
+    <section className="page-panel radar-live">
       <div className="mb-3 flex items-center gap-2">
         <span className={`inline-block h-2 w-2 rounded-full ${dot}`} />
-        <h2 className="text-lg font-semibold">Live</h2>
-        <span className="text-xs text-gray-500">
+        <h2 className="page-section-title" style={{ margin: 0 }}>Live</h2>
+        <span className="page-small page-muted">
           {state === "open" ? "connected" : state === "paused" ? "paused while tab hidden" : state}
         </span>
       </div>
       {events.length === 0 ? (
-        <p className="text-sm text-gray-400">
+        <p className="page-small page-muted">
           {recorded === 0
             ? "Nothing recorded yet. This feed shows only real events — paid calls by outside agents, alerts that fired and our scout's scans — so it stays empty until one happens."
             : "No events since you opened this page. Only real paid calls, alert firings and scout scans appear here."}
@@ -249,7 +250,7 @@ function LivePanel() {
         <ul className="flex flex-col gap-1.5 text-sm">
           {events.map((e) => (
             <li key={e.id} className="flex gap-3">
-              <span className="w-20 shrink-0 font-mono text-xs text-gray-500" title={e.at}>
+              <span className="w-20 shrink-0 font-mono text-xs page-muted" title={e.at}>
                 {time(e.at)}
               </span>
               <FeedLine e={e} />
@@ -257,7 +258,7 @@ function LivePanel() {
           ))}
         </ul>
       )}
-      <p className="mt-3 text-xs text-gray-500">
+      <p className="mt-3 page-small page-muted">
         Paid calls show service, price and time only — never the payer. Our own keepalive and indexing purchases are
         excluded. Recent events replay with their original time when you connect.
       </p>
@@ -265,7 +266,7 @@ function LivePanel() {
   );
 }
 
-export default function RadarClient() {
+export default function RadarClient({ watchlist }: { watchlist: string[] }) {
   const [data, setData] = useState<RadarResponse | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -295,44 +296,41 @@ export default function RadarClient() {
   const spreads = data?.spreads ?? null;
   return (
     <>
-      <section className="card overflow-x-auto p-0">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 pt-4">
-          <h2 className="text-lg font-semibold">Cross-DEX spreads on Base</h2>
-          <span className="text-xs text-gray-500">
+      <section className="page-panel radar-spreads">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="page-section-title">Cross-DEX spreads on Base</h2>
+          <span className="page-small page-muted">
             {spreads ? `as of ${time(spreads.asOf)} · venues ≥ $${spreads.minLiquidityUsd.toLocaleString("en-US")} liquidity` : ""}
           </span>
         </div>
-        {!data && !failed && <p className="p-4 text-sm text-gray-400">Loading…</p>}
-        {(failed || (data && !spreads)) && (
-          <p className="p-4 text-sm text-gray-400">No data — the spread snapshot could not be read right now.</p>
-        )}
-        {spreads && (
-          <table className="mt-2 w-full text-sm">
-            <thead className="text-left text-xs uppercase tracking-wider text-gray-500">
+        <div className="overflow-x-auto">
+          <table className="page-table">
+            <thead>
               <tr>
-                <th className="px-4 py-2">Token</th>
-                <th className="px-4 py-2 text-right">Spread</th>
-                <th className="px-4 py-2 text-right">Verdict</th>
-                <th className="px-4 py-2 text-right">Liquid / all venues</th>
-                <th className="px-4 py-2">Top venues (price · liquidity)</th>
+                <th>Token</th><th className="text-right">Spread</th><th className="text-right">Verdict</th><th className="text-right">Liquid / all venues</th><th>Top venues (price · liquidity)</th>
               </tr>
             </thead>
             <tbody>
-              {spreads.rows.map((r) => (
-                <SpreadRow key={r.address} r={r} />
-              ))}
+              {spreads
+                ? spreads.rows.map((r) => <SpreadRow key={r.address} r={r} />)
+                : watchlist.map((symbol) => (
+                    <tr key={symbol}>
+                      <td className="font-medium">{symbol}</td>
+                      <td className="page-muted" colSpan={4}>{failed || (data && !spreads) ? "No data" : "Loading…"}</td>
+                    </tr>
+                  ))}
             </tbody>
           </table>
-        )}
-        {data && <p className="px-4 py-3 text-xs text-gray-500">{data.method.spreads} DexScreener snapshots — not a trade quote, not financial advice.</p>}
+        </div>
+        <p className="page-small page-muted">{RADAR_METHOD.spreads} DexScreener snapshots — not a trade quote, not financial advice.</p>
       </section>
 
-      <section className="card p-4">
-        <h2 className="mb-3 text-lg font-semibold">Recently fired alerts</h2>
+      <section className="page-panel radar-alerts">
+        <h2 className="page-section-title">Recently fired alerts</h2>
         {!data ? (
-          <p className="text-sm text-gray-400">{failed ? "No data — could not be read right now." : "Loading…"}</p>
+          <p className="page-small page-muted">{failed ? "No data — could not be read right now." : "Loading…"}</p>
         ) : data.alerts.length === 0 ? (
-          <p className="text-sm text-gray-400">
+          <p className="page-small page-muted">
             No alerts have fired recently. Customers&apos; price alerts and liquidity monitors are checked every 10
             minutes; a firing shows up here when one crosses its threshold.
           </p>
@@ -340,7 +338,7 @@ export default function RadarClient() {
           <ul className="flex flex-col gap-1.5 text-sm">
             {data.alerts.map((e) => (
               <li key={e.id} className="flex gap-3">
-                <span className="w-28 shrink-0 font-mono text-xs text-gray-500" title={e.at}>
+                <span className="w-28 shrink-0 font-mono text-xs page-muted" title={e.at}>
                   {dateTime(e.at)}
                 </span>
                 <AlertLine e={e} />
@@ -348,40 +346,35 @@ export default function RadarClient() {
             ))}
           </ul>
         )}
-        {data && <p className="mt-3 text-xs text-gray-500">{data.method.alerts}</p>}
+        <p className="mt-3 page-small page-muted">{RADAR_METHOD.alerts}</p>
       </section>
 
-      <section className="card overflow-x-auto p-0">
-        <div className="px-4 pt-4">
-          <h2 className="text-lg font-semibold">Latest scans</h2>
-        </div>
+      <section className="page-panel radar-scans">
+        <h2 className="page-section-title">Latest scans</h2>
         {!data ? (
-          <p className="p-4 text-sm text-gray-400">{failed ? "No data — could not be read right now." : "Loading…"}</p>
+          <p className="page-small page-muted">{failed ? "No data — could not be read right now." : "Loading…"}</p>
         ) : data.scans.length === 0 ? (
-          <p className="p-4 text-sm text-gray-400">
+          <p className="page-small page-muted">
             No scans recorded yet. Our scout scans newly listed Base tokens as runs are triggered; each scan appears
             here as it was computed.
           </p>
         ) : (
-          <table className="mt-2 w-full text-sm">
-            <thead className="text-left text-xs uppercase tracking-wider text-gray-500">
-              <tr>
-                <th className="px-4 py-2">Scanned</th>
-                <th className="px-4 py-2">Token</th>
-                <th className="px-4 py-2">Our scan computed</th>
-                <th className="px-4 py-2">Flags at scan time</th>
-                <th className="px-4 py-2">Sources</th>
-                <th className="px-4 py-2"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.scans.map((s) => (
-                <ScanRow key={s.id} s={s} />
-              ))}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <table className="page-table">
+              <thead>
+                <tr>
+                  <th>Scanned</th><th>Token</th><th>Our scan computed</th><th>Flags at scan time</th><th>Sources</th><th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.scans.map((s) => (
+                  <ScanRow key={s.id} s={s} />
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
-        {data && <p className="px-4 py-3 text-xs text-gray-500">{data.method.scanFlags}</p>}
+        <p className="page-small page-muted">{RADAR_METHOD.scanFlags}</p>
       </section>
 
       <LivePanel />
