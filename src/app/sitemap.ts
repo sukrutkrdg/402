@@ -7,6 +7,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: site, lastModified: now, priority: 1 },
     { url: `${site}/services`, lastModified: now, priority: 0.9 },
+    { url: `${site}/brand`, lastModified: now, priority: 0.5 },
     { url: `${site}/agents`, lastModified: now, priority: 0.9 },
     { url: `${site}/stocks`, lastModified: now, priority: 0.9 },
     { url: `${site}/near`, lastModified: now, priority: 0.9 },

@@ -93,6 +93,7 @@ export const FOOTER_LINKS = [
     links: [
       { href: "/terms", label: "Terms" },
       { href: "/privacy", label: "Privacy" },
+      { href: "/brand", label: "Brand assets" },
       { href: "https://github.com/sukrutkrdg/x402-bazaar-mcp", label: "GitHub", external: true },
       { href: "https://x.com/sukrutkrdg", label: "X @sukrutkrdg", external: true },
     ],

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { FileText } from "lucide-react";
+import { PageHero } from "@/components/ui/PageHero";
 
 export const metadata: Metadata = {
   title: "Terms of Service — x402 Bazaar",
@@ -10,18 +12,22 @@ export const metadata: Metadata = {
 const UPDATED = "18 November 2026";
 
 function H({ children }: { children: React.ReactNode }) {
-  return <h2 className="mt-8 text-lg font-bold text-gray-100">{children}</h2>;
+  return <h2 className="legal-heading">{children}</h2>;
 }
 
 export default function TermsPage() {
   return (
-    <article className="mx-auto max-w-3xl text-sm leading-relaxed text-gray-300">
-      <h1 className="text-2xl font-bold tracking-tight text-gray-100">Terms of Service</h1>
-      <p className="mt-2 text-xs text-gray-500">Last updated: {UPDATED}</p>
-
-      <p className="mt-6">
-        These Terms govern your use of <strong className="text-gray-200">x402 Bazaar</strong> at{" "}
-        <a className="text-sky-400 hover:underline" href="https://402.com.tr">402.com.tr</a>{" "}
+    <article className="legal-page">
+      <PageHero
+        icon={FileText}
+        eyebrow="Legal"
+        title="Terms of Service"
+        description={`Last updated: ${UPDATED}`}
+      />
+      <div className="legal-body">
+      <p>
+        These Terms govern your use of <strong>x402 Bazaar</strong> at{" "}
+        <a className="page-link" href="https://402.com.tr">402.com.tr</a>{" "}
         (the &ldquo;Service&rdquo;), a pay-per-call API marketplace for software agents on the Base and
         NEAR networks. By calling an endpoint, making a payment, or otherwise using the Service, you
         agree to these Terms. If you are using the Service on behalf of an organisation or an
@@ -110,13 +116,14 @@ export default function TermsPage() {
       <p className="mt-2">
         The Service is operated from Türkiye and these Terms are governed by Turkish law, without regard
         to conflict-of-law rules. Questions:{" "}
-        <a className="text-sky-400 hover:underline" href="mailto:sukrutkrdg@gmail.com">sukrutkrdg@gmail.com</a>.
+        <a className="page-link" href="mailto:sukrutkrdg@gmail.com">sukrutkrdg@gmail.com</a>.
       </p>
 
       <p className="mt-8 text-xs text-gray-500">
         See also our{" "}
-        <a className="text-sky-400 hover:underline" href="/privacy">Privacy Policy</a>.
+        <a className="page-link" href="/privacy">Privacy Policy</a>.
       </p>
+      </div>
     </article>
   );
 }
