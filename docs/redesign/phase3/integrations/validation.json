@@ -12,7 +12,89 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "Agents & developersCall these APIs from your agent250 services, each a standard HTTP endpoint. No AP"
+      "text": "Agents & developersCall these APIs from your agent250 services, each a standard HTTP endpoint. No AP",
+      "codeBlocks": [
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1110,
+          "clientWidth": 1110
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1110,
+          "clientWidth": 1110
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1177,
+          "clientWidth": 1110
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1110,
+          "clientWidth": 1110
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1110,
+          "clientWidth": 1110
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1110,
+          "clientWidth": 1110
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1110,
+          "clientWidth": 1110
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1110,
+          "clientWidth": 1110
+        }
+      ],
+      "tierCodes": [
+        "?free=1",
+        "freeTier",
+        "x402-bazaar-mcp",
+        "https://402.com.tr/mcp",
+        "token-risk",
+        "?free=1",
+        "HTTP 402",
+        "402",
+        "@x402/fetch",
+        "buy-credits",
+        "1",
+        "5",
+        "20",
+        "50",
+        "100",
+        "250",
+        "0.25",
+        "X402_CREDIT_TOKEN",
+        "AGENT_PRIVATE_KEY",
+        "x402_seller_check",
+        "agent_pay_gate",
+        "pre_trade_gate",
+        "b20_gate",
+        "sign_guard",
+        "x402-seller-check",
+        "payTo",
+        "agent-pay-gate",
+        "near-agent-gate",
+        "agent-reputation",
+        "wallet-drain-watch",
+        "know-your-agent",
+        "mev-guard",
+        "x402-market-intel",
+        "b20_safety",
+        "0xb200…",
+        "@x402/fetch"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": true
     },
     {
       "theme": "dark",
@@ -26,7 +108,11 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "Developer consoleInteractive API PlaygroundTest any x402 Bazaar micro-service live, inspect output s"
+      "text": "Developer consoleInteractive API PlaygroundTest any x402 Bazaar micro-service live, inspect output s",
+      "codeBlocks": [],
+      "tierCodes": [],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "dark",
@@ -40,7 +126,18 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "For platformsPut a safety check in front of every buyGive your users a one-glance SAFE / CAUTION / A"
+      "text": "For platformsPut a safety check in front of every buyGive your users a one-glance SAFE / CAUTION / A",
+      "codeBlocks": [],
+      "tierCodes": [
+        "npm i x402-bazaar-agentkit",
+        "pip install langchain-x402bazaar",
+        "pip install crewai-x402bazaar",
+        "npm i plugin-x402-bazaar",
+        "npx x402-bazaar-mcp",
+        "&free=1"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "dark",
@@ -54,7 +151,11 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "AutomationWorkflowsUp to 5 paid checks in one request (POST /api/workflows/run). Each step is a call"
+      "text": "AutomationWorkflowsUp to 5 paid checks in one request (POST /api/workflows/run). Each step is a call",
+      "codeBlocks": [],
+      "tierCodes": [],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "dark",
@@ -68,7 +169,13 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "FleetOne balance, many agents, hard limits.Issue a child token per agent. Each one spends from your "
+      "text": "FleetOne balance, many agents, hard limits.Issue a child token per agent. Each one spends from your ",
+      "codeBlocks": [],
+      "tierCodes": [
+        "/api/credits/fleet"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "dark",
@@ -82,7 +189,75 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "NEARCheck a NEAR token before your agent takes itOn NEAR, whoever holds a full-access key on a token"
+      "text": "NEARCheck a NEAR token before your agent takes itOn NEAR, whoever holds a full-access key on a token",
+      "codeBlocks": [
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 687,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 702,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        }
+      ],
+      "tierCodes": [
+        "?free=1",
+        "https://402.com.tr/api/mcp"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "dark",
@@ -96,7 +271,89 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "Agents & developersCall these APIs from your agent250 services, each a standard HTTP endpoint. No AP"
+      "text": "Agents & developersCall these APIs from your agent250 services, each a standard HTTP endpoint. No AP",
+      "codeBlocks": [
+        {
+          "overflowX": "auto",
+          "scrollWidth": 406,
+          "clientWidth": 338
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 594,
+          "clientWidth": 338
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1177,
+          "clientWidth": 338
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 896,
+          "clientWidth": 338
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 338,
+          "clientWidth": 338
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 673,
+          "clientWidth": 338
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 651,
+          "clientWidth": 338
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 464,
+          "clientWidth": 338
+        }
+      ],
+      "tierCodes": [
+        "?free=1",
+        "freeTier",
+        "x402-bazaar-mcp",
+        "https://402.com.tr/mcp",
+        "token-risk",
+        "?free=1",
+        "HTTP 402",
+        "402",
+        "@x402/fetch",
+        "buy-credits",
+        "1",
+        "5",
+        "20",
+        "50",
+        "100",
+        "250",
+        "0.25",
+        "X402_CREDIT_TOKEN",
+        "AGENT_PRIVATE_KEY",
+        "x402_seller_check",
+        "agent_pay_gate",
+        "pre_trade_gate",
+        "b20_gate",
+        "sign_guard",
+        "x402-seller-check",
+        "payTo",
+        "agent-pay-gate",
+        "near-agent-gate",
+        "agent-reputation",
+        "wallet-drain-watch",
+        "know-your-agent",
+        "mev-guard",
+        "x402-market-intel",
+        "b20_safety",
+        "0xb200…",
+        "@x402/fetch"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": true
     },
     {
       "theme": "dark",
@@ -110,7 +367,11 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "Developer consoleInteractive API PlaygroundTest any x402 Bazaar micro-service live, inspect output s"
+      "text": "Developer consoleInteractive API PlaygroundTest any x402 Bazaar micro-service live, inspect output s",
+      "codeBlocks": [],
+      "tierCodes": [],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "dark",
@@ -124,7 +385,18 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "For platformsPut a safety check in front of every buyGive your users a one-glance SAFE / CAUTION / A"
+      "text": "For platformsPut a safety check in front of every buyGive your users a one-glance SAFE / CAUTION / A",
+      "codeBlocks": [],
+      "tierCodes": [
+        "npm i x402-bazaar-agentkit",
+        "pip install langchain-x402bazaar",
+        "pip install crewai-x402bazaar",
+        "npm i plugin-x402-bazaar",
+        "npx x402-bazaar-mcp",
+        "&free=1"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "dark",
@@ -138,7 +410,11 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "AutomationWorkflowsUp to 5 paid checks in one request (POST /api/workflows/run). Each step is a call"
+      "text": "AutomationWorkflowsUp to 5 paid checks in one request (POST /api/workflows/run). Each step is a call",
+      "codeBlocks": [],
+      "tierCodes": [],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "dark",
@@ -152,7 +428,13 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "FleetOne balance, many agents, hard limits.Issue a child token per agent. Each one spends from your "
+      "text": "FleetOne balance, many agents, hard limits.Issue a child token per agent. Each one spends from your ",
+      "codeBlocks": [],
+      "tierCodes": [
+        "/api/credits/fleet"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "dark",
@@ -166,7 +448,75 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "NEARCheck a NEAR token before your agent takes itOn NEAR, whoever holds a full-access key on a token"
+      "text": "NEARCheck a NEAR token before your agent takes itOn NEAR, whoever holds a full-access key on a token",
+      "codeBlocks": [
+        {
+          "overflowX": "auto",
+          "scrollWidth": 385,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 464,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 687,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 450,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 435,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 450,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 493,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 471,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 702,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 478,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 320,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 406,
+          "clientWidth": 296
+        }
+      ],
+      "tierCodes": [
+        "?free=1",
+        "https://402.com.tr/api/mcp"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "dark",
@@ -180,7 +530,89 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "Agents & developersCall these APIs from your agent250 services, each a standard HTTP endpoint. No AP"
+      "text": "Agents & developersCall these APIs from your agent250 services, each a standard HTTP endpoint. No AP",
+      "codeBlocks": [
+        {
+          "overflowX": "auto",
+          "scrollWidth": 406,
+          "clientWidth": 308
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 594,
+          "clientWidth": 308
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1177,
+          "clientWidth": 308
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 896,
+          "clientWidth": 308
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 313,
+          "clientWidth": 308
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 673,
+          "clientWidth": 308
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 651,
+          "clientWidth": 308
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 464,
+          "clientWidth": 308
+        }
+      ],
+      "tierCodes": [
+        "?free=1",
+        "freeTier",
+        "x402-bazaar-mcp",
+        "https://402.com.tr/mcp",
+        "token-risk",
+        "?free=1",
+        "HTTP 402",
+        "402",
+        "@x402/fetch",
+        "buy-credits",
+        "1",
+        "5",
+        "20",
+        "50",
+        "100",
+        "250",
+        "0.25",
+        "X402_CREDIT_TOKEN",
+        "AGENT_PRIVATE_KEY",
+        "x402_seller_check",
+        "agent_pay_gate",
+        "pre_trade_gate",
+        "b20_gate",
+        "sign_guard",
+        "x402-seller-check",
+        "payTo",
+        "agent-pay-gate",
+        "near-agent-gate",
+        "agent-reputation",
+        "wallet-drain-watch",
+        "know-your-agent",
+        "mev-guard",
+        "x402-market-intel",
+        "b20_safety",
+        "0xb200…",
+        "@x402/fetch"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": true
     },
     {
       "theme": "dark",
@@ -194,7 +626,11 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "Developer consoleInteractive API PlaygroundTest any x402 Bazaar micro-service live, inspect output s"
+      "text": "Developer consoleInteractive API PlaygroundTest any x402 Bazaar micro-service live, inspect output s",
+      "codeBlocks": [],
+      "tierCodes": [],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "dark",
@@ -208,7 +644,18 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "For platformsPut a safety check in front of every buyGive your users a one-glance SAFE / CAUTION / A"
+      "text": "For platformsPut a safety check in front of every buyGive your users a one-glance SAFE / CAUTION / A",
+      "codeBlocks": [],
+      "tierCodes": [
+        "npm i x402-bazaar-agentkit",
+        "pip install langchain-x402bazaar",
+        "pip install crewai-x402bazaar",
+        "npm i plugin-x402-bazaar",
+        "npx x402-bazaar-mcp",
+        "&free=1"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "dark",
@@ -222,7 +669,11 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "AutomationWorkflowsUp to 5 paid checks in one request (POST /api/workflows/run). Each step is a call"
+      "text": "AutomationWorkflowsUp to 5 paid checks in one request (POST /api/workflows/run). Each step is a call",
+      "codeBlocks": [],
+      "tierCodes": [],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "dark",
@@ -236,7 +687,13 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "FleetOne balance, many agents, hard limits.Issue a child token per agent. Each one spends from your "
+      "text": "FleetOne balance, many agents, hard limits.Issue a child token per agent. Each one spends from your ",
+      "codeBlocks": [],
+      "tierCodes": [
+        "/api/credits/fleet"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "dark",
@@ -250,7 +707,75 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "NEARCheck a NEAR token before your agent takes itOn NEAR, whoever holds a full-access key on a token"
+      "text": "NEARCheck a NEAR token before your agent takes itOn NEAR, whoever holds a full-access key on a token",
+      "codeBlocks": [
+        {
+          "overflowX": "auto",
+          "scrollWidth": 385,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 464,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 687,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 450,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 435,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 450,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 493,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 471,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 702,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 478,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 320,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 406,
+          "clientWidth": 266
+        }
+      ],
+      "tierCodes": [
+        "?free=1",
+        "https://402.com.tr/api/mcp"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "light",
@@ -264,7 +789,89 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "Agents & developersCall these APIs from your agent250 services, each a standard HTTP endpoint. No AP"
+      "text": "Agents & developersCall these APIs from your agent250 services, each a standard HTTP endpoint. No AP",
+      "codeBlocks": [
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1110,
+          "clientWidth": 1110
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1110,
+          "clientWidth": 1110
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1177,
+          "clientWidth": 1110
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1110,
+          "clientWidth": 1110
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1110,
+          "clientWidth": 1110
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1110,
+          "clientWidth": 1110
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1110,
+          "clientWidth": 1110
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1110,
+          "clientWidth": 1110
+        }
+      ],
+      "tierCodes": [
+        "?free=1",
+        "freeTier",
+        "x402-bazaar-mcp",
+        "https://402.com.tr/mcp",
+        "token-risk",
+        "?free=1",
+        "HTTP 402",
+        "402",
+        "@x402/fetch",
+        "buy-credits",
+        "1",
+        "5",
+        "20",
+        "50",
+        "100",
+        "250",
+        "0.25",
+        "X402_CREDIT_TOKEN",
+        "AGENT_PRIVATE_KEY",
+        "x402_seller_check",
+        "agent_pay_gate",
+        "pre_trade_gate",
+        "b20_gate",
+        "sign_guard",
+        "x402-seller-check",
+        "payTo",
+        "agent-pay-gate",
+        "near-agent-gate",
+        "agent-reputation",
+        "wallet-drain-watch",
+        "know-your-agent",
+        "mev-guard",
+        "x402-market-intel",
+        "b20_safety",
+        "0xb200…",
+        "@x402/fetch"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": true
     },
     {
       "theme": "light",
@@ -278,7 +885,11 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "Developer consoleInteractive API PlaygroundTest any x402 Bazaar micro-service live, inspect output s"
+      "text": "Developer consoleInteractive API PlaygroundTest any x402 Bazaar micro-service live, inspect output s",
+      "codeBlocks": [],
+      "tierCodes": [],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "light",
@@ -292,7 +903,18 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "For platformsPut a safety check in front of every buyGive your users a one-glance SAFE / CAUTION / A"
+      "text": "For platformsPut a safety check in front of every buyGive your users a one-glance SAFE / CAUTION / A",
+      "codeBlocks": [],
+      "tierCodes": [
+        "npm i x402-bazaar-agentkit",
+        "pip install langchain-x402bazaar",
+        "pip install crewai-x402bazaar",
+        "npm i plugin-x402-bazaar",
+        "npx x402-bazaar-mcp",
+        "&free=1"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "light",
@@ -306,7 +928,11 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "AutomationWorkflowsUp to 5 paid checks in one request (POST /api/workflows/run). Each step is a call"
+      "text": "AutomationWorkflowsUp to 5 paid checks in one request (POST /api/workflows/run). Each step is a call",
+      "codeBlocks": [],
+      "tierCodes": [],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "light",
@@ -320,7 +946,13 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "FleetOne balance, many agents, hard limits.Issue a child token per agent. Each one spends from your "
+      "text": "FleetOne balance, many agents, hard limits.Issue a child token per agent. Each one spends from your ",
+      "codeBlocks": [],
+      "tierCodes": [
+        "/api/credits/fleet"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "light",
@@ -334,7 +966,75 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "NEARCheck a NEAR token before your agent takes itOn NEAR, whoever holds a full-access key on a token"
+      "text": "NEARCheck a NEAR token before your agent takes itOn NEAR, whoever holds a full-access key on a token",
+      "codeBlocks": [
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 687,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 702,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 504,
+          "clientWidth": 504
+        }
+      ],
+      "tierCodes": [
+        "?free=1",
+        "https://402.com.tr/api/mcp"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "light",
@@ -348,7 +1048,89 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "Agents & developersCall these APIs from your agent250 services, each a standard HTTP endpoint. No AP"
+      "text": "Agents & developersCall these APIs from your agent250 services, each a standard HTTP endpoint. No AP",
+      "codeBlocks": [
+        {
+          "overflowX": "auto",
+          "scrollWidth": 406,
+          "clientWidth": 338
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 594,
+          "clientWidth": 338
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1177,
+          "clientWidth": 338
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 896,
+          "clientWidth": 338
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 338,
+          "clientWidth": 338
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 673,
+          "clientWidth": 338
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 651,
+          "clientWidth": 338
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 464,
+          "clientWidth": 338
+        }
+      ],
+      "tierCodes": [
+        "?free=1",
+        "freeTier",
+        "x402-bazaar-mcp",
+        "https://402.com.tr/mcp",
+        "token-risk",
+        "?free=1",
+        "HTTP 402",
+        "402",
+        "@x402/fetch",
+        "buy-credits",
+        "1",
+        "5",
+        "20",
+        "50",
+        "100",
+        "250",
+        "0.25",
+        "X402_CREDIT_TOKEN",
+        "AGENT_PRIVATE_KEY",
+        "x402_seller_check",
+        "agent_pay_gate",
+        "pre_trade_gate",
+        "b20_gate",
+        "sign_guard",
+        "x402-seller-check",
+        "payTo",
+        "agent-pay-gate",
+        "near-agent-gate",
+        "agent-reputation",
+        "wallet-drain-watch",
+        "know-your-agent",
+        "mev-guard",
+        "x402-market-intel",
+        "b20_safety",
+        "0xb200…",
+        "@x402/fetch"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": true
     },
     {
       "theme": "light",
@@ -362,7 +1144,11 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "Developer consoleInteractive API PlaygroundTest any x402 Bazaar micro-service live, inspect output s"
+      "text": "Developer consoleInteractive API PlaygroundTest any x402 Bazaar micro-service live, inspect output s",
+      "codeBlocks": [],
+      "tierCodes": [],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "light",
@@ -376,7 +1162,18 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "For platformsPut a safety check in front of every buyGive your users a one-glance SAFE / CAUTION / A"
+      "text": "For platformsPut a safety check in front of every buyGive your users a one-glance SAFE / CAUTION / A",
+      "codeBlocks": [],
+      "tierCodes": [
+        "npm i x402-bazaar-agentkit",
+        "pip install langchain-x402bazaar",
+        "pip install crewai-x402bazaar",
+        "npm i plugin-x402-bazaar",
+        "npx x402-bazaar-mcp",
+        "&free=1"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "light",
@@ -390,7 +1187,11 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "AutomationWorkflowsUp to 5 paid checks in one request (POST /api/workflows/run). Each step is a call"
+      "text": "AutomationWorkflowsUp to 5 paid checks in one request (POST /api/workflows/run). Each step is a call",
+      "codeBlocks": [],
+      "tierCodes": [],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "light",
@@ -404,7 +1205,13 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "FleetOne balance, many agents, hard limits.Issue a child token per agent. Each one spends from your "
+      "text": "FleetOne balance, many agents, hard limits.Issue a child token per agent. Each one spends from your ",
+      "codeBlocks": [],
+      "tierCodes": [
+        "/api/credits/fleet"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "light",
@@ -418,7 +1225,75 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "NEARCheck a NEAR token before your agent takes itOn NEAR, whoever holds a full-access key on a token"
+      "text": "NEARCheck a NEAR token before your agent takes itOn NEAR, whoever holds a full-access key on a token",
+      "codeBlocks": [
+        {
+          "overflowX": "auto",
+          "scrollWidth": 385,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 464,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 687,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 450,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 435,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 450,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 493,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 471,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 702,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 478,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 320,
+          "clientWidth": 296
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 406,
+          "clientWidth": 296
+        }
+      ],
+      "tierCodes": [
+        "?free=1",
+        "https://402.com.tr/api/mcp"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "light",
@@ -432,7 +1307,89 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "Agents & developersCall these APIs from your agent250 services, each a standard HTTP endpoint. No AP"
+      "text": "Agents & developersCall these APIs from your agent250 services, each a standard HTTP endpoint. No AP",
+      "codeBlocks": [
+        {
+          "overflowX": "auto",
+          "scrollWidth": 406,
+          "clientWidth": 308
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 594,
+          "clientWidth": 308
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 1177,
+          "clientWidth": 308
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 896,
+          "clientWidth": 308
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 313,
+          "clientWidth": 308
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 673,
+          "clientWidth": 308
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 651,
+          "clientWidth": 308
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 464,
+          "clientWidth": 308
+        }
+      ],
+      "tierCodes": [
+        "?free=1",
+        "freeTier",
+        "x402-bazaar-mcp",
+        "https://402.com.tr/mcp",
+        "token-risk",
+        "?free=1",
+        "HTTP 402",
+        "402",
+        "@x402/fetch",
+        "buy-credits",
+        "1",
+        "5",
+        "20",
+        "50",
+        "100",
+        "250",
+        "0.25",
+        "X402_CREDIT_TOKEN",
+        "AGENT_PRIVATE_KEY",
+        "x402_seller_check",
+        "agent_pay_gate",
+        "pre_trade_gate",
+        "b20_gate",
+        "sign_guard",
+        "x402-seller-check",
+        "payTo",
+        "agent-pay-gate",
+        "near-agent-gate",
+        "agent-reputation",
+        "wallet-drain-watch",
+        "know-your-agent",
+        "mev-guard",
+        "x402-market-intel",
+        "b20_safety",
+        "0xb200…",
+        "@x402/fetch"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": true
     },
     {
       "theme": "light",
@@ -446,7 +1403,11 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "Developer consoleInteractive API PlaygroundTest any x402 Bazaar micro-service live, inspect output s"
+      "text": "Developer consoleInteractive API PlaygroundTest any x402 Bazaar micro-service live, inspect output s",
+      "codeBlocks": [],
+      "tierCodes": [],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "light",
@@ -460,7 +1421,18 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "For platformsPut a safety check in front of every buyGive your users a one-glance SAFE / CAUTION / A"
+      "text": "For platformsPut a safety check in front of every buyGive your users a one-glance SAFE / CAUTION / A",
+      "codeBlocks": [],
+      "tierCodes": [
+        "npm i x402-bazaar-agentkit",
+        "pip install langchain-x402bazaar",
+        "pip install crewai-x402bazaar",
+        "npm i plugin-x402-bazaar",
+        "npx x402-bazaar-mcp",
+        "&free=1"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "light",
@@ -474,7 +1446,11 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "AutomationWorkflowsUp to 5 paid checks in one request (POST /api/workflows/run). Each step is a call"
+      "text": "AutomationWorkflowsUp to 5 paid checks in one request (POST /api/workflows/run). Each step is a call",
+      "codeBlocks": [],
+      "tierCodes": [],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "light",
@@ -488,7 +1464,13 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "FleetOne balance, many agents, hard limits.Issue a child token per agent. Each one spends from your "
+      "text": "FleetOne balance, many agents, hard limits.Issue a child token per agent. Each one spends from your ",
+      "codeBlocks": [],
+      "tierCodes": [
+        "/api/credits/fleet"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": false
     },
     {
       "theme": "light",
@@ -502,7 +1484,75 @@
       "overflow": false,
       "headerOverlap": false,
       "oldEmoji": false,
-      "text": "NEARCheck a NEAR token before your agent takes itOn NEAR, whoever holds a full-access key on a token"
+      "text": "NEARCheck a NEAR token before your agent takes itOn NEAR, whoever holds a full-access key on a token",
+      "codeBlocks": [
+        {
+          "overflowX": "auto",
+          "scrollWidth": 385,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 464,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 687,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 450,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 435,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 450,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 493,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 471,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 702,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 478,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 320,
+          "clientWidth": 266
+        },
+        {
+          "overflowX": "auto",
+          "scrollWidth": 406,
+          "clientWidth": 266
+        }
+      ],
+      "tierCodes": [
+        "?free=1",
+        "https://402.com.tr/api/mcp"
+      ],
+      "oldTierCopy": false,
+      "bonusCopy": false
     }
   ],
   "playground": {
@@ -511,6 +1561,12 @@
     "tabs": 4,
     "curl": true,
     "typescript": true
+  },
+  "near": {
+    "rows": 33,
+    "visible": 8,
+    "toggle": "Show all 33",
+    "expanded": 33
   },
   "mcp": {
     "status": 200,

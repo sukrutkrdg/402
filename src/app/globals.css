@@ -542,10 +542,11 @@ html.light {
 .page-input, .page-select { width: 100%; min-height: 2.65rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: color-mix(in srgb, var(--text) 3%, transparent); color: var(--text); padding: 0 .75rem; outline: none; }
 .page-input:focus, .page-select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
 .page-label { display: grid; gap: .4rem; color: var(--muted); font-size: .72rem; }
-.page-code { overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); padding: 1rem; color: var(--text); font: .75rem/1.75 var(--font-geist-mono), monospace; }
+.page-code { display: block; width: 100%; max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; white-space: pre; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); padding: 1rem; color: var(--text); font: .75rem/1.75 var(--font-geist-mono), monospace; }
 .page-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
 .page-table th { padding: .65rem; border-bottom: 1px solid var(--line); color: var(--muted); font: .6rem var(--font-geist-mono), monospace; letter-spacing: .08em; text-align: left; text-transform: uppercase; }
 .page-table td { padding: .65rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.page-table tr[hidden] { display: none; }
 .page-table tr:last-child td { border-bottom: 0; }
 .page-link { color: var(--accent); }
 .page-link:hover { text-decoration: underline; }
