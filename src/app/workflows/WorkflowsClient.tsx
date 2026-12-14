@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Calculator, KeyRound, Play, Workflow } from "lucide-react";
+import { PageHero } from "@/components/ui/PageHero";
 import { CREDIT_TOKEN_RE, loadSessionToken, maskToken, saveSessionToken } from "@/lib/session-credit-token";
 
 interface TemplateView {
@@ -67,29 +69,29 @@ function TemplateCard({ t, token }: { t: TemplateView; token: string }) {
 
   const steps = (result?.steps as StepResult[] | undefined) ?? [];
   return (
-    <div className="rounded-xl border border-slate-700 p-4 space-y-3">
+    <div className="page-panel space-y-3">
       <div>
-        <h2 className="text-lg font-semibold">{t.name}</h2>
-        <p className="text-sm opacity-75">{t.description}</p>
+        <h2 className="page-section-title">{t.name}</h2>
+        <p className="page-small page-muted">{t.description}</p>
       </div>
-      <ol className="text-sm list-decimal pl-5 space-y-0.5">
+      <ol className="page-muted list-decimal space-y-0.5 pl-5 text-sm">
         {t.steps.map((s, i) => (
           <li key={i}>
             <code>{s.service}</code>{" "}
-            {quote?.steps[i] ? <span className="opacity-75">— {quote.steps[i].price}</span> : null}
-            <span className="opacity-60 text-xs"> {JSON.stringify(s.params)}</span>
+            {quote?.steps[i] ? <span className="page-muted">— {quote.steps[i].price}</span> : null}
+            <span className="page-small page-muted"> {JSON.stringify(s.params)}</span>
           </li>
         ))}
       </ol>
       {quote && (
-        <p className="text-sm">
+        <p className="page-small">
           Quote: <strong>${quote.totalUsd.toFixed(3)}</strong> if every step runs{quote.exact ? "" : " (some step prices depend on earlier answers)"}. Steps
           not called are not charged.
         </p>
       )}
-      <div className="grid sm:grid-cols-2 gap-2">
+      <div className="grid gap-2 sm:grid-cols-2">
         {t.inputs.map((i) => (
-          <label key={i.name} className="text-sm">
+          <label key={i.name} className="page-label">
             {i.label}
             {i.required ? " *" : ""}
             <input
@@ -97,58 +99,55 @@ function TemplateCard({ t, token }: { t: TemplateView; token: string }) {
               onChange={(e) => setValues((v) => ({ ...v, [i.name]: e.target.value.trim() }))}
               placeholder={i.placeholder}
               spellCheck={false}
-              className="mt-1 w-full rounded-lg border border-slate-600 bg-transparent px-2 py-1 font-mono text-xs"
+              className="page-input font-mono"
             />
           </label>
         ))}
       </div>
-      <div className="flex gap-2">
-        <button disabled={busy} onClick={() => call(true)} className="rounded-lg border border-slate-500 px-3 py-1.5 text-sm disabled:opacity-50">
-          Quote (dry run)
+      <div className="flex flex-wrap gap-2">
+        <button disabled={busy} onClick={() => call(true)} className="btn btn-secondary btn-sm">
+          <Calculator size={14} aria-hidden="true" /> Quote (dry run)
         </button>
         <button
           disabled={busy || !token}
           onClick={() => call(false)}
           title={token ? "" : "Set a credit token above first"}
-          className="rounded-lg bg-cyan-600 text-white px-3 py-1.5 text-sm font-semibold disabled:opacity-50"
+          className="btn btn-primary btn-sm"
         >
-          Run on my credits
+          <Play size={14} aria-hidden="true" /> Run on my credits
         </button>
-        {busy && <span className="text-sm opacity-60 self-center">calling the endpoints…</span>}
+        {busy && <span className="page-small page-muted self-center">calling the endpoints…</span>}
       </div>
       {result && (
         <div className="space-y-2">
-          <p className="text-sm">HTTP {status ?? "—"}{typeof result.error === "string" ? ` · ${result.error}` : ""}</p>
+          <p className="page-small">HTTP {status ?? "—"}{typeof result.error === "string" ? ` · ${result.error}` : ""}</p>
           {steps.length > 0 && (
-            <table className="text-xs w-full">
-              <thead>
-                <tr className="text-left opacity-70">
-                  <th>#</th>
-                  <th>service</th>
-                  <th>status</th>
-                  <th>charged</th>
-                  <th>decision</th>
-                  <th>note</th>
-                </tr>
-              </thead>
-              <tbody>
-                {steps.map((s) => (
-                  <tr key={s.index}>
-                    <td>{s.index}</td>
-                    <td><code>{s.service}</code></td>
-                    <td>{s.status}{s.httpStatus ? ` (${s.httpStatus})` : ""}</td>
-                    <td>${s.chargedUsd.toFixed(3)}</td>
-                    <td>{s.decision ?? "—"}</td>
-                    <td>{s.error ?? ""}</td>
+            <div className="overflow-x-auto">
+              <table className="page-table">
+                <thead>
+                  <tr>
+                    <th>#</th><th>service</th><th>status</th><th>charged</th><th>decision</th><th>note</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {steps.map((s) => (
+                    <tr key={s.index}>
+                      <td>{s.index}</td>
+                      <td><code>{s.service}</code></td>
+                      <td>{s.status}{s.httpStatus ? ` (${s.httpStatus})` : ""}</td>
+                      <td>${s.chargedUsd.toFixed(3)}</td>
+                      <td>{s.decision ?? "—"}</td>
+                      <td>{s.error ?? ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
-          {typeof result.totalChargedUsd === "number" && <p className="text-sm">Total charged: ${result.totalChargedUsd.toFixed(3)}</p>}
+          {typeof result.totalChargedUsd === "number" && <p className="page-small">Total charged: ${result.totalChargedUsd.toFixed(3)}</p>}
           <details>
-            <summary className="text-sm cursor-pointer">Full JSON response</summary>
-            <pre className="text-xs whitespace-pre-wrap break-all max-h-[50vh] overflow-auto bg-slate-950 text-slate-200 p-2 rounded">
+            <summary className="page-small cursor-pointer">Full JSON response</summary>
+            <pre className="page-code mt-2 max-h-[50vh] whitespace-pre-wrap break-all">
               {JSON.stringify(result, null, 2)}
             </pre>
           </details>
@@ -167,43 +166,40 @@ export default function WorkflowsClient({ templates, maxSteps }: { templates: Te
   }, []);
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
-      <div className="space-y-2">
-        <h1 className="text-2xl font-bold">Workflows</h1>
-        <p className="text-sm opacity-80">
-          Up to {maxSteps} paid checks in one request (<code>POST /api/workflows/run</code>). Each step is a call to{" "}
-          <code>/api/x402/&lt;service&gt;</code> with your prepaid credit token and is debited exactly like a direct call: a
-          step that fails is refunded, and after a failure, an empty balance or a <strong>STOP</strong> decision the remaining
-          steps are not called and not charged. A run is refused up front if your balance is below the quote. Custom
-          steps and the reference syntax (<code>&quot;$1.data.address&quot;</code>) are documented at{" "}
-          <a href="/api/workflows" className="underline">/api/workflows</a>.
-        </p>
-      </div>
-      <div className="rounded-xl border border-slate-700 p-4 space-y-2">
-        <p className="text-sm">
+    <div className="max-w-4xl mx-auto py-2 space-y-6">
+      <PageHero
+        icon={Workflow}
+        eyebrow="Automation"
+        title="Workflows"
+        description={
+          <>
+            Up to {maxSteps} paid checks in one request (<code>POST /api/workflows/run</code>). Each step is a call to{" "}
+            <code>/api/x402/&lt;service&gt;</code> with your prepaid credit token and is debited exactly like a direct call: a
+            step that fails is refunded, and after a failure, an empty balance or a <strong>STOP</strong> decision the remaining
+            steps are not called and not charged. A run is refused up front if your balance is below the quote. Custom
+            steps and the reference syntax (<code>&quot;$1.data.address&quot;</code>) are documented at{" "}
+            <a href="/api/workflows" className="page-link">/api/workflows</a>.
+          </>
+        }
+      />
+<div className="page-panel space-y-3">
+        <div className="page-section-title"><KeyRound size={16} aria-hidden="true" /> Credit token</div>
+        <p className="page-small">
           {token ? (
             <>
-              Credit token: <code>{maskToken(token)}</code> (this tab only){" "}
-              <button
-                className="underline"
-                onClick={() => {
-                  saveSessionToken("");
-                  setToken("");
-                }}
-              >
-                clear
-              </button>
+              <code>{maskToken(token)}</code> (this tab only){" "}
+              <button className="page-link" onClick={() => { saveSessionToken(""); setToken(""); }}>clear</button>
             </>
           ) : (
             <>
               No credit token set. Quotes work without one; running needs one —{" "}
-              <Link href="/credits" className="underline">buy credits</Link>.
+              <Link href="/credits" className="page-link">buy credits</Link>.
             </>
           )}
         </p>
         {!token && (
           <form
-            className="flex gap-2"
+            className="flex flex-col gap-2 sm:flex-row"
             onSubmit={(e) => {
               e.preventDefault();
               const t = draft.trim();
@@ -219,19 +215,17 @@ export default function WorkflowsClient({ templates, maxSteps }: { templates: Te
               placeholder="ck_…"
               type="password"
               autoComplete="off"
-              className="flex-1 rounded-lg border border-slate-600 bg-transparent px-2 py-1 font-mono text-xs"
+              className="page-input flex-1 font-mono"
             />
-            <button type="submit" disabled={!CREDIT_TOKEN_RE.test(draft.trim())} className="rounded-lg border border-slate-500 px-3 py-1 text-sm disabled:opacity-50">
+            <button type="submit" disabled={!CREDIT_TOKEN_RE.test(draft.trim())} className="btn btn-secondary btn-sm">
               Use token
             </button>
           </form>
         )}
       </div>
-      {templates.map((t) => (
-        <TemplateCard key={t.id} t={t} token={token} />
-      ))}
-      <p className="text-xs opacity-60">
-        Prefer typing? The <Link href="/terminal" className="underline">terminal</Link> runs the same templates: <code>run pre-buy 0x…</code>.
+      {templates.map((t) => <TemplateCard key={t.id} t={t} token={token} />)}
+      <p className="page-small page-muted">
+        Prefer typing? The <Link href="/terminal" className="page-link">terminal</Link> runs the same templates: <code>run pre-buy 0x…</code>.
       </p>
     </div>
   );

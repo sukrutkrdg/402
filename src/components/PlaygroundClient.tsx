@@ -2,6 +2,9 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
+import { ArrowLeft, BookOpen, Check, Copy, FlaskConical, LoaderCircle, Zap } from "lucide-react";
+import { PageHero } from "@/components/ui/PageHero";
+import { ServiceIcon } from "./ServiceIcon";
 import type { ServiceMeta } from "./service-types";
 
 export default function PlaygroundClient({ services }: { services: ServiceMeta[] }) {
@@ -131,66 +134,46 @@ console.log(data);`;
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8">
-      {/* Top Banner */}
-      <div className="flex items-center justify-between gap-4 mb-6 flex-wrap">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-white">Interactive API Playground</h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-medium bg-sky-500/10 text-sky-400 border border-sky-500/20">
-              225 Services Live
-            </span>
-          </div>
-          <p className="text-sm text-gray-400 mt-1">
-            Test any x402 Bazaar micro-service live, inspect output schemas, and generate production code snippets.
-          </p>
+    <div className="playground-shell">
+      <PageHero
+        icon={FlaskConical}
+        eyebrow="Developer console"
+        title="Interactive API Playground"
+        description="Test any x402 Bazaar micro-service live, inspect output schemas, and generate production code snippets."
+      >
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="badge badge-info">{services.length} services</span>
+          <Link href="/agents" className="btn btn-secondary btn-sm"><BookOpen size={14} aria-hidden="true" /> Agent docs</Link>
+          <Link href="/" className="btn btn-ghost btn-sm"><ArrowLeft size={14} aria-hidden="true" /> Marketplace</Link>
         </div>
-        <div className="flex items-center gap-3">
-          <Link
-            href="/agents"
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 text-gray-300 border border-white/10 transition"
-          >
-            Agent Documentation →
-          </Link>
-          <Link
-            href="/"
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-base-blue/20 hover:bg-base-blue/30 text-sky-300 border border-base-blue/30 transition"
-          >
-            ← Back to Marketplace
-          </Link>
-        </div>
-      </div>
+      </PageHero>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: Services list & Input Form */}
-        <div className="lg:col-span-5 space-y-4">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-5">
           {/* Service Search & Picker */}
-          <div className="rounded-xl bg-[#0d111a] border border-white/10 p-4">
-            <label className="text-xs font-semibold text-gray-300 uppercase tracking-wider block mb-2">
-              Select Service
-            </label>
+          <div className="playground-panel">
+            <label className="label mb-2 block">Select Service</label>
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={`Search ${services.length} services (e.g. polymarket, risk, swap)...`}
-              className="w-full rounded-lg bg-black/40 border border-white/10 px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-sky-500"
+              className="page-input"
             />
-            <div className="mt-2 max-h-48 overflow-y-auto space-y-1 pr-1 custom-scrollbar">
+            <div className="playground-service-list mt-2 space-y-1 pr-1">
               {filtered.slice(0, 30).map((svc) => (
                 <button
                   key={svc.id}
                   onClick={() => handleSelectService(svc)}
-                  className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between transition cursor-pointer ${
-                    selected?.id === svc.id
-                      ? "bg-base-blue/20 text-sky-300 border border-base-blue/30 font-medium"
-                      : "text-gray-400 hover:text-white hover:bg-white/5"
+                  className={`playground-service-item ${
+                    selected?.id === svc.id ? "is-active" : ""
                   }`}
                 >
-                  <span className="truncate">
-                    {svc.icon} {svc.name}
+                  <span className="flex min-w-0 items-center gap-2">
+                    <ServiceIcon category={svc.category} id={svc.id} size={14} />
+                    <span className="truncate">{svc.name}</span>
                   </span>
-                  <span className="font-mono text-[10px] text-emerald-400 shrink-0 ml-2">{svc.price}</span>
+                  <span className="shrink-0 font-mono text-[10px] text-[color:var(--success)]">{svc.price}</span>
                 </button>
               ))}
             </div>
@@ -198,58 +181,47 @@ console.log(data);`;
 
           {/* Parameters Form */}
           {selected && (
-            <div className="rounded-xl bg-[#0d111a] border border-white/10 p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-semibold text-white flex items-center gap-1.5">
-                    <span>{selected.icon}</span>
-                    <span>{selected.name}</span>
-                  </h3>
-                  <p className="text-xs text-gray-400 line-clamp-1 mt-0.5">{selected.tagline}</p>
+            <div className="playground-panel space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="flex items-center gap-1.5 text-sm font-semibold">
+                    <ServiceIcon category={selected.category} id={selected.id} size={16} />
+                    <span className="truncate">{selected.name}</span>
+                  </h2>
+                  <p className="mt-0.5 line-clamp-1 text-xs page-muted">{selected.tagline}</p>
                 </div>
-                <span className="font-mono text-xs font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                  {selected.price}
-                </span>
+                <span className="badge badge-success">{selected.price}</span>
               </div>
 
               {selected.params.length === 0 ? (
-                <div className="text-xs text-gray-500 py-3 text-center border border-dashed border-white/10 rounded-lg">
+                <div className="rounded-lg border border-dashed border-[color:var(--line)] py-3 text-center text-xs page-muted">
                   No parameters required for this endpoint.
                 </div>
               ) : (
-                <div className="space-y-2.5 pt-2 border-t border-white/5">
+                <div className="space-y-2.5 border-t border-[color:var(--line)] pt-2">
                   {selected.params.map((p) => (
-                    <div key={p.name}>
-                      <label className="text-[11px] font-medium text-gray-300 flex items-center justify-between mb-1">
+                    <label key={p.name} className="page-label">
+                      <span className="flex items-center justify-between">
                         <span>{p.label}</span>
-                        {p.required && <span className="text-[10px] text-sky-400">required</span>}
-                      </label>
+                        {p.required && <span className="text-[10px] text-[color:var(--accent)]">required</span>}
+                      </span>
                       <input
                         type="text"
                         value={params[p.name] ?? ""}
                         onChange={(e) => setParams({ ...params, [p.name]: e.target.value })}
                         placeholder={p.placeholder || p.name}
-                        className="w-full rounded-lg bg-black/40 border border-white/10 px-3 py-1.5 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-sky-500"
+                        className="page-input"
                       />
-                    </div>
+                    </label>
                   ))}
                 </div>
               )}
 
-              <button
-                onClick={executeCall}
-                disabled={loading}
-                className="w-full mt-3 py-2 px-4 rounded-lg bg-gradient-to-r from-base-blue to-[#0042d6] hover:brightness-110 text-white text-xs font-semibold tracking-wide shadow-md shadow-base-blue/20 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-              >
+              <button onClick={executeCall} disabled={loading} className="btn btn-primary w-full">
                 {loading ? (
-                  <>
-                    <span className="animate-spin text-sm">⏳</span>
-                    <span>Executing on Base...</span>
-                  </>
+                  <><LoaderCircle size={14} className="animate-spin" aria-hidden="true" /> Executing on Base…</>
                 ) : (
-                  <>
-                    <span>⚡ Run Live Query</span>
-                  </>
+                  <><Zap size={14} aria-hidden="true" /> Run Live Query</>
                 )}
               </button>
             </div>
@@ -257,59 +229,27 @@ console.log(data);`;
         </div>
 
         {/* Right Column: Console / Output Viewer */}
-        <div className="lg:col-span-7 rounded-xl bg-[#0a0d14] border border-white/10 overflow-hidden flex flex-col h-[560px]">
-          {/* Top Bar with Tabs & Status */}
-          <div className="flex items-center justify-between px-4 py-2.5 bg-[#0e131d] border-b border-white/10 text-xs">
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setActiveCodeTab("json")}
-                className={`px-2.5 py-1 rounded font-medium transition cursor-pointer ${
-                  activeCodeTab === "json" ? "bg-white/10 text-white" : "text-gray-400 hover:text-white"
-                }`}
-              >
-                JSON Response
-              </button>
-              <button
-                onClick={() => setActiveCodeTab("curl")}
-                className={`px-2.5 py-1 rounded font-medium transition cursor-pointer ${
-                  activeCodeTab === "curl" ? "bg-white/10 text-white" : "text-gray-400 hover:text-white"
-                }`}
-              >
-                cURL
-              </button>
-              <button
-                onClick={() => setActiveCodeTab("python")}
-                className={`px-2.5 py-1 rounded font-medium transition cursor-pointer ${
-                  activeCodeTab === "python" ? "bg-white/10 text-white" : "text-gray-400 hover:text-white"
-                }`}
-              >
-                Python
-              </button>
-              <button
-                onClick={() => setActiveCodeTab("typescript")}
-                className={`px-2.5 py-1 rounded font-medium transition cursor-pointer ${
-                  activeCodeTab === "typescript" ? "bg-white/10 text-white" : "text-gray-400 hover:text-white"
-                }`}
-              >
-                TypeScript
-              </button>
+        <div className="playground-console lg:col-span-7">
+          <div className="playground-console-head">
+            <div className="flex flex-wrap items-center gap-1">
+              {(["json", "curl", "python", "typescript"] as const).map((tab) => (
+                <button
+                  key={tab}
+                  onClick={() => setActiveCodeTab(tab)}
+                  className={`playground-tab ${activeCodeTab === tab ? "is-active" : ""}`}
+                >
+                  {tab === "json" ? "JSON Response" : tab === "curl" ? "cURL" : tab === "python" ? "Python" : "TypeScript"}
+                </button>
+              ))}
             </div>
 
             <div className="flex items-center gap-2.5">
               {statusText && (
-                <span
-                  className={`font-mono text-[11px] ${
-                    statusText.includes("200") ? "text-emerald-400" : "text-amber-400"
-                  }`}
-                >
+                <span className={`font-mono text-[11px] ${statusText.includes("200") ? "text-[color:var(--success)]" : "text-[color:var(--warning)]"}`}>
                   {statusText}
                 </span>
               )}
-              {latencyMs !== null && (
-                <span className="font-mono text-[10px] text-gray-500">
-                  {latencyMs}ms
-                </span>
-              )}
+              {latencyMs !== null && <span className="font-mono text-[10px] page-muted">{latencyMs}ms</span>}
               <button
                 onClick={() =>
                   copyCode(
@@ -322,22 +262,22 @@ console.log(data);`;
                       : tsCode
                   )
                 }
-                className="text-[11px] px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 text-gray-300 transition cursor-pointer"
+                className="btn btn-ghost btn-sm"
               >
-                {copied ? "✓ Copied" : "Copy"}
+                {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                {copied ? "Copied" : "Copy"}
               </button>
             </div>
           </div>
 
-          {/* Console Area */}
-          <div className="p-4 flex-1 overflow-auto font-mono text-xs text-sky-200 bg-[#06080d]">
+          <div className="playground-console-body">
             {activeCodeTab === "json" && (
               response ? (
                 <pre className="whitespace-pre-wrap">{JSON.stringify(response, null, 2)}</pre>
               ) : (
-                <div className="h-full flex items-center justify-center text-gray-600 text-center">
+                <div className="flex h-full items-center justify-center text-center page-muted">
                   <div>
-                    <span className="text-2xl block mb-2">⚡</span>
+                    <Zap size={22} className="mx-auto mb-2" aria-hidden="true" />
                     <span>Click &quot;Run Live Query&quot; on the left to execute.</span>
                   </div>
                 </div>

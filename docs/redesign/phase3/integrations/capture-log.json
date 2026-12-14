@@ -1,0 +1,314 @@
+[
+  {
+    "theme": "dark",
+    "viewport": "desktop",
+    "page": "agents",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\dark\\desktop\\agents-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "desktop",
+    "page": "playground",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\dark\\desktop\\playground-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "desktop",
+    "page": "embed",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\dark\\desktop\\embed-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "desktop",
+    "page": "workflows",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\dark\\desktop\\workflows-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "desktop",
+    "page": "fleet",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\dark\\desktop\\fleet-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "desktop",
+    "page": "near",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\dark\\desktop\\near-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "mobile",
+    "page": "agents",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\dark\\mobile\\agents-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "mobile",
+    "page": "playground",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\dark\\mobile\\playground-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "mobile",
+    "page": "embed",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\dark\\mobile\\embed-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "mobile",
+    "page": "workflows",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\dark\\mobile\\workflows-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "mobile",
+    "page": "fleet",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\dark\\mobile\\fleet-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "mobile",
+    "page": "near",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\dark\\mobile\\near-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "desktop",
+    "page": "agents",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\light\\desktop\\agents-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "desktop",
+    "page": "playground",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\light\\desktop\\playground-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "desktop",
+    "page": "embed",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\light\\desktop\\embed-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "desktop",
+    "page": "workflows",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\light\\desktop\\workflows-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "desktop",
+    "page": "fleet",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\light\\desktop\\fleet-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "desktop",
+    "page": "near",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\light\\desktop\\near-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "mobile",
+    "page": "agents",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\light\\mobile\\agents-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "mobile",
+    "page": "playground",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\light\\mobile\\playground-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "mobile",
+    "page": "embed",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\light\\mobile\\embed-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "mobile",
+    "page": "workflows",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\light\\mobile\\workflows-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "mobile",
+    "page": "fleet",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\light\\mobile\\fleet-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "mobile",
+    "page": "near",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\integrations\\light\\mobile\\near-top.png"
+      }
+    ],
+    "status": 200
+  }
+]

@@ -1,17 +1,16 @@
 import { SERVICES } from "@/lib/services";
 import { getSiteUrl } from "@/lib/config";
 import { nearCreditsOn } from "@/lib/near-funding";
+import { Bot, Blocks, ShieldCheck, Zap } from "lucide-react";
+import { PageHero } from "@/components/ui/PageHero";
+import { ServiceIcon } from "@/components/ServiceIcon";
 
 export const metadata = { title: "For Agents & Developers — x402 Bazaar" };
 
 const SITE_URL = getSiteUrl();
 
 function Code({ children }: { children: string }) {
-  return (
-    <pre className="overflow-auto rounded-xl border border-base-line bg-black/50 p-4 text-[12px] leading-relaxed text-sky-200">
-      {children}
-    </pre>
-  );
+  return <pre className="page-code">{children}</pre>;
 }
 
 export default function AgentsPage() {
@@ -38,34 +37,36 @@ export default function AgentsPage() {
   /** Total public services, counted not typed — the one number this page leads with. */
   const serviceCount = SERVICES.filter((s) => !s.hidden).length;
   return (
-    <div className="flex flex-col gap-8">
-      <section className="flex flex-col gap-2">
-        <span className="pill w-fit">🤖 For agents & developers</span>
-        <h1 className="text-3xl font-bold tracking-tight">Call these APIs from your agent</h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-gray-400">
-          <strong className="text-gray-200">{serviceCount} services</strong>, each a standard HTTP endpoint. No API keys, no sign-up, no subscription —
-          and <strong className="text-gray-200">no wallet needed to start</strong>:{" "}
-          <strong className="text-gray-200">{freeTierCount} of them</strong> serve one free call a
-          day if you ask for it with <code className="codechip">?free=1</code>, and a prepaid credit
-          token covers the rest with nothing but an HTTP header. AI and metered services are always
-          paid — each entry in <a className="text-sky-400 hover:underline" href="/api/catalog">the
-          catalogue</a> says which it is under <code className="codechip">freeTier</code>. Pay per
-          call in USDC over <strong className="text-gray-200">x402</strong> only if you want to.
-        </p>
-        <div className="card mt-1 flex flex-col gap-1 border-base-blue/30 bg-base-blue/10 p-4">
-          <div className="text-sm font-semibold text-sky-200">🟦 Works with Base MCP & the Base agent economy</div>
-          <p className="text-xs leading-relaxed text-gray-300">
-            x402 is a first-class payment rail for Base agents — the same one{" "}
-            <strong className="text-gray-200">Base MCP</strong> uses. Drop the{" "}
-            <code className="codechip">x402-bazaar-mcp</code> server into any MCP client (or call the
-            HTTP endpoints directly) and your agent gets onchain data + AI reports it can pay for
-            per-call, right alongside its Base Account actions. No keys held, gasless for the payer.
-          </p>
-        </div>
-      </section>
+<div className="flex flex-col">
+      <PageHero
+        icon={Bot}
+        eyebrow="Agents & developers"
+        title="Call these APIs from your agent"
+        description={
+          <>
+            <strong>{serviceCount} services</strong>, each a standard HTTP endpoint. No API keys, no sign-up, no subscription —
+            and <strong>no wallet needed to start</strong>: <strong>{freeTierCount} of them</strong> serve one free call a
+            day if you ask for it with <code className="codechip">?free=1</code>, and a prepaid credit
+            token covers the rest with nothing but an HTTP header. AI and metered services are always
+            paid — each entry in <a className="page-link" href="/api/catalog">the
+            catalogue</a> says which it is under <code className="codechip">freeTier</code>. Pay per
+            call in USDC over <strong>x402</strong> only if you want to.
+          </>
+        }
+      />
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">⚡ Quickstart — 30 seconds</h2>
+      <section className="page-panel flex flex-col gap-1">
+        <div className="page-section-title"><Blocks size={17} aria-hidden="true" /> Works with Base MCP & the Base agent economy</div>
+        <p className="page-small page-muted">
+          x402 is a first-class payment rail for Base agents — the same one <strong>Base MCP</strong> uses. Drop the{" "}
+          <code className="codechip">x402-bazaar-mcp</code> server into any MCP client (or call the
+          HTTP endpoints directly) and your agent gets onchain data + AI reports it can pay for
+          per-call, right alongside its Base Account actions. No keys held, gasless for the payer.
+        </p>
+</section>
+
+      <section className="page-section flex flex-col gap-3">
+        <h2 className="page-section-title"><Zap size={17} aria-hidden="true" /> Quickstart — 30 seconds</h2>
         <p className="text-sm text-gray-400">
           Fastest path: add the MCP server to any MCP client. No key, no wallet, no
           config — it runs on the free tier as-is:
@@ -122,8 +123,8 @@ console.log(await res.json()); // verdict + flags — paid in USDC on Base, auto
         </p>
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">1. Discover services (machine-readable)</h2>
+      <section className="page-section flex flex-col gap-3">
+        <h2 className="page-section-title">1. Discover services (machine-readable)</h2>
         <p className="text-sm text-gray-400">
           Crawl the catalog for every endpoint, price, and input schema:
         </p>
@@ -131,8 +132,8 @@ console.log(await res.json()); // verdict + flags — paid in USDC on Base, auto
 GET ${SITE_URL}/api/catalog`}</Code>
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">2. Call an endpoint with x402</h2>
+      <section className="page-section flex flex-col gap-3">
+        <h2 className="page-section-title">2. Call an endpoint with x402</h2>
         <p className="text-sm text-gray-400">
           Hit the endpoint, get a <code className="codechip">402</code>, pay, and the SDK retries
           automatically. Example with <code className="codechip">@x402/fetch</code>:
@@ -157,8 +158,8 @@ console.log(await res.json());`}</Code>
         </p>
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">2b. Or prepay credits — no signature per call</h2>
+      <section className="page-section flex flex-col gap-3">
+        <h2 className="page-section-title">2b. Or prepay credits — no signature per call</h2>
         <p className="text-sm text-gray-400">
           Pay once with x402 on <code className="codechip">buy-credits</code> (tier ={" "}
           <code className="codechip">0.25</code>, <code className="codechip">1</code>,{" "}
@@ -181,8 +182,8 @@ const res = await fetch(
         </p>
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">2c. Agents on NEAR</h2>
+      <section className="page-section flex flex-col gap-3">
+        <h2 className="page-section-title">2c. Agents on NEAR</h2>
         <p className="text-sm text-gray-400">
           <strong>Chain Signatures:</strong> a NEAR account can control an EVM address and sign the
           x402 payment on Base directly — the standard flow above, signed through the NEAR MPC
@@ -217,12 +218,12 @@ const s = await (await fetch(
         )}
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">3. Use as MCP tools (easiest)</h2>
+      <section className="page-section flex flex-col gap-3">
+        <h2 className="page-section-title">3. Use as MCP tools (easiest)</h2>
         <p className="text-sm text-gray-400">
           Every service appears as a tool via the published{" "}
           <a
-            className="text-sky-400 hover:underline"
+            className="page-link"
             href="https://www.npmjs.com/package/x402-bazaar-mcp"
             target="_blank"
             rel="noreferrer"
@@ -248,7 +249,7 @@ const s = await (await fetch(
         <p className="text-xs text-gray-500">
           Add to your client&apos;s MCP config (per-host file paths in the{" "}
           <a
-            className="text-sky-400 hover:underline"
+            className="page-link"
             href="https://github.com/sukrutkrdg/x402-bazaar-mcp#readme"
             target="_blank"
             rel="noreferrer"
@@ -270,8 +271,8 @@ const s = await (await fetch(
         </p>
         {/* The emerging gap the whole agentic-payments space has: x402 proves
             payment, not trust. These two answer it, so they lead the page now. */}
-        <div className="card mt-1 flex flex-col gap-2 border-amber-500/30 bg-amber-500/5 p-4">
-          <div className="text-sm font-semibold text-amber-200">🛡️ Agent-payment trust — the half x402 drops</div>
+        <div className="page-panel flex flex-col gap-2">
+          <div className="page-section-title"><ShieldCheck size={17} aria-hidden="true" /> Agent-payment trust — the half x402 drops</div>
           <p className="text-xs leading-relaxed text-gray-300">
             x402 proves a payment settled; it does not prove the payee is real. An agent handed a URL
             pays blind, and the wallet on the other side may be a service or a burner that takes the
@@ -318,7 +319,7 @@ const s = await (await fetch(
         <p className="text-xs text-gray-500">
           Prefer to build your own? See the{" "}
           <a
-            className="text-sky-400 hover:underline"
+            className="page-link"
             href="https://github.com/sukrutkrdg/402/tree/main/examples"
             target="_blank"
             rel="noreferrer"
@@ -329,15 +330,16 @@ const s = await (await fetch(
         </p>
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Available services</h2>
+      <section className="page-section flex flex-col gap-3">
+        <h2 className="page-section-title">Available services</h2>
         <div className="card divide-y divide-base-line/60">
           {SERVICES.filter((s) => !s.hidden).map((s) => (
             <div key={s.id} className="flex items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0">
-                <div className="truncate text-sm font-medium">
-                  {s.icon} {s.name}
-                </div>
+<div className="flex items-center gap-2 truncate text-sm font-medium">
+                    <ServiceIcon category={s.category} id={s.id} size={14} />
+                    <span className="truncate">{s.name}</span>
+                  </div>
                 <div className="truncate font-mono text-[11px] text-gray-500">/api/x402/{s.id}</div>
               </div>
               <span className="font-mono text-xs text-emerald-300">{s.price}</span>
