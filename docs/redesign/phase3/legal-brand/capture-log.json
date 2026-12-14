@@ -1,0 +1,158 @@
+[
+  {
+    "theme": "dark",
+    "viewport": "desktop",
+    "page": "privacy",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\legal-brand\\dark\\desktop\\privacy-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "desktop",
+    "page": "terms",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\legal-brand\\dark\\desktop\\terms-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "desktop",
+    "page": "brand",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\legal-brand\\dark\\desktop\\brand-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "mobile",
+    "page": "privacy",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\legal-brand\\dark\\mobile\\privacy-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "mobile",
+    "page": "terms",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\legal-brand\\dark\\mobile\\terms-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "dark",
+    "viewport": "mobile",
+    "page": "brand",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\legal-brand\\dark\\mobile\\brand-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "desktop",
+    "page": "privacy",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\legal-brand\\light\\desktop\\privacy-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "desktop",
+    "page": "terms",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\legal-brand\\light\\desktop\\terms-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "desktop",
+    "page": "brand",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\legal-brand\\light\\desktop\\brand-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "mobile",
+    "page": "privacy",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\legal-brand\\light\\mobile\\privacy-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "mobile",
+    "page": "terms",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\legal-brand\\light\\mobile\\terms-top.png"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "theme": "light",
+    "viewport": "mobile",
+    "page": "brand",
+    "errors": [],
+    "captures": [
+      {
+        "type": "top",
+        "file": "C:\\Users\\sukru.kucuk\\Desktop\\402\\docs\\redesign\\phase3\\legal-brand\\light\\mobile\\brand-top.png"
+      }
+    ],
+    "status": 200
+  }
+]

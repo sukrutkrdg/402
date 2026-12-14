@@ -1,0 +1,275 @@
+{
+  "pages": [
+    {
+      "theme": "dark",
+      "viewport": "desktop",
+      "page": "privacy",
+      "status": 200,
+      "errors": [],
+      "h1": "Privacy Policy",
+      "heroIcons": 1,
+      "legalSections": 9,
+      "brandAssets": 0,
+      "overflow": false,
+      "headerOverlap": false
+    },
+    {
+      "theme": "dark",
+      "viewport": "desktop",
+      "page": "terms",
+      "status": 200,
+      "errors": [],
+      "h1": "Terms of Service",
+      "heroIcons": 1,
+      "legalSections": 10,
+      "brandAssets": 0,
+      "overflow": false,
+      "headerOverlap": false
+    },
+    {
+      "theme": "dark",
+      "viewport": "desktop",
+      "page": "brand",
+      "status": 200,
+      "errors": [],
+      "h1": "Marks, cards and launch assets",
+      "heroIcons": 1,
+      "legalSections": 0,
+      "brandAssets": 7,
+      "overflow": false,
+      "headerOverlap": false
+    },
+    {
+      "theme": "dark",
+      "viewport": "mobile",
+      "page": "privacy",
+      "status": 200,
+      "errors": [],
+      "h1": "Privacy Policy",
+      "heroIcons": 1,
+      "legalSections": 9,
+      "brandAssets": 0,
+      "overflow": false,
+      "headerOverlap": false
+    },
+    {
+      "theme": "dark",
+      "viewport": "mobile",
+      "page": "terms",
+      "status": 200,
+      "errors": [],
+      "h1": "Terms of Service",
+      "heroIcons": 1,
+      "legalSections": 10,
+      "brandAssets": 0,
+      "overflow": false,
+      "headerOverlap": false
+    },
+    {
+      "theme": "dark",
+      "viewport": "mobile",
+      "page": "brand",
+      "status": 200,
+      "errors": [],
+      "h1": "Marks, cards and launch assets",
+      "heroIcons": 1,
+      "legalSections": 0,
+      "brandAssets": 7,
+      "overflow": false,
+      "headerOverlap": false
+    },
+    {
+      "theme": "dark",
+      "viewport": "mobile-360",
+      "page": "privacy",
+      "status": 200,
+      "errors": [],
+      "h1": "Privacy Policy",
+      "heroIcons": 1,
+      "legalSections": 9,
+      "brandAssets": 0,
+      "overflow": false,
+      "headerOverlap": false
+    },
+    {
+      "theme": "dark",
+      "viewport": "mobile-360",
+      "page": "terms",
+      "status": 200,
+      "errors": [],
+      "h1": "Terms of Service",
+      "heroIcons": 1,
+      "legalSections": 10,
+      "brandAssets": 0,
+      "overflow": false,
+      "headerOverlap": false
+    },
+    {
+      "theme": "dark",
+      "viewport": "mobile-360",
+      "page": "brand",
+      "status": 200,
+      "errors": [],
+      "h1": "Marks, cards and launch assets",
+      "heroIcons": 1,
+      "legalSections": 0,
+      "brandAssets": 7,
+      "overflow": false,
+      "headerOverlap": false
+    },
+    {
+      "theme": "light",
+      "viewport": "desktop",
+      "page": "privacy",
+      "status": 200,
+      "errors": [],
+      "h1": "Privacy Policy",
+      "heroIcons": 1,
+      "legalSections": 9,
+      "brandAssets": 0,
+      "overflow": false,
+      "headerOverlap": false
+    },
+    {
+      "theme": "light",
+      "viewport": "desktop",
+      "page": "terms",
+      "status": 200,
+      "errors": [],
+      "h1": "Terms of Service",
+      "heroIcons": 1,
+      "legalSections": 10,
+      "brandAssets": 0,
+      "overflow": false,
+      "headerOverlap": false
+    },
+    {
+      "theme": "light",
+      "viewport": "desktop",
+      "page": "brand",
+      "status": 200,
+      "errors": [],
+      "h1": "Marks, cards and launch assets",
+      "heroIcons": 1,
+      "legalSections": 0,
+      "brandAssets": 7,
+      "overflow": false,
+      "headerOverlap": false
+    },
+    {
+      "theme": "light",
+      "viewport": "mobile",
+      "page": "privacy",
+      "status": 200,
+      "errors": [],
+      "h1": "Privacy Policy",
+      "heroIcons": 1,
+      "legalSections": 9,
+      "brandAssets": 0,
+      "overflow": false,
+      "headerOverlap": false
+    },
+    {
+      "theme": "light",
+      "viewport": "mobile",
+      "page": "terms",
+      "status": 200,
+      "errors": [],
+      "h1": "Terms of Service",
+      "heroIcons": 1,
+      "legalSections": 10,
+      "brandAssets": 0,
+      "overflow": false,
+      "headerOverlap": false
+    },
+    {
+      "theme": "light",
+      "viewport": "mobile",
+      "page": "brand",
+      "status": 200,
+      "errors": [],
+      "h1": "Marks, cards and launch assets",
+      "heroIcons": 1,
+      "legalSections": 0,
+      "brandAssets": 7,
+      "overflow": false,
+      "headerOverlap": false
+    },
+    {
+      "theme": "light",
+      "viewport": "mobile-360",
+      "page": "privacy",
+      "status": 200,
+      "errors": [],
+      "h1": "Privacy Policy",
+      "heroIcons": 1,
+      "legalSections": 9,
+      "brandAssets": 0,
+      "overflow": false,
+      "headerOverlap": false
+    },
+    {
+      "theme": "light",
+      "viewport": "mobile-360",
+      "page": "terms",
+      "status": 200,
+      "errors": [],
+      "h1": "Terms of Service",
+      "heroIcons": 1,
+      "legalSections": 10,
+      "brandAssets": 0,
+      "overflow": false,
+      "headerOverlap": false
+    },
+    {
+      "theme": "light",
+      "viewport": "mobile-360",
+      "page": "brand",
+      "status": 200,
+      "errors": [],
+      "h1": "Marks, cards and launch assets",
+      "heroIcons": 1,
+      "legalSections": 0,
+      "brandAssets": 7,
+      "overflow": false,
+      "headerOverlap": false
+    }
+  ],
+  "assets": [
+    {
+      "asset": "icon",
+      "status": 200,
+      "contentType": "image/png"
+    },
+    {
+      "asset": "thumbnail",
+      "status": 200,
+      "contentType": "image/png"
+    },
+    {
+      "asset": "embed",
+      "status": 200,
+      "contentType": "image/png"
+    },
+    {
+      "asset": "splash",
+      "status": 200,
+      "contentType": "image/png"
+    },
+    {
+      "asset": "shot1",
+      "status": 200,
+      "contentType": "image/png"
+    },
+    {
+      "asset": "shot2",
+      "status": 200,
+      "contentType": "image/png"
+    },
+    {
+      "asset": "shot3",
+      "status": 200,
+      "contentType": "image/png"
+    }
+  ]
+}

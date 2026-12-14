@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { ShieldCheck } from "lucide-react";
+import { PageHero } from "@/components/ui/PageHero";
 
 export const metadata: Metadata = {
   title: "Privacy Policy — x402 Bazaar",
@@ -10,18 +12,22 @@ export const metadata: Metadata = {
 const UPDATED = "18 November 2026";
 
 function H({ children }: { children: React.ReactNode }) {
-  return <h2 className="mt-8 text-lg font-bold text-gray-100">{children}</h2>;
+  return <h2 className="legal-heading">{children}</h2>;
 }
 
 export default function PrivacyPage() {
   return (
-    <article className="mx-auto max-w-3xl text-sm leading-relaxed text-gray-300">
-      <h1 className="text-2xl font-bold tracking-tight text-gray-100">Privacy Policy</h1>
-      <p className="mt-2 text-xs text-gray-500">Last updated: {UPDATED}</p>
-
-      <p className="mt-6">
-        <strong className="text-gray-200">x402 Bazaar</strong> (
-        <a className="text-sky-400 hover:underline" href="https://402.com.tr">402.com.tr</a>) is built to
+    <article className="legal-page">
+      <PageHero
+        icon={ShieldCheck}
+        eyebrow="Legal"
+        title="Privacy Policy"
+        description={`Last updated: ${UPDATED}`}
+      />
+      <div className="legal-body">
+      <p>
+        <strong>x402 Bazaar</strong> ({" "}
+        <a className="page-link" href="https://402.com.tr">402.com.tr</a>) is built to
         need as little personal data as possible. There are no accounts, no sign-up, and no API keys.
         This policy explains the limited data we do process and why.
       </p>
@@ -54,7 +60,7 @@ export default function PrivacyPage() {
       <p className="mt-2">
         The site serves ads via <strong className="text-gray-200">Google AdSense</strong>, which may set
         cookies and process data to show and measure ads in accordance with{" "}
-        <a className="text-sky-400 hover:underline" href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google&rsquo;s privacy policy</a>.
+        <a className="page-link" href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google&rsquo;s privacy policy</a>.
         We also store a small theme preference locally in your browser. Core API calls themselves do not
         require cookies.
       </p>
@@ -105,13 +111,14 @@ export default function PrivacyPage() {
       <H>9. Contact</H>
       <p className="mt-2">
         Operated from Türkiye. Questions or requests:{" "}
-        <a className="text-sky-400 hover:underline" href="mailto:sukrutkrdg@gmail.com">sukrutkrdg@gmail.com</a>.
+        <a className="page-link" href="mailto:sukrutkrdg@gmail.com">sukrutkrdg@gmail.com</a>.
       </p>
 
       <p className="mt-8 text-xs text-gray-500">
         See also our{" "}
-        <a className="text-sky-400 hover:underline" href="/terms">Terms of Service</a>.
+        <a className="page-link" href="/terms">Terms of Service</a>.
       </p>
+      </div>
     </article>
   );
 }

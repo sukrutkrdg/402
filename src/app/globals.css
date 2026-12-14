@@ -529,6 +529,20 @@ html.light {
   .service-card-preview.is-open { grid-column: auto; }
   .agent-flow-status { font-size: .5rem; }
 }
+.legal-page { max-width: 52rem; margin: 0 auto; padding-bottom: 4rem; }
+.legal-body { border-top: 1px solid var(--line); padding-top: 1.5rem; }
+.legal-body p { margin: 1rem 0 0; color: var(--muted); font-size: .9rem; line-height: 1.8; }
+.legal-body p:first-child { margin-top: 0; }
+.legal-body strong { color: var(--text); font-weight: 650; }
+.legal-heading { margin: 2.5rem 0 .75rem; font-size: 1.1rem; letter-spacing: -.02em; }
+.legal-heading:first-child { margin-top: 0; }
+.legal-body ul { display: grid; gap: .5rem; margin: .75rem 0 0; padding-left: 1.25rem; color: var(--muted); font-size: .9rem; line-height: 1.7; }
+.legal-body li::marker { color: var(--accent); }
+.brand-swatch { display: block; width: 100%; aspect-ratio: 1; border: 1px solid var(--line); border-radius: var(--radius-md); }
+.brand-asset-card { display: grid; gap: 1rem; border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--surface); padding: 1rem; color: inherit; transition: border-color var(--duration-fast), transform var(--duration-fast); }
+.brand-asset-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); transform: translateY(-2px); }
+.brand-asset-preview { display: grid; place-items: center; height: 10rem; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--text) 3%, transparent); }
+.brand-asset-preview img { width: 100%; height: 100%; object-fit: contain; }
 .page-hero { max-width: 56rem; padding: 2rem 0 2.5rem; }
 .page-hero-icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; margin-bottom: 1rem; border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line)); border-radius: var(--radius-md); background: color-mix(in srgb, var(--accent) 9%, transparent); color: var(--accent); }
 .page-hero h1 { margin: .75rem 0 .9rem; font-size: clamp(2.2rem, 5vw, 3.6rem); line-height: 1.04; letter-spacing: -.05em; }
