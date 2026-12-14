@@ -1,6 +1,7 @@
 import { SERVICES } from "@/lib/services";
 import { getSiteUrl } from "@/lib/config";
 import { nearCreditsOn } from "@/lib/near-funding";
+import { CREDIT_TIERS } from "@/lib/credits";
 import { Bot, Blocks, ShieldCheck, Zap } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
 import { ServiceIcon } from "@/components/ServiceIcon";
@@ -8,6 +9,12 @@ import { ServiceIcon } from "@/components/ServiceIcon";
 export const metadata = { title: "For Agents & Developers — x402 Bazaar" };
 
 const SITE_URL = getSiteUrl();
+const TIER_IDS = Object.keys(CREDIT_TIERS);
+const BONUS_TEXT = Object.entries(CREDIT_TIERS)
+  .map(([id, pack]) => ({ id, bonus: Math.round(pack.credits / pack.usd - 100) }))
+  .filter(({ bonus }) => bonus > 0)
+  .map(({ id, bonus }) => `$${id} (+${bonus}%)`)
+  .join(", ");
 
 function Code({ children }: { children: string }) {
   return <pre className="page-code">{children}</pre>;
@@ -162,8 +169,12 @@ console.log(await res.json());`}</Code>
         <h2 className="page-section-title">2b. Or prepay credits — no signature per call</h2>
         <p className="text-sm text-gray-400">
           Pay once with x402 on <code className="codechip">buy-credits</code> (tier ={" "}
-          <code className="codechip">0.25</code>, <code className="codechip">1</code>,{" "}
-          <code className="codechip">5</code> or <code className="codechip">20</code> USD) and get a
+          {TIER_IDS.map((tier, index) => (
+            <span key={tier}>
+              {index > 0 ? ", " : ""}
+              <code className="codechip">{tier}</code>
+            </span>
+          ))}) and get a
           bearer token. Later calls send it as a header and debit the balance — no wallet, no
           signing, no settlement latency per call:
         </p>
@@ -177,7 +188,7 @@ const res = await fetch(
   { headers: { "x-credit-token": "ck_…" } }
 ); // response header x-credit-balance = remaining cents`}</Code>
         <p className="text-xs text-gray-500">
-          One settlement mints the pack ($5 and $20 tiers carry a bonus); after that the agent runs
+          One settlement mints the pack ({BONUS_TEXT} carry a bonus); after that the agent runs
           walletless. Balance lasts 180 days.
         </p>
       </section>

@@ -15,6 +15,7 @@ import { intentsTokens } from "@/lib/near-rpc";
 import { nearCreditsOn } from "@/lib/near-funding";
 import { PageHero } from "@/components/ui/PageHero";
 import { ServiceIcon } from "@/components/ServiceIcon";
+import { NearTokenTable } from "./NearTokenTable";
 
 export const metadata = {
   title: "NEAR — x402 Bazaar",
@@ -81,6 +82,12 @@ export default async function NearPage() {
   const others = near
     .filter((t) => !stables.includes(t) && t !== wnear)
     .sort((a, b) => (b.price ?? 0) - (a.price ?? 0));
+  const tableRows = [...(wnear ? [wnear] : []), ...stables, ...others].map((token) => ({
+    symbol: token.symbol,
+    contractAddress: token.contractAddress!,
+    price: fmtPrice(token.price!),
+    gateHref: `${site}/api/x402/near-pre-trade-gate?token=${encodeURIComponent(token.contractAddress!)}&free=1`,
+  }));
 
   return (
     <div className="flex flex-col">
@@ -111,31 +118,7 @@ export default async function NearPage() {
               <div><div className="label">Chains reached</div><div className="mt-1 font-mono text-2xl font-bold">{chains?.size ?? 0}</div></div>
               <div><div className="label">NEAR tokens priced</div><div className="mt-1 font-mono text-2xl font-bold">{near.length}</div></div>
             </div>
-            <div className="overflow-x-auto">
-              <table className="page-table">
-                <thead>
-                  <tr>
-                    <th>Token</th><th>Contract</th><th className="text-right">Price</th><th className="text-right">Check</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...(wnear ? [wnear] : []), ...stables, ...others].map((t) => (
-                    <tr key={t.contractAddress}>
-                      <td className="font-semibold">{t.symbol}</td>
-                      <td className="font-mono text-[11px] page-muted">
-                        {t.contractAddress!.length > 28 ? `${t.contractAddress!.slice(0, 12)}…${t.contractAddress!.slice(-8)}` : t.contractAddress}
-                      </td>
-                      <td className="text-right font-mono">{fmtPrice(t.price!)}</td>
-                      <td className="text-right">
-                        <a className="page-link text-xs" href={`${site}/api/x402/near-pre-trade-gate?token=${encodeURIComponent(t.contractAddress!)}&free=1`}>
-                          gate
-                        </a>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <NearTokenTable rows={tableRows} />
             <p className="page-small page-muted">
               Prices and routed assets from NEAR Intents&apos; public token list. &ldquo;gate&rdquo; runs the NEAR pre-trade
               gate on that token (one free call per day, then paid).
