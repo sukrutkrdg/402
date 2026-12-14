@@ -32,7 +32,9 @@ export const RADAR_WATCHLIST: ReadonlyArray<{ symbol: string; address: string }>
   { symbol: "TOSHI", address: "0xAC1Bd2486aAf3B5C0fc3Fd868558b082a531B2B4" },
 ];
 
-export const RADAR_CACHE_SEC = 60;
+import { RADAR_CACHE_SEC } from "./radar-method";
+
+export { RADAR_CACHE_SEC };
 
 export interface RadarVenue {
   dex: string | null;
