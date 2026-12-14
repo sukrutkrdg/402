@@ -256,6 +256,7 @@ export default function TerminalClient({ commands, templates }: { commands: Term
           autoComplete="off"
           placeholder="risk 0x…   ·   run pre-buy 0x… 500   ·   help"
           className="page-input flex-1 font-mono"
+          aria-label="Terminal command"
         />
         <button type="submit" disabled={busy} className="btn btn-primary">Run</button>
       </form>

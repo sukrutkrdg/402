@@ -216,6 +216,7 @@ export default function WorkflowsClient({ templates, maxSteps }: { templates: Te
               type="password"
               autoComplete="off"
               className="page-input flex-1 font-mono"
+              aria-label="Credit token"
             />
             <button type="submit" disabled={!CREDIT_TOKEN_RE.test(draft.trim())} className="btn btn-secondary btn-sm">
               Use token

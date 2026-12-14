@@ -12,12 +12,14 @@
  */
 
 import Link from "next/link";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata = {
+export const metadata = pageMetadata({
+  path: "/stocks/first-corporate-action",
   title: "The first corporate action on a tokenized stock — 14 Sep 2026",
   description:
     "GOOGLc's multiplier moved 1.0 → 1.000377118676784179 in Base block 51310619. balanceOf did not move, and totalSupply did not move. Block-level evidence for why balanceOf is not the share count.",
-};
+});
 
 // A fixed historical record. Nothing on this page changes.
 export const revalidate = 86400;

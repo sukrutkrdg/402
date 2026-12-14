@@ -37,6 +37,8 @@ const CATEGORY_ORDER = [
   "Fun",
 ];
 
+const cleanCopy = (value: string) => value.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, "");
+
 function catalogUrl(path: string, query: string, category: string) {
   const params = new URLSearchParams();
   if (query.trim()) params.set("q", query.trim());
@@ -84,7 +86,7 @@ export function ServiceCatalog({
     return services.filter((service) => {
       if (activeCategory !== "all" && service.category !== activeCategory) return false;
       if (!q) return true;
-      const haystack = `${service.name} ${service.tagline} ${service.category} ${service.id} ${service.tags?.join(" ") ?? ""}`.toLowerCase();
+      const haystack = `${service.name} ${service.tagline} ${service.description} ${service.category} ${service.id} ${service.tags?.join(" ") ?? ""}`.toLowerCase();
       return haystack.includes(q);
     });
   }, [services, query, activeCategory]);
@@ -130,6 +132,9 @@ export function ServiceCatalog({
 
   return (
     <div className="service-catalog" id={mode === "home" ? "service-catalog" : "service-catalog-all"}>
+      <noscript>
+        <style>{`.service-card-preview[hidden]{display:flex!important}.catalog-more{display:none!important}`}</style>
+      </noscript>
       <div className="catalog-toolbar">
         <label className="catalog-search">
           <Search size={16} aria-hidden="true" />
@@ -192,7 +197,9 @@ export function ServiceCatalog({
                   <span className="service-card-price">{service.price}<small>/call</small></span>
                 </div>
                 <Heading>{service.name}</Heading>
-                <p>{service.tagline}</p>
+                <p>{cleanCopy(service.tagline)}</p>
+                <p className="service-card-description">{cleanCopy(service.description)}</p>
+                <code className="service-card-endpoint">GET /api/x402/{service.id}</code>
                 <div className="service-card-tags">
                   <span>{service.category}</span>
                   {service.tags?.slice(0, 2).map((tag) => <span key={tag}>{tag}</span>)}
@@ -218,7 +225,7 @@ export function ServiceCatalog({
                     {consoleError && (
                       <div className="service-console-loading">
                         <p>{consoleError}</p>
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleConsole(service.id)}>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={loadConsole}>
                           Retry
                         </button>
                       </div>

@@ -15,6 +15,9 @@ export function NearTokenTable({ rows }: { rows: NearTokenRow[] }) {
 
   return (
     <div className="flex flex-col gap-3">
+      <noscript>
+        <style>{`.page-table tr[hidden]{display:table-row!important}.near-token-toggle{display:none!important}`}</style>
+      </noscript>
       <div className="overflow-x-auto">
         <table className="page-table">
           <thead>
@@ -41,7 +44,7 @@ export function NearTokenTable({ rows }: { rows: NearTokenRow[] }) {
       {rows.length > visible && (
         <button
           type="button"
-          className="btn btn-secondary btn-sm w-fit"
+          className="btn btn-secondary btn-sm near-token-toggle w-fit"
           aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
         >

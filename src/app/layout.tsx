@@ -37,20 +37,6 @@ export const metadata: Metadata = {
   description:
     "A pay-per-call API marketplace for agents on Base, Arbitrum, Robinhood, NEAR and Solana, powered by x402 and Base Builder Codes. Check SPL tokens on Solana and ERC-20s on Base; every payment settles in USDC, attributed onchain via ERC-8021.",
   applicationName: "x402 Bazaar",
-  alternates: { canonical: SITE_URL },
-  openGraph: {
-    type: "website",
-    siteName: "x402 Bazaar",
-    url: SITE_URL,
-    title: "x402 Bazaar — Pay-per-call API marketplace on Base, Arbitrum, Robinhood, NEAR & Solana",
-    description:
-      "Pay-per-call APIs for AI agents on Base, Arbitrum, Robinhood, NEAR and Solana. Pay a tiny USDC micro-payment per call over x402 — no keys, no signup.",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "x402 Bazaar — Pay-per-call APIs on Base, Arbitrum, Robinhood, NEAR & Solana",
-    description: "Pay-per-call APIs for AI agents. USDC over x402, no keys. MCP-ready.",
-  },
   other: {
     // Base App verification / discovery tag. Distinct from the x402 Builder Code.
     ...(baseAppId ? { "base:app_id": baseAppId } : {}),

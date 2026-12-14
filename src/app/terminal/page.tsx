@@ -1,11 +1,13 @@
 import { getService } from "@/lib/services";
 import { TEMPLATES } from "@/lib/workflows";
 import TerminalClient, { type TerminalCommand } from "./TerminalClient";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata = {
+export const metadata = pageMetadata({
+  path: "/terminal",
   title: "Terminal — x402 Bazaar",
   description: "Type a command, call the real paid endpoint, read the real JSON. Free tier where a service allows it, your prepaid credit token otherwise.",
-};
+});
 
 /** Command → service. Prices and free-tier eligibility are read from the catalogue, not restated. */
 const COMMANDS: Array<{ cmd: string; service: string; args: string[] }> = [

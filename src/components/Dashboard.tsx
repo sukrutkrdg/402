@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { RefreshCw, ScanSearch } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
 
@@ -50,20 +50,31 @@ export default function Dashboard() {
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<AttributionResponse | null>(null);
   const [recent, setRecent] = useState<PaymentRecord[]>([]);
+  const [recentToken, setRecentToken] = useState("");
+  const [recentState, setRecentState] = useState<"locked" | "loading" | "ready" | "error">("locked");
+  const [recentError, setRecentError] = useState("");
 
   async function loadRecent() {
+    const token = recentToken.trim();
+    if (!token) {
+      setRecent([]);
+      setRecentState("locked");
+      return;
+    }
+    setRecentState("loading");
+    setRecentError("");
     try {
-      const r = await fetch("/api/payments");
+      const r = await fetch("/api/payments", { headers: { "x-stats-token": token } });
       const j = await r.json();
+      if (!r.ok) throw new Error(j.error || "Could not load recent settlements");
       setRecent(j.payments ?? []);
-    } catch {
-      /* ignore */
+      setRecentState("ready");
+    } catch (e) {
+      setRecent([]);
+      setRecentState("error");
+      setRecentError(e instanceof Error ? e.message : "Could not load recent settlements");
     }
   }
-
-  useEffect(() => {
-    loadRecent();
-  }, []);
 
   async function lookup(h?: string) {
     const target = (h ?? hash).trim();
@@ -101,6 +112,7 @@ export default function Dashboard() {
             value={hash}
             onChange={(e) => setHash(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && lookup()}
+            aria-label="Settlement transaction hash"
           />
           <button className="btn btn-primary" onClick={() => lookup()} disabled={loading}>
             {loading ? "Reading chain…" : "Decode attribution"}
@@ -138,17 +150,61 @@ export default function Dashboard() {
       </section>
 
       <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="page-section-title">Recent settlements</h2>
-          <button className="btn btn-ghost btn-sm" onClick={loadRecent}><RefreshCw size={13} aria-hidden="true" /> Refresh</button>
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void loadRecent();
+            }}
+          >
+            <label className="sr-only" htmlFor="stats-token">Owner stats token</label>
+            <input
+              id="stats-token"
+              type="password"
+              autoComplete="off"
+              className="page-input w-48 font-mono"
+              placeholder="Owner stats token"
+              value={recentToken}
+              onChange={(event) => setRecentToken(event.target.value)}
+            />
+            <button className="btn btn-secondary btn-sm" type="submit" disabled={recentState === "loading" || !recentToken.trim()}>
+              <RefreshCw size={13} aria-hidden="true" /> {recentState === "loading" ? "Loading…" : "Load recent"}
+            </button>
+            {recentState === "ready" && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  setRecentToken("");
+                  setRecent([]);
+                  setRecentState("locked");
+                }}
+              >
+                Clear
+              </button>
+            )}
+          </form>
         </div>
-        {recent.length === 0 ? (
+        {recentState === "locked" && (
+          <div className="page-panel px-4 py-8 text-center page-small page-muted">
+            Recent settlements are owner-only. Enter the <code className="codechip">STATS_TOKEN</code> to load them.
+          </div>
+        )}
+        {recentState === "error" && (
+          <div className="page-panel px-4 py-8 text-center page-small text-[color:var(--danger)]">
+            {recentError || "Could not load recent settlements."}
+          </div>
+        )}
+        {recentState === "ready" && recent.length === 0 && (
           <div className="page-panel px-4 py-8 text-center page-small page-muted">
             No payments yet. Buy something in the{" "}
             <a className="page-link" href="/">marketplace</a>
             {" "}to see it appear here.
           </div>
-        ) : (
+        )}
+        {recentState === "ready" && recent.length > 0 && (
           <div className="page-panel divide-y divide-[color:var(--line)]">
             {recent.map((p) => (
               <button

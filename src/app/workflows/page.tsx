@@ -1,11 +1,13 @@
 import { getService } from "@/lib/services";
 import { TEMPLATES, MAX_STEPS } from "@/lib/workflows";
 import WorkflowsClient from "./WorkflowsClient";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata = {
+export const metadata = pageMetadata({
+  path: "/workflows",
   title: "Workflows — x402 Bazaar",
   description: "Run up to five paid checks in one request on a prepaid credit token. Each step is debited like a direct call; a STOP verdict ends the run before later steps are charged.",
-};
+});
 
 export default function WorkflowsPage() {
   const templates = TEMPLATES.map((t) => ({

@@ -17,8 +17,10 @@ describe("Phase 3 legal and brand pages", () => {
   });
 
   it("keeps canonical metadata and cross-links", () => {
-    expect(source("src/app/privacy/page.tsx")).toContain('canonical: "https://402.com.tr/privacy"');
-    expect(source("src/app/terms/page.tsx")).toContain('canonical: "https://402.com.tr/terms"');
+    expect(source("src/app/privacy/page.tsx")).toContain('path: "/privacy"');
+    expect(source("src/app/privacy/page.tsx")).toContain("pageMetadata");
+    expect(source("src/app/terms/page.tsx")).toContain('path: "/terms"');
+    expect(source("src/app/terms/page.tsx")).toContain("pageMetadata");
     expect(source("src/app/privacy/page.tsx")).toContain('href="/terms"');
     expect(source("src/app/terms/page.tsx")).toContain('href="/privacy"');
   });

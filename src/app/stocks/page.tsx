@@ -17,12 +17,14 @@ import Link from "next/link";
 import { ChartNoAxesColumnIncreasing, FileCheck2, ShieldCheck } from "lucide-react";
 import { readStockBoard } from "@/lib/tokenized-stocks";
 import { PageHero } from "@/components/ui/PageHero";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata = {
+export const metadata = pageMetadata({
+  path: "/stocks",
   title: "Tokenized Stocks on Base — x402 Bazaar",
   description:
     "Every one of Coinbase's tokenized equities on Base: live multiplier, supply and issuance status, and why balanceOf is not the share count.",
-};
+});
 
 // The facts move on the order of weeks; a multiplier change is caught by a cron,
 // not by whoever loads this page.

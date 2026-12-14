@@ -3,12 +3,14 @@ import { PageHero } from "@/components/ui/PageHero";
 import { SERVICES } from "@/lib/services";
 import { MAX_CHILDREN } from "@/lib/fleet";
 import FleetClient from "./FleetClient";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata = {
+export const metadata = pageMetadata({
+  path: "/fleet",
   title: "Fleet — spend limits for agent swarms — x402 Bazaar",
   description:
     "Give each agent its own credit token that spends from your prepaid balance under a daily cap, per-call limit and service allowlist you set. Pause or delete any of them; it stops on its next call.",
-};
+});
 
 export default function FleetPage() {
   const serviceIds = SERVICES.filter((s) => !s.hidden && s.id !== "buy-credits")

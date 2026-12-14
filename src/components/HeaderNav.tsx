@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -60,6 +61,9 @@ export default function HeaderNav() {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const navRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const mobilePanelRef = useRef<HTMLDivElement>(null);
+  const wasMobileOpen = useRef(false);
 
   useEffect(() => {
     setOpenMenu(null);
@@ -75,6 +79,19 @@ export default function HeaderNav() {
         setOpenMenu(null);
         setMobileOpen(false);
       }
+      if (event.key === "Tab" && mobileOpen && mobilePanelRef.current) {
+        const items = [...mobilePanelRef.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((item) => item.getClientRects().length > 0);
+        if (items.length === 0) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     }
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -82,10 +99,19 @@ export default function HeaderNav() {
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [mobileOpen]);
 
   useEffect(() => {
     document.body.style.overflow = mobileOpen ? "hidden" : "";
+    if (mobileOpen) {
+      wasMobileOpen.current = true;
+      const panel = mobilePanelRef.current;
+      const first = panel?.querySelector<HTMLElement>('a[href], button:not([disabled])');
+      first?.focus();
+    } else if (wasMobileOpen.current) {
+      wasMobileOpen.current = false;
+      toggleRef.current?.focus();
+    }
     return () => {
       document.body.style.overflow = "";
     };
@@ -106,7 +132,6 @@ export default function HeaderNav() {
                 type="button"
                 className={`nav-trigger ${active || open ? "is-active" : ""}`}
                 aria-expanded={open}
-                aria-haspopup="true"
                 onClick={() => setOpenMenu(open ? null : group.id)}
               >
                 {group.label}
@@ -143,19 +168,27 @@ export default function HeaderNav() {
       </Link>
       <ThemeToggle />
       <button
+        ref={toggleRef}
         type="button"
         onClick={() => setMobileOpen((value) => !value)}
         className="icon-button lg:hidden"
         aria-label="Toggle navigation menu"
         aria-expanded={mobileOpen}
+        aria-controls="mobile-navigation"
       >
         {mobileOpen ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
       </button>
 
-      {mobileOpen && (
-        <div className="mobile-nav lg:hidden">
-          <button type="button" className="mobile-nav-backdrop" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />
-          <div className="mobile-nav-panel">
+      {mobileOpen && createPortal(
+        <div className="mobile-nav lg:hidden" id="mobile-navigation">
+          <div className="mobile-nav-backdrop" aria-hidden="true" onClick={() => setMobileOpen(false)} />
+          <div
+            className="mobile-nav-panel"
+            ref={mobilePanelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+          >
             <Link href={CTA_LINK.href} onClick={() => setMobileOpen(false)} className="btn btn-primary w-full">
               <Search size={15} aria-hidden="true" />
               {CTA_LINK.label}
@@ -168,7 +201,7 @@ export default function HeaderNav() {
                     const Icon = iconFor(item.href);
                     const className = `mobile-nav-link ${isActive(item.href) ? "is-active" : ""}`;
                     return item.external ? (
-                      <a key={item.href} href={item.href} target="_blank" rel="noreferrer" className={className}>
+                      <a key={item.href} href={item.href} target="_blank" rel="noreferrer" className={className} onClick={() => setMobileOpen(false)}>
                         <Icon size={15} aria-hidden="true" />
                         <span>{item.label}</span>
                         <ArrowUpRight size={12} aria-hidden="true" />
@@ -184,7 +217,8 @@ export default function HeaderNav() {
               </section>
             ))}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

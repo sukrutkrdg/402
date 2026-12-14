@@ -146,7 +146,7 @@ export function useX402Pay() {
     }
 
     const client = new x402Client();
-    client.register("eip155:8453", new ExactEvmScheme(makeSigner(provider, acct, () => setStep("✍️ Approve the signature in your wallet…"))));
+    client.register("eip155:8453", new ExactEvmScheme(makeSigner(provider, acct, () => setStep("Approve the signature in your wallet…"))));
     client.registerExtension(new BuilderCodeClientExtension("bc_pa0gqlv1"));
     const payingFetch = wrapFetchWithPayment(fetch, client);
 

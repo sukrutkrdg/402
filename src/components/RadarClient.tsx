@@ -331,7 +331,7 @@ export default function RadarClient({ watchlist }: { watchlist: string[] }) {
           <p className="page-small page-muted">{failed ? "No data — could not be read right now." : "Loading…"}</p>
         ) : data.alerts.length === 0 ? (
           <p className="page-small page-muted">
-            No alerts have fired recently. Customers&apos; price alerts and liquidity monitors are checked every 10
+            No alerts have fired recently. Customers&apos; price alerts and liquidity monitors are checked every 30
             minutes; a firing shows up here when one crosses its threshold.
           </p>
         ) : (

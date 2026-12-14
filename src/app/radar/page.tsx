@@ -8,12 +8,14 @@ import { Radar } from "lucide-react";
 import RadarClient from "@/components/RadarClient";
 import { RADAR_WATCHLIST } from "@/lib/radar";
 import { PageHero } from "@/components/ui/PageHero";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata = {
+export const metadata = pageMetadata({
+  path: "/radar",
   title: "Radar — x402 Bazaar",
   description:
     "Cross-DEX price spreads on Base for a fixed watchlist, recently fired price and liquidity alerts, and a live feed of paid calls — all from real measurements.",
-};
+});
 
 export default function RadarPage() {
   return (

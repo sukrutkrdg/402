@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import { FileText } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
+import { pageMetadata } from "@/lib/page-metadata";
 
 export const metadata: Metadata = {
-  title: "Terms of Service — x402 Bazaar",
-  description:
-    "Terms of Service for x402 Bazaar (402.com.tr): a pay-per-call API marketplace for AI agents on Base and NEAR. Informational data only, non-custodial, no accounts.",
-  alternates: { canonical: "https://402.com.tr/terms" },
+  ...pageMetadata({
+    path: "/terms",
+    title: "Terms of Service — x402 Bazaar",
+    description:
+      "Terms of Service for x402 Bazaar (402.com.tr): a pay-per-call API marketplace for AI agents on Base and NEAR. Informational data only, non-custodial, no accounts.",
+  }),
 };
 
 const UPDATED = "18 November 2026";
