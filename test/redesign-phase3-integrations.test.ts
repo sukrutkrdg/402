@@ -47,6 +47,24 @@ describe("Phase 3 integration pages", () => {
     expect(playground).toContain("ServiceIcon");
   });
 
+  it("derives the prepay tiers and bonus rates from CREDIT_TIERS", () => {
+    const agents = source("src/app/agents/page.tsx");
+    expect(agents).toContain('from "@/lib/credits"');
+    expect(agents).toContain("Object.keys(CREDIT_TIERS)");
+    expect(agents).toContain("BONUS_TEXT");
+    expect(agents).not.toContain("$5 and $20 tiers carry a bonus");
+    expect(source("src/app/globals.css")).toContain("overflow-x: auto");
+  });
+
+  it("keeps all NEAR token rows in HTML and reveals them progressively", () => {
+    const page = source("src/app/near/page.tsx");
+    const table = source("src/app/near/NearTokenTable.tsx");
+    expect(page).toContain("NearTokenTable");
+    expect(table).toContain("hidden={!expanded && index >= visible}");
+    expect(table).toContain("Show all ${rows.length}");
+    expect(table).toContain('from "react"');
+  });
+
   it("leaves the MCP route as the JSON-RPC endpoint", () => {
     const route = source("src/app/mcp/route.ts");
     expect(route).toContain("mcpPost");

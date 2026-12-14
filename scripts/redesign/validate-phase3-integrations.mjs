@@ -47,6 +47,14 @@ for (const theme of ["dark", "light"]) {
           headerOverlap: Boolean(brand && themeRect && !(brand.right <= themeRect.left || brand.left >= themeRect.right || brand.bottom <= themeRect.top || brand.top >= themeRect.bottom)),
           oldEmoji: new RegExp(emojiPattern, "u").test(document.querySelector("main")?.textContent ?? ""),
           text: document.querySelector("main")?.textContent?.slice(0, 100) ?? "",
+          codeBlocks: [...document.querySelectorAll(".page-code")].map((element) => ({
+            overflowX: getComputedStyle(element).overflowX,
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth,
+          })),
+          tierCodes: [...document.querySelectorAll("code.codechip")].map((element) => element.textContent?.trim()),
+          oldTierCopy: document.body.textContent?.includes("$5 and $20 tiers carry a bonus") ?? false,
+          bonusCopy: ["$5 (+10%)", "$20 (+20%)", "$50 (+30%)", "$100 (+40%)", "$250 (+50%)"].every((text) => document.body.textContent?.includes(text)),
         };
       }, oldEmoji.source);
       report.push({ theme, viewport: viewportName, page: name, status: response?.status() ?? null, errors, ...metrics });
@@ -73,17 +81,31 @@ await page.getByRole("button", { name: "TypeScript" }).click();
 playground.typescript = (await page.locator(".playground-console-body").textContent())?.includes("wrapFetchWithPayment") ?? false;
 await context.close();
 
+const nearContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+const nearPage = await nearContext.newPage();
+await nearPage.goto(`${BASE}/near`, { waitUntil: "networkidle", timeout: 90000 });
+const nearRows = await nearPage.locator(".page-table tbody tr").count();
+const nearVisible = await nearPage.locator(".page-table tbody tr").evaluateAll((rows) => rows.filter((row) => row.getClientRects().length > 0).length);
+const nearToggle = await nearPage.locator("button", { hasText: "Show all" }).first();
+const nearToggleText = await nearToggle.textContent();
+await nearToggle.click();
+await nearPage.waitForTimeout(300);
+const nearExpanded = await nearPage.locator(".page-table tbody tr").evaluateAll((rows) => rows.filter((row) => row.getClientRects().length > 0).length);
+const near = { rows: nearRows, visible: nearVisible, toggle: nearToggleText?.trim(), expanded: nearExpanded };
+await nearContext.close();
+
 const mcpResponse = await fetch(`${BASE}/mcp`);
 const mcp = { status: mcpResponse.status, contentType: mcpResponse.headers.get("content-type") };
 await browser.close();
 await mkdir(path.dirname(OUT), { recursive: true });
-await writeFile(OUT, JSON.stringify({ pages: report, playground, mcp }, null, 2));
+await writeFile(OUT, JSON.stringify({ pages: report, playground, near, mcp }, null, 2));
 
-const failures = report.filter((entry) => entry.status !== 200 || entry.errors.length || !entry.hero || entry.heroIcons === 0 || entry.overflow || entry.headerOverlap || entry.oldEmoji);
+const failures = report.filter((entry) => entry.status !== 200 || entry.errors.length || !entry.hero || entry.heroIcons === 0 || entry.overflow || entry.headerOverlap || entry.oldEmoji || entry.codeBlocks.some((block) => block.overflowX !== "auto") || (entry.page === "agents" && (!entry.bonusCopy || entry.oldTierCopy)));
 console.log(`Phase 3 integration checks: ${report.length}; failures: ${failures.length}`);
-for (const failure of failures) console.log(failure.theme, failure.viewport, failure.page, failure.status, failure.errors, { h1: failure.h1, overflow: failure.overflow, headerOverlap: failure.headerOverlap, oldEmoji: failure.oldEmoji });
+for (const failure of failures) console.log(failure.theme, failure.viewport, failure.page, failure.status, failure.errors, { h1: failure.h1, overflow: failure.overflow, headerOverlap: failure.headerOverlap, oldEmoji: failure.oldEmoji, bonusCopy: failure.bonusCopy, oldTierCopy: failure.oldTierCopy });
 console.log("Playground:", playground);
+console.log("NEAR table:", near);
 console.log("MCP route:", mcp);
-if (failures.length || mcp.status !== 200 || !playground.selected || playground.serviceIcons === 0 || playground.tabs !== 4 || !playground.curl || !playground.typescript) {
+if (failures.length || mcp.status !== 200 || !playground.selected || playground.serviceIcons === 0 || playground.tabs !== 4 || !playground.curl || !playground.typescript || near.rows < 9 || near.visible !== 8 || near.expanded !== near.rows || near.toggle !== `Show all ${near.rows}`) {
   process.exitCode = 1;
 }
