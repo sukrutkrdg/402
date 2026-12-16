@@ -40,6 +40,7 @@ import { lpLock } from "../lp-lock";
 import { clankerTokenAudit } from "../clanker-audit";
 import { deployerReputation } from "../deployer-rep";
 import { baseSwap } from "../base-swap";
+import { safeSwap } from "../safe-swap";
 import { bridgeRoute } from "../bridge-route";
 import { bridgeStatus } from "../bridge-status";
 import { baseSwapValidity } from "../base-swap-validity";
@@ -702,6 +703,28 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
         { name: "force", label: "Pass 1 to quote a token that failed the sellability check anyway", placeholder: "0 | 1" },
       ],
       handler: baseSwap,
+    },
+  {
+      id: "safe-swap",
+      name: "Safe Swap",
+      tagline: "Check, then swap — verdict, your policy and a guarded transaction in one call",
+      description:
+        "Check, then swap, in one call. Runs token-verdict on the token you buy, applies your policy (minVerdict, maxTradeUsd, maxSlippageBps, allowTokens) and our max size, then returns the best-route Base swap with its transaction guarded: known swap contract, approval only for it, ETH only when selling ETH, exactly the amount asked. GO carries a ready-to-sign transaction; STOP names the failed rule. Ed25519-signed, so an agent can prove it checked before trading. We never hold funds.",
+      price: "$0.04",
+      icon: "🛡️",
+      category: "Onchain",
+      params: [
+        { name: "sell", label: "Token you sell", placeholder: "USDC", required: true },
+        { name: "buy", label: "Token you buy (symbol or 0x address)", placeholder: "0x… token", required: true },
+        { name: "amount", label: "Amount you sell", placeholder: "100", required: true },
+        { name: "taker", label: "Your wallet (signs the swap)", placeholder: "0x…", required: true },
+        { name: "minVerdict", label: "Weakest verdict you accept (default CAUTION)", placeholder: "SAFE | CAUTION | UNKNOWN" },
+        { name: "maxTradeUsd", label: "Largest trade in USD (optional)", placeholder: "500" },
+        { name: "maxSlippageBps", label: "Largest slippage you accept, bps (optional)", placeholder: "100" },
+        { name: "allowTokens", label: "Only these tokens, comma-separated (optional)", placeholder: "USDC,ETH,0x…" },
+        { name: "slippage", label: "Slippage in bps (optional, default 100)", placeholder: "100" },
+      ],
+      handler: safeSwap,
     },
   {
       id: "bridge-route",

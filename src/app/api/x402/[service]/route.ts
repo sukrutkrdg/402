@@ -24,7 +24,7 @@ import { clientIp, rateLimitKv } from "@/lib/rate-limit";
 import { logUsage, srcHash } from "@/lib/usage";
 import { kvGet, kvSet, kvDel, kvIncrBy, kvSetNx, kvEval, kvConfigured } from "@/lib/kv";
 import { tierPrice, linkCreditOwner, isCreditTokenShape, creditHandle, bookCreditSale, voidCredits, parseTier, InvalidTierError } from "@/lib/credits";
-import { chargeCreditToken, childRefusalMessage } from "@/lib/fleet";
+import { chargeCreditToken, childRefusalMessage, childSwapPolicy, applySwapPolicy, type SwapPolicy } from "@/lib/fleet";
 
 /**
  * Calls a minute a single prepaid token may make. Ten a second — comfortably
@@ -304,6 +304,25 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
   // mint credits from credits — that needs a real settlement).
   const creditToken = req.headers.get("x-credit-token") || "";
   if (creditToken && service.id !== "buy-credits") {
+    // A fleet child with a bound swap policy trades only through safe-swap, with
+    // its owner's rules merged in (stricter side wins). Checked before the debit,
+    // so a refused call is never charged.
+    let boundPolicy: SwapPolicy | null = null;
+    if (service.id === "safe-swap" || service.id === "base-swap") {
+      boundPolicy = await childSwapPolicy(creditToken).catch(() => null);
+      if (boundPolicy && service.id === "base-swap") {
+        return NextResponse.json(
+          {
+            error: "This fleet token has a swap policy set by its owner: swap through /api/x402/safe-swap, which enforces it.",
+            reason: "swap_policy",
+            service: service.id,
+            charged: false,
+            swapPolicy: boundPolicy,
+          },
+          { status: 403 },
+        );
+      }
+    }
     // Credit payers get the same funnel prices as x402 payers: an unexpired
     // coupon (earned by paying the entry check on this token) discounts the AI
     // report here exactly as it discounts the x402 challenge.
@@ -363,7 +382,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
     }
     let data: unknown;
     try {
-      const p = paramsFrom(req, service);
+      const p = boundPolicy ? { ...applySwapPolicy(paramsFrom(req, service), boundPolicy), policyBoundBy: "fleet" } : paramsFrom(req, service);
       data = withBaseReceipt(await timed(service.id, () => service.handler(p)), service.id, p);
     } catch (err) {
       await debit.refund(); // charged but never delivered → give it back (to the parent, for a child)

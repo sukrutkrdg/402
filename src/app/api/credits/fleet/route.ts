@@ -9,7 +9,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { createChild, listChildren, MAX_CHILDREN } from "@/lib/fleet";
+import { createChild, deleteChild, listChildren, MAX_CHILDREN, parseSwapPolicy, setChildSwapPolicy } from "@/lib/fleet";
 import { fleetGate, fleetErrorResponse } from "@/lib/fleet-http";
 
 export const dynamic = "force-dynamic";
@@ -44,8 +44,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Send a JSON body: { label, dailyCapUsd, perCallMaxUsd?, allow? }" }, { status: 400 });
   }
   try {
+    // Validate the swap policy before minting, so a bad one creates nothing.
+    const swapPolicy = body.swapPolicy !== undefined ? parseSwapPolicy(body.swapPolicy) : null;
     const created = await createChild(g.parent, body);
-    return NextResponse.json(created, { status: 201, headers: { "cache-control": "no-store" } });
+    if (swapPolicy) {
+      try {
+        await setChildSwapPolicy(g.parent, created.child.id, swapPolicy);
+      } catch (err) {
+        // Never leave a child that was meant to be restricted running without its rules.
+        await deleteChild(g.parent, created.child.id).catch(() => {});
+        throw err;
+      }
+    }
+    return NextResponse.json({ ...created, swapPolicy }, { status: 201, headers: { "cache-control": "no-store" } });
   } catch (err) {
     return fleetErrorResponse(err);
   }
