@@ -336,6 +336,7 @@ const OVERRIDES: Record<string, Record<string, string>> = {
   "oracle-staleness": { pool: "0xd0b53D9277642d899DF5C87A3966A349A798F224" },
   // BONK — a liquid Solana SPL mint with renounced authorities (a real verdict).
   "sol-token-verdict": { mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" },
+  "sol-safe-swap": { sell: "USDC", buy: "SOL", amount: "10", taker: "4au4N6Z5rWjzS8BFw5Xk5mZgV5L6dU3uUyYQm5tuSxCt", maxTradeUsd: "50" },
   "sol-pre-trade-gate": { mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" },
   "sol-token-risk": { mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" },
   "sol-sellability": { mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" },

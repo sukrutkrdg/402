@@ -308,7 +308,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
     // its owner's rules merged in (stricter side wins). Checked before the debit,
     // so a refused call is never charged.
     let boundPolicy: SwapPolicy | null = null;
-    if (service.id === "safe-swap" || service.id === "base-swap") {
+    if (service.id === "safe-swap" || service.id === "sol-safe-swap" || service.id === "base-swap") {
       boundPolicy = await childSwapPolicy(creditToken).catch(() => null);
       if (boundPolicy && service.id === "base-swap") {
         return NextResponse.json(

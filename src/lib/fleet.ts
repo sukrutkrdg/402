@@ -347,7 +347,7 @@ export function childRefusalMessage(reason: ChildRefusal, spentTodayMills: numbe
 // the largest trade, the largest slippage and the tokens it may touch. The
 // rules live with the child (field `swap` on its record), so the agent holding
 // the child token cannot loosen them: on safe-swap they are merged into the
-// call, always toward the stricter side, and the unguarded base-swap is
+// call (safe-swap and sol-safe-swap), always toward the stricter side, and the unguarded base-swap is
 // refused for that child.
 
 export interface SwapPolicy {
