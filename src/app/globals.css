@@ -411,7 +411,16 @@ html.light {
 .pulse-card { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--surface); }
 .pulse-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; border-bottom: 1px solid var(--line); padding: .85rem 1rem; color: var(--muted); font: .62rem var(--font-geist-mono), monospace; }
 .demo-tag { border: 1px solid color-mix(in srgb, var(--warning) 35%, var(--line)); border-radius: 999px; padding: .25rem .45rem; color: var(--warning); font-size: .52rem; letter-spacing: .08em; text-transform: uppercase; }
-.pulse-card svg { display: block; width: 100%; height: auto; }
+.pulse-stage { display: block; width: 100%; height: auto; }
+.pulse-live { display: inline-flex; align-items: center; gap: .5rem; }
+.pulse-live i { width: 6px; height: 6px; border-radius: 50%; background: #38d996; box-shadow: 0 0 0 0 rgba(56, 217, 150, .6); animation: pulse-live 1.8s ease-out infinite; }
+.pulse-dash { fill: none; stroke: #cfe0ff; stroke-width: 1.4; stroke-linecap: round; stroke-dasharray: 2 16; opacity: .7; animation: pulse-dash 1.6s linear infinite; }
+.pulse-dash-slow { stroke: #ffb3bb; opacity: .35; animation-duration: 3s; }
+.pulse-label { fill: var(--muted); font: 9.5px var(--font-geist-mono), monospace; letter-spacing: .06em; }
+.pulse-label-strong { fill: var(--text, #e6ebf5); opacity: .9; }
+.pulse-verdict-dot { transition: fill .5s ease; }
+.pulse-verdict { display: flex !important; align-items: center; gap: .35rem; transition: color .5s ease; }
+.pulse-num { font-variant-numeric: tabular-nums; }
 .pulse-packet { fill: none; stroke: #79a5ff; stroke-width: 2; stroke-dasharray: 4 14; animation: pulse-dash 4s linear infinite; }
 .pulse-placeholder-body { min-height: 300px; background-image: linear-gradient(color-mix(in srgb, var(--line) 65%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--line) 65%, transparent) 1px, transparent 1px); background-size: 42px 42px; opacity: .45; }
 .home-page > .section-block, .home-page > .home-cta { content-visibility: auto; contain-intrinsic-size: 720px; }
@@ -426,6 +435,7 @@ html.light {
 .pulse-foot b { display: block; font: .85rem var(--font-geist-mono), monospace; }
 .pulse-foot span { color: var(--muted); font-size: .58rem; }
 @keyframes pulse-dash { to { stroke-dashoffset: -36; } }
+@keyframes pulse-live { 0% { box-shadow: 0 0 0 0 rgba(56, 217, 150, .55); } 100% { box-shadow: 0 0 0 8px rgba(56, 217, 150, 0); } }
 @keyframes pulse-breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 .design-system-intro { max-width: 56rem; padding: 2rem 0 3.75rem; }
 .design-system-intro h1 { margin: .7rem 0 1rem; font-size: clamp(2.7rem, 7vw, 5rem); line-height: .98; letter-spacing: -.06em; }
@@ -449,8 +459,8 @@ html.light {
 .home-micro { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-top: 1.25rem; color: var(--muted); font: .62rem var(--font-geist-mono), monospace; letter-spacing: .08em; text-transform: uppercase; }
 .home-micro span { display: inline-flex; align-items: center; gap: .4rem; }
 .home-micro span + span::before { content: ""; width: 3px; height: 3px; border-radius: 50%; background: var(--muted); margin-right: .5rem; }
-.home-hero-pulse .pulse-card { min-height: 430px; background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 7%, var(--surface)), var(--surface)); box-shadow: 0 28px 80px rgba(0, 0, 0, .22); }
-.home-hero-pulse .pulse-card svg { height: 300px; }
+.home-hero-pulse .pulse-card { min-height: 0; background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 7%, var(--surface)), var(--surface)); box-shadow: 0 28px 80px rgba(0, 0, 0, .22); }
+.home-hero-pulse .pulse-stage { height: 320px; }
 .home-trust { display: flex; flex-wrap: wrap; gap: .6rem; padding: 0 0 3.5rem; }
 .home-trust span { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid var(--line); border-radius: 999px; padding: .5rem .7rem; color: var(--muted); font: .62rem var(--font-geist-mono), monospace; }
 .highlight-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
@@ -520,7 +530,7 @@ html.light {
   .home-lead { font-size: .95rem; }
   .home-hero-actions { flex-direction: column; align-items: stretch; }
   .home-hero-pulse .pulse-card { min-height: 0; }
-  .home-hero-pulse .pulse-card svg { height: auto; }
+  .home-hero-pulse .pulse-stage { height: auto; }
   .home-trust { padding-bottom: 2.5rem; }
   .highlight-grid { grid-template-columns: 1fr; }
   .home-cta { flex-direction: column; align-items: stretch; padding: 1.4rem; }
