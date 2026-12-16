@@ -5,27 +5,27 @@ import { Providers } from "../app/providers";
 import SwapClient from "./SwapClient";
 import BaseSwapClient from "./BaseSwapClient";
 
-/** Two ways to swap: across chains by deposit address, or on Base with a connected wallet. */
+/** Two ways to swap: on Base with a connected wallet (default), or across chains by deposit address. */
 export default function SwapTabs() {
-  const [tab, setTab] = useState<"cross" | "base">("cross");
-  const btn = (on: boolean) =>
-    `rounded-xl px-4 py-2 text-sm ${on ? "bg-white/10 font-semibold text-white" : "text-gray-400 hover:text-white"}`;
+  const [tab, setTab] = useState<"base" | "cross">("base");
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={btn(tab === "cross")} onClick={() => setTab("cross")}>
-          Across chains · NEAR Intents
+    <div className="flex w-full flex-col gap-3">
+      <div className="swap-tabs" role="tablist" aria-label="Swap type">
+        <button type="button" role="tab" aria-selected={tab === "base"} className={tab === "base" ? "is-on" : ""} onClick={() => setTab("base")}>
+          On Base
         </button>
-        <button type="button" className={btn(tab === "base")} onClick={() => setTab("base")}>
-          On Base · connect wallet
+        <button type="button" role="tab" aria-selected={tab === "cross"} className={tab === "cross" ? "is-on" : ""} onClick={() => setTab("cross")}>
+          Cross-chain
         </button>
       </div>
-      {tab === "cross" ? (
-        <SwapClient />
-      ) : (
+      {tab === "base" ? (
         <Providers>
           <BaseSwapClient />
         </Providers>
+      ) : (
+        <div className="swap-card">
+          <SwapClient />
+        </div>
       )}
     </div>
   );
