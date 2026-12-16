@@ -5,6 +5,18 @@
  */
 export const BASE_PAGE_TOKENS = ["USDC", "ETH", "WETH", "cbBTC", "AERO", "DAI", "EURC", "cbETH"] as const;
 
+/** Display data for the /swap token picker and balances (client-safe; mirrors BASE_MAJORS in base-swap.ts). */
+export const BASE_PAGE_TOKEN_INFO: Record<(typeof BASE_PAGE_TOKENS)[number], { name: string; address: `0x${string}` | null; decimals: number; hue: number }> = {
+  USDC: { name: "USD Coin", address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", decimals: 6, hue: 215 },
+  ETH: { name: "Ether", address: null, decimals: 18, hue: 230 },
+  WETH: { name: "Wrapped Ether", address: "0x4200000000000000000000000000000000000006", decimals: 18, hue: 250 },
+  cbBTC: { name: "Coinbase Wrapped BTC", address: "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf", decimals: 8, hue: 35 },
+  AERO: { name: "Aerodrome", address: "0x940181a94A35A4569E4529A3CDfB74e38FD98631", decimals: 18, hue: 200 },
+  DAI: { name: "Dai", address: "0x50c5725949A6F0c72E6C4a641F24049A917DB0Cb", decimals: 18, hue: 45 },
+  EURC: { name: "Euro Coin", address: "0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42", decimals: 6, hue: 190 },
+  cbETH: { name: "Coinbase Wrapped Staked ETH", address: "0x2Ae3F1Ec7F1F5012CFEab0185bfc7aa3cf0DEc22", decimals: 18, hue: 220 },
+};
+
 export const NEAR_PAGE_ASSETS = [
   { v: "USDC", label: "USDC · NEAR" },
   { v: "USDT", label: "USDT · NEAR" },

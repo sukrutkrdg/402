@@ -1,21 +1,27 @@
 "use client";
 
 /**
- * Swap on Base with your own wallet: connect, preview the route (which DEXes, in
- * what share), the minimum you receive and every fee, then approve (the exact
- * amount, if needed) and sign. Wraps /api/swap/base-quote, which is the same 0x
- * swap agents get from base-swap. Nothing is held by us; the wallet sends it.
+ * Swap on Base with your own wallet. The price updates as you type (before a
+ * wallet is connected it is quoted for a read-only probe wallet, which is never
+ * booked); then approve the exact amount if needed and sign. Wraps
+ * /api/swap/base-quote, the same swap agents get from base-swap. Nothing is
+ * held by us; the wallet sends it.
  */
 
-import { useEffect, useState } from "react";
-import { useAccount, useConnect, useDisconnect, useSwitchChain, useSendTransaction, useWriteContract, usePublicClient } from "wagmi";
-import { erc20Abi } from "viem";
-import { BASE_PAGE_TOKENS } from "@/lib/swap-page-tokens";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useAccount, useBalance, useConnect, useDisconnect, useReadContract, useSwitchChain, useSendTransaction, useWriteContract, usePublicClient } from "wagmi";
+import { erc20Abi, formatUnits } from "viem";
+import { ArrowDown, Check, ChevronDown, ExternalLink, RefreshCw, Search, Settings2, ShieldCheck, TriangleAlert, Wallet, X } from "lucide-react";
+import { BASE_PAGE_TOKENS, BASE_PAGE_TOKEN_INFO } from "@/lib/swap-page-tokens";
 
-const TOKENS = BASE_PAGE_TOKENS;
+type Sym = (typeof BASE_PAGE_TOKENS)[number];
 const BASE_ID = 8453;
+/** The discovery probe wallet: base-swap never books quotes taken for it. */
+const PROBE = "0xd8da6bf26964af9d7eed9e03e53415d37aa96045";
+const SLIPPAGES = [50, 100, 200];
 
 interface BaseQuote {
+  router: string;
   sell: { symbol: string; address: string; amount: string; amountBaseUnits: string };
   buy: { symbol: string; amount: string | null; minAmount: string | null };
   route: { source: string; sharePct: number }[];
@@ -27,6 +33,27 @@ interface BaseQuote {
 }
 
 const pretty = (s: string) => s.replace(/_/g, " ");
+const num = (v: string | number | null | undefined, digits = 6) => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return "—";
+  if (n === 0) return "0";
+  if (Math.abs(n) < 1e-6) return n.toExponential(2);
+  return n.toLocaleString("en-US", { maximumSignificantDigits: digits });
+};
+const validAmount = (a: string) => /^\d*\.?\d+$/.test(a.trim()) && Number(a) > 0;
+
+function TokenMark({ sym, size = 28 }: { sym: Sym; size?: number }) {
+  const hue = BASE_PAGE_TOKEN_INFO[sym].hue;
+  return (
+    <span
+      className="swap-token-mark"
+      style={{ width: size, height: size, background: `linear-gradient(135deg, hsl(${hue} 85% 58%), hsl(${hue + 30} 70% 38%))`, fontSize: size * 0.34 }}
+      aria-hidden="true"
+    >
+      {sym.replace(/^cb/, "").slice(0, 3)}
+    </span>
+  );
+}
 
 export default function BaseSwapClient() {
   const { address, isConnected, chainId } = useAccount();
@@ -37,39 +64,88 @@ export default function BaseSwapClient() {
   const { writeContractAsync } = useWriteContract();
   const client = usePublicClient({ chainId: BASE_ID });
 
-  const [sell, setSell] = useState<string>("USDC");
-  const [buy, setBuy] = useState<string>("ETH");
+  const [sell, setSell] = useState<Sym>("USDC");
+  const [buy, setBuy] = useState<Sym>("ETH");
   const [amount, setAmount] = useState("");
+  const [slippage, setSlippage] = useState(100);
   const [quote, setQuote] = useState<BaseQuote | null>(null);
+  const [quoting, setQuoting] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [nonce, setNonce] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [picker, setPicker] = useState<"sell" | "buy" | null>(null);
+  const [details, setDetails] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [connectOpen, setConnectOpen] = useState(false);
 
-  // Picking the token already on the other side swaps the two, so sell ≠ buy always.
-  const pickSell = (v: string) => {
-    if (v === buy) setBuy(sell);
-    setSell(v);
+  const sellInfo = BASE_PAGE_TOKEN_INFO[sell];
+  const erc20Bal = useReadContract({
+    address: sellInfo.address ?? undefined,
+    abi: erc20Abi,
+    functionName: "balanceOf",
+    args: address ? [address] : undefined,
+    chainId: BASE_ID,
+    query: { enabled: Boolean(address && sellInfo.address) },
+  });
+  const ethBal = useBalance({ address, chainId: BASE_ID, query: { enabled: Boolean(address && !sellInfo.address) } });
+  const balanceRaw = sellInfo.address ? (erc20Bal.data as bigint | undefined) : ethBal.data?.value;
+  const balance = balanceRaw !== undefined ? formatUnits(balanceRaw, sellInfo.decimals) : null;
+
+  // Quote as the user types: debounced, and only the latest request may land.
+  const seq = useRef(0);
+  useEffect(() => {
     setQuote(null);
-  };
-  const pickBuy = (v: string) => {
-    if (v === sell) setSell(buy);
-    setBuy(v);
-    setQuote(null);
+    setQuoteError(null);
+    if (!validAmount(amount) || sell === buy) {
+      setQuoting(false);
+      return;
+    }
+    const id = ++seq.current;
+    setQuoting(true);
+    const t = setTimeout(async () => {
+      try {
+        const qs = new URLSearchParams({ sell, buy, amount: amount.trim(), taker: address ?? PROBE, slippage: String(slippage) });
+        const r = await fetch(`/api/swap/base-quote?${qs}`);
+        const j = await r.json();
+        if (id !== seq.current) return;
+        if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
+        setQuote(j as BaseQuote);
+      } catch (e) {
+        if (id === seq.current) setQuoteError((e as Error).message);
+      } finally {
+        if (id === seq.current) setQuoting(false);
+      }
+    }, 600);
+    return () => clearTimeout(t);
+  }, [sell, buy, amount, address, slippage, nonce]);
+
+  useEffect(() => {
+    setDone(null);
+  }, [address, chainId]);
+
+  const pick = (side: "sell" | "buy", v: Sym) => {
+    if (side === "sell") {
+      if (v === buy) setBuy(sell);
+      setSell(v);
+    } else {
+      if (v === sell) setSell(buy);
+      setBuy(v);
+    }
+    setPicker(null);
   };
   const flip = () => {
     setSell(buy);
     setBuy(sell);
-    setQuote(null);
+    if (quote?.buy.amount) setAmount(String(Number(Number(quote.buy.amount).toPrecision(8))));
   };
-
-  // A quote is built for one wallet (its balance, allowance and the tx sender); a different wallet needs a new one.
-  useEffect(() => {
-    setQuote(null);
-    setDone(null);
-  }, [address, chainId]);
-
-  const web = connectors.filter((c) => !/farcaster/i.test(c.id + c.name));
-  const input = "w-full rounded-xl border border-base-line bg-black/50 px-3 py-2 text-sm outline-none focus:border-sky-400";
+  const setMax = () => {
+    if (!balance) return;
+    // Keep a little ETH back for gas.
+    const v = sellInfo.address ? Number(balance) : Math.max(0, Number(balance) - 0.0005);
+    setAmount(String(Number(v.toPrecision(10))));
+  };
 
   async function run<T>(label: string, fn: () => Promise<T>): Promise<T | undefined> {
     setBusy(label);
@@ -83,16 +159,6 @@ export default function BaseSwapClient() {
       setBusy(null);
     }
   }
-
-  const getQuote = () =>
-    run("Getting the best route…", async () => {
-      setDone(null);
-      const qs = new URLSearchParams({ sell, buy, amount, taker: address! });
-      const r = await fetch(`/api/swap/base-quote?${qs}`);
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
-      setQuote(j as BaseQuote);
-    });
 
   const ensureBase = async () => {
     if (chainId !== BASE_ID) await switchChainAsync({ chainId: BASE_ID });
@@ -112,11 +178,7 @@ export default function BaseSwapClient() {
       setBusy("Waiting for the approval to confirm…");
       await client?.waitForTransactionReceipt({ hash });
       // Quotes are short-lived; take a fresh one now that the allowance is set.
-      const qs = new URLSearchParams({ sell, buy, amount, taker: address! });
-      const r = await fetch(`/api/swap/base-quote?${qs}`);
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
-      setQuote(j as BaseQuote);
+      setNonce((n) => n + 1);
     });
 
   const swap = () =>
@@ -132,134 +194,237 @@ export default function BaseSwapClient() {
       });
       setBusy("Waiting for confirmation…");
       const rc = await client?.waitForTransactionReceipt({ hash });
-      if (rc && rc.status !== "success") throw new Error("The swap reverted (price moved beyond slippage). Nothing but gas was spent — get a new quote.");
+      if (rc && rc.status !== "success") throw new Error("The swap reverted (the price moved beyond your slippage). Only gas was spent. Try again for a fresh quote.");
       setDone(hash);
-      setQuote(null);
+      setAmount("");
+      erc20Bal.refetch();
+      ethBal.refetch();
     });
 
-  if (!isConnected) {
-    return (
-      <div className="flex flex-col gap-3 rounded-2xl border border-sky-500/30 bg-sky-500/5 p-5">
-        <div className="text-sm text-gray-300">Connect a wallet on Base to swap at the best price across Base DEXes.</div>
-        <div className="flex flex-wrap gap-2">
+  const web = connectors.filter((c) => !/farcaster/i.test(c.id + c.name));
+  const live = quote && isConnected && !quoting;
+  const rate = quote?.buy.amount && Number(quote.sell.amount) > 0 ? Number(quote.buy.amount) / Number(quote.sell.amount) : null;
+  const risky = quote?.tokenSafety && quote.tokenSafety.riskLevel !== "low";
+
+  const cta = (() => {
+    if (busy) return { label: busy, onClick: undefined, disabled: true };
+    if (!isConnected) return { label: "Connect wallet", onClick: () => setConnectOpen((o) => !o), disabled: false };
+    if (!validAmount(amount)) return { label: "Enter an amount", onClick: undefined, disabled: true };
+    if (quoting) return { label: "Finding the best route…", onClick: undefined, disabled: true };
+    if (quoteError) return { label: "Try again", onClick: () => setNonce((n) => n + 1), disabled: false };
+    if (!live || !quote) return { label: "Swap", onClick: undefined, disabled: true };
+    if (quote.insufficientBalance) return { label: `Not enough ${quote.sell.symbol}`, onClick: undefined, disabled: true };
+    if (quote.needsApproval) return { label: `Approve ${quote.sell.symbol}`, onClick: approve, disabled: false };
+    return { label: risky ? "Swap anyway" : "Swap", onClick: swap, disabled: false };
+  })();
+
+  const pickerList = useMemo(() => BASE_PAGE_TOKENS.slice(), []);
+
+  return (
+    <div className="swap-card">
+      <div className="swap-card-head">
+        <div className="flex items-center gap-2">
+          <span className="swap-chain-chip"><span className="swap-chain-dot" aria-hidden="true" /> Base</span>
+          {isConnected ? (
+            <button type="button" className="swap-wallet-chip" onClick={() => disconnect()} title="Disconnect">
+              <Wallet size={13} aria-hidden="true" /> {address?.slice(0, 6)}…{address?.slice(-4)}
+              {chainId !== BASE_ID && <span className="text-[color:var(--warning)]"> · switch to Base</span>}
+            </button>
+          ) : null}
+        </div>
+        <div className="flex items-center gap-1">
+          <button type="button" className="swap-icon-btn" aria-label="Refresh quote" onClick={() => setNonce((n) => n + 1)} disabled={!validAmount(amount)}>
+            <RefreshCw size={15} className={quoting ? "animate-spin" : ""} aria-hidden="true" />
+          </button>
+          <button type="button" className="swap-icon-btn" aria-label="Slippage settings" aria-expanded={settings} onClick={() => setSettings((s) => !s)}>
+            <Settings2 size={15} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {settings && (
+        <div className="swap-settings">
+          <span>Max slippage</span>
+          <div className="flex gap-1">
+            {SLIPPAGES.map((s) => (
+              <button key={s} type="button" className={`swap-pill ${slippage === s ? "is-on" : ""}`} onClick={() => setSlippage(s)}>
+                {s / 100}%
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="swap-box">
+        <div className="swap-box-top">
+          <span>You pay</span>
+          {balance !== null && (
+            <span>
+              Balance {num(balance)}{" "}
+              <button type="button" className="swap-max" onClick={setMax}>MAX</button>
+            </span>
+          )}
+        </div>
+        <div className="swap-box-row">
+          <input
+            className="swap-amount"
+            inputMode="decimal"
+            placeholder="0"
+            aria-label={`Amount of ${sell} to pay`}
+            value={amount}
+            onChange={(e) => setAmount(e.target.value.replace(",", ".").replace(/[^\d.]/g, ""))}
+          />
+          <button type="button" className="swap-token-btn" onClick={() => setPicker("sell")} aria-label={`Pay with ${sell}, change token`}>
+            <TokenMark sym={sell} /> {sell} <ChevronDown size={15} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      <div className="swap-flip-wrap">
+        <button type="button" className="swap-flip" onClick={flip} aria-label="Switch pay and receive tokens">
+          <ArrowDown size={17} aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="swap-box">
+        <div className="swap-box-top">
+          <span>You receive</span>
+          {quote?.buy.minAmount && <span>at least {num(quote.buy.minAmount)}</span>}
+        </div>
+        <div className="swap-box-row">
+          <div className={`swap-amount swap-amount-out ${quoting ? "is-loading" : ""}`} aria-live="polite">
+            {quoting ? <span className="swap-skeleton" /> : quote?.buy.amount ? num(quote.buy.amount, 8) : "0"}
+          </div>
+          <button type="button" className="swap-token-btn" onClick={() => setPicker("buy")} aria-label={`Receive ${buy}, change token`}>
+            <TokenMark sym={buy} /> {buy} <ChevronDown size={15} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {quote && rate !== null && (
+        <div className="swap-summary">
+          <button type="button" className="swap-summary-row" onClick={() => setDetails((d) => !d)} aria-expanded={details}>
+            <span>
+              1 {quote.sell.symbol} = {num(rate)} {quote.buy.symbol}
+            </span>
+            <span className="flex items-center gap-2">
+              {risky ? (
+                <span className="badge badge-warning"><TriangleAlert size={11} aria-hidden="true" /> Risk {quote.tokenSafety?.riskLevel}</span>
+              ) : (
+                <span className="badge badge-success"><ShieldCheck size={11} aria-hidden="true" /> {quote.tokenSafety ? "Checked" : "Base major"}</span>
+              )}
+              <ChevronDown size={15} className={details ? "rotate-180 transition" : "transition"} aria-hidden="true" />
+            </span>
+          </button>
+          {details && (
+            <dl className="swap-details">
+              <div><dt>Minimum received</dt><dd>{num(quote.buy.minAmount)} {quote.buy.symbol}</dd></div>
+              <div><dt>Max slippage</dt><dd>{slippage / 100}%</dd></div>
+              <div><dt>Service fee</dt><dd>{quote.fees.integratorFeeBps / 100}%{quote.fees.integratorFee ? ` · ${quote.fees.integratorFee}` : ""}</dd></div>
+              {quote.fees.zeroExFee && <div><dt>Aggregator fee</dt><dd>{quote.fees.zeroExFee}</dd></div>}
+              {quote.fees.networkFeeEth && <div><dt>Network fee</dt><dd>≈ {num(quote.fees.networkFeeEth, 2)} ETH</dd></div>}
+              <div><dt>Token check</dt><dd>{quote.tokenSafety ? `risk ${quote.tokenSafety.riskLevel}` : "listed Base major"}</dd></div>
+              <div><dt>Routed by</dt><dd>{quote.router}</dd></div>
+              <div className="swap-route">
+                <dt>Route</dt>
+                <dd>
+                  {quote.route.map((r) => (
+                    <span key={r.source} className="swap-route-row">
+                      <span className="swap-route-bar"><span style={{ width: `${Math.max(4, r.sharePct)}%` }} /></span>
+                      <span>{pretty(r.source)}</span>
+                      <span className="font-mono text-[color:var(--muted)]">{r.sharePct}%</span>
+                    </span>
+                  ))}
+                </dd>
+              </div>
+            </dl>
+          )}
+        </div>
+      )}
+
+      {quoteError && <div className="swap-alert swap-alert-danger">{quoteError}</div>}
+      {risky && <div className="swap-alert swap-alert-warning">Our token check rates {quote?.buy.symbol} as {quote?.tokenSafety?.riskLevel} risk. Make sure you mean to buy it.</div>}
+
+      <button type="button" className="swap-cta" disabled={cta.disabled} onClick={cta.onClick}>
+        {cta.label}
+      </button>
+
+      {!isConnected && connectOpen && (
+        <div className="swap-connect">
           {web.map((c) => (
-            <button
-              key={c.uid}
-              type="button"
-              onClick={() => run("Connecting…", () => connectAsync({ connector: c, chainId: BASE_ID }))}
-              className="rounded-xl border border-base-line px-4 py-2 text-sm hover:border-sky-400"
-            >
-              {c.id === "injected" ? "Browser wallet (MetaMask, Rabby…)" : c.name}
+            <button key={c.uid} type="button" onClick={() => run("Connecting…", () => connectAsync({ connector: c, chainId: BASE_ID }))}>
+              <Wallet size={15} aria-hidden="true" /> {c.id === "injected" ? "Browser wallet (MetaMask, Rabby…)" : c.name}
             </button>
           ))}
         </div>
-        {busy && <div className="text-xs text-gray-400">{busy}</div>}
-        {error && <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">{error}</div>}
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-sky-500/30 bg-sky-500/5 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-400">
-        <span>
-          Wallet <code className="text-sky-200">{address?.slice(0, 6)}…{address?.slice(-4)}</code>
-          {chainId !== BASE_ID && <span className="text-amber-300"> · will switch to Base</span>}
-        </span>
-        <button type="button" onClick={() => disconnect()} className="hover:text-white">
-          Disconnect
-        </button>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <label className="flex flex-col gap-1 text-xs text-gray-400">
-          You sell
-          <select className={input} value={sell} onChange={(e) => pickSell(e.target.value)}>
-            {TOKENS.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-xs text-gray-400">
-          Amount
-          <input className={input} inputMode="decimal" placeholder="10" value={amount} onChange={(e) => (setAmount(e.target.value), setQuote(null))} />
-        </label>
-        <label className="flex flex-col gap-1 text-xs text-gray-400">
-          You buy
-          <select className={input} value={buy} onChange={(e) => pickBuy(e.target.value)}>
-            {TOKENS.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={flip} title="Swap direction" className="rounded-xl border border-base-line px-3 py-2 text-sm hover:border-sky-400">
-          ⇅ {buy} → {sell}
-        </button>
-        <button
-          type="button"
-          disabled={!!busy || !amount || sell === buy}
-          onClick={getQuote}
-          className="rounded-xl border border-sky-500/50 px-5 py-2 text-sm font-semibold hover:bg-sky-500/10 disabled:opacity-50"
-        >
-          Preview route
-        </button>
-      </div>
-
-      {quote && (
-        <div className="flex flex-col gap-3 rounded-xl border border-base-line bg-black/40 p-4 text-sm">
-          <div>
-            {quote.sell.amount} {quote.sell.symbol} →{" "}
-            <strong className="text-emerald-300">
-              {Number(quote.buy.amount).toPrecision(6)} {quote.buy.symbol}
-            </strong>{" "}
-            <span className="text-xs text-gray-500">(at least {Number(quote.buy.minAmount).toPrecision(6)})</span>
-          </div>
-          <div>
-            <div className="label mb-1">Route</div>
-            <div className="flex flex-col gap-1">
-              {quote.route.map((r) => (
-                <div key={r.source} className="flex items-center gap-2 text-xs">
-                  <div className="h-2 rounded bg-sky-400/70" style={{ width: `${Math.max(4, r.sharePct)}%` }} />
-                  <span className="text-gray-300">{pretty(r.source)}</span>
-                  <span className="font-mono text-gray-500">{r.sharePct}%</span>
-                </div>
-              ))}
-            </div>
-            <div className="mt-1 text-[11px] text-gray-500">Found by 0x across Base DEXes for the best price at this size.</div>
-          </div>
-          <div className="text-xs text-gray-400">
-            Fees: service {quote.fees.integratorFeeBps / 100}%{quote.fees.integratorFee ? ` (${quote.fees.integratorFee})` : ""}
-            {quote.fees.zeroExFee ? ` · 0x ${quote.fees.zeroExFee}` : ""}
-            {quote.fees.networkFeeEth ? ` · network ≈ ${Number(quote.fees.networkFeeEth).toPrecision(2)} ETH` : ""}
-          </div>
-          {quote.tokenSafety && quote.tokenSafety.riskLevel !== "low" && (
-            <div className="text-xs text-amber-200">Token check: risk {quote.tokenSafety.riskLevel}</div>
-          )}
-          {quote.insufficientBalance ? (
-            <div className="text-xs text-rose-200">Your wallet does not hold enough {quote.sell.symbol} for this amount.</div>
-          ) : quote.needsApproval ? (
-            <button type="button" disabled={!!busy} onClick={approve} className="w-fit rounded-xl bg-sky-500 px-5 py-2 text-sm font-semibold text-black disabled:opacity-50">
-              1. Approve {quote.sell.amount} {quote.sell.symbol}
-            </button>
-          ) : (
-            <button type="button" disabled={!!busy} onClick={swap} className="w-fit rounded-xl bg-emerald-500 px-5 py-2 text-sm font-semibold text-black disabled:opacity-50">
-              Swap
-            </button>
-          )}
-        </div>
       )}
 
-      {busy && <div className="text-xs text-gray-400">{busy}</div>}
-      {error && <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">{error}</div>}
+      {error && <div className="swap-alert swap-alert-danger">{error}</div>}
       {done && (
-        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
-          Swapped.{" "}
+        <div className="swap-alert swap-alert-success">
+          <Check size={14} aria-hidden="true" /> Swapped.{" "}
           <a className="underline" href={`https://basescan.org/tx/${done}`} target="_blank" rel="noreferrer">
-            View on BaseScan ↗
+            View on BaseScan <ExternalLink size={11} className="inline" aria-hidden="true" />
           </a>
         </div>
       )}
+
+      {picker && (
+        <div className="swap-modal" role="dialog" aria-modal="true" aria-label="Select a token" onClick={() => setPicker(null)}>
+          <TokenPicker
+            list={pickerList}
+            current={picker === "sell" ? sell : buy}
+            onPick={(v) => pick(picker, v)}
+            onClose={() => setPicker(null)}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TokenPicker({ list, current, onPick, onClose }: { list: Sym[]; current: Sym; onPick: (v: Sym) => void; onClose: () => void }) {
+  const [q, setQ] = useState("");
+  const shown = list.filter((s) => (s + BASE_PAGE_TOKEN_INFO[s].name).toLowerCase().includes(q.trim().toLowerCase()));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="swap-picker" onClick={(e) => e.stopPropagation()}>
+      <div className="swap-picker-head">
+        <strong>Select a token</strong>
+        <button type="button" className="swap-icon-btn" aria-label="Close token list" onClick={onClose}>
+          <X size={16} aria-hidden="true" />
+        </button>
+      </div>
+      <label className="swap-search">
+        <Search size={15} aria-hidden="true" />
+        <input autoFocus placeholder="Search name or symbol" aria-label="Search tokens" value={q} onChange={(e) => setQ(e.target.value)} />
+      </label>
+      <div className="swap-chips">
+        {(["ETH", "USDC", "cbBTC", "AERO"] as Sym[]).map((s) => (
+          <button key={s} type="button" className="swap-pill" onClick={() => onPick(s)}>
+            <TokenMark sym={s} size={18} /> {s}
+          </button>
+        ))}
+      </div>
+      <ul className="swap-token-list">
+        {shown.map((s) => (
+          <li key={s}>
+            <button type="button" onClick={() => onPick(s)} className={s === current ? "is-current" : ""}>
+              <TokenMark sym={s} size={34} />
+              <span className="flex flex-col items-start">
+                <strong>{s}</strong>
+                <small>{BASE_PAGE_TOKEN_INFO[s].name}</small>
+              </span>
+              {s === current && <Check size={16} className="ml-auto" aria-hidden="true" />}
+            </button>
+          </li>
+        ))}
+        {shown.length === 0 && <li className="swap-empty">No token matches. Agents can swap any Base token through the base-swap API.</li>}
+      </ul>
     </div>
   );
 }

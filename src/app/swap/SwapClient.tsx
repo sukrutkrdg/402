@@ -209,8 +209,8 @@ export default function SwapClient() {
   }
 
   return (
-    <form onSubmit={getQuote} className="flex flex-col gap-4 rounded-2xl border border-base-line bg-black/30 p-5">
-      <div className="grid gap-3 sm:grid-cols-3">
+    <form onSubmit={getQuote} className="flex flex-col gap-4">
+      <div className="grid gap-3">
         <label className="flex flex-col gap-1 text-xs text-gray-400">
           You pay
           <select className={input} value={from} onChange={(e) => setFrom(e.target.value)}>
@@ -241,7 +241,7 @@ export default function SwapClient() {
         <input className={input} placeholder="used only if the swap cannot complete" value={refundTo} onChange={(e) => setRefundTo(e.target.value)} required />
       </label>
       {error && <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">{error}</div>}
-      <button disabled={busy} className="w-fit rounded-xl bg-teal-500 px-5 py-2 text-sm font-semibold text-black hover:bg-teal-400 disabled:opacity-50">
+      <button disabled={busy} className="swap-cta">
         {busy ? "Getting a quote…" : "Get deposit address"}
       </button>
     </form>
