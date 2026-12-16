@@ -1,5 +1,6 @@
 import type { ServiceDef } from "./types";
 import { solTokenVerdict } from "../sol-token-verdict";
+import { solSafeSwap } from "../sol-safe-swap";
 import {
   solPreTradeGate,
   solTokenRisk,
@@ -21,6 +22,28 @@ import {
 const MINT_PARAM = [{ name: "mint", label: "Solana SPL mint address", placeholder: "e.g. DezXAZ8z…pPB263", required: true }];
 
 export const SOLANA_SERVICES: ServiceDef[] = [
+  {
+    id: "sol-safe-swap",
+    name: "Solana Safe Swap",
+    tagline: "Check, then swap on Solana — verdict, your policy and a guarded Jupiter transaction",
+    description:
+      "Check, then swap on Solana in one call. Runs sol-token-verdict on the token you buy, applies your policy (minVerdict, maxTradeUsd, maxSlippageBps, allowTokens), then returns Jupiter's best route as an unsigned transaction after decoding it: you pay the fee, only Jupiter and system programs run, exactly the amount and mints asked. GO carries the transaction; STOP names the failed rule. Ed25519-signed. We never hold funds.",
+    price: "$0.04",
+    icon: "◎",
+    category: "Solana",
+    params: [
+      { name: "sell", label: "Token you sell (SOL, USDC, USDT or a mint)", placeholder: "USDC", required: true },
+      { name: "buy", label: "Token you buy (SOL, USDC, USDT or a mint)", placeholder: "SOL", required: true },
+      { name: "amount", label: "Amount you sell", placeholder: "10", required: true },
+      { name: "taker", label: "Your Solana wallet (signs the swap)", placeholder: "base58 address", required: true },
+      { name: "minVerdict", label: "Weakest verdict you accept (default CAUTION)", placeholder: "SAFE | CAUTION | UNKNOWN" },
+      { name: "maxTradeUsd", label: "Largest trade in USD (optional)", placeholder: "500" },
+      { name: "maxSlippageBps", label: "Largest slippage you accept, bps (optional)", placeholder: "100" },
+      { name: "allowTokens", label: "Only these tokens, comma-separated (optional)", placeholder: "USDC,SOL" },
+      { name: "slippage", label: "Slippage in bps (optional, default 100)", placeholder: "100" },
+    ],
+    handler: solSafeSwap,
+  },
   {
     id: "sol-token-verdict",
     name: "Solana Token Verdict",

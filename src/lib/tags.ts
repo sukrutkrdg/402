@@ -122,6 +122,7 @@ const SERVICE_TAGS: Record<string, string[]> = {
   "near-token-holders": ["near", "nep-141", "holders", "concentration", "whale-watch"],
   "base-swap": ["base", "swap", "dex-aggregator", "0x", "execution"],
   "safe-swap": ["base", "swap", "dex-aggregator", "execution", "token-safety", "policy", "guardrails"],
+  "sol-safe-swap": ["solana", "swap", "jupiter", "execution", "token-safety", "policy", "guardrails"],
   "near-swap": ["near", "near-intents", "swap", "cross-chain", "execution"],
   "near-swap-status": ["near", "near-intents", "swap", "status", "tracking"],
   "near-staking-yields": ["near", "staking", "liquid-staking", "yield", "apy"],
