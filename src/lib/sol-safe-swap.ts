@@ -65,14 +65,20 @@ export function solSwapFeeBps(): number {
   return Number.isInteger(v) && v >= 0 && v <= 100 ? v : 30;
 }
 
-async function usdcFeeAccount(owner: string): Promise<string> {
+const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+
+/** The associated token account of owner for mint, under the given token program. */
+export async function ataOf(owner: string, mint: string, program = TOKEN_PROGRAM): Promise<string> {
   const e = getAddressEncoder();
   const [ata] = await getProgramDerivedAddress({
     programAddress: "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL" as Address,
-    seeds: [e.encode(owner as Address), e.encode("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" as Address), e.encode(SOL_MAJORS.USDC.mint as Address)],
+    seeds: [e.encode(owner as Address), e.encode(program as Address), e.encode(mint as Address)],
   });
   return ata;
 }
+
+const usdcFeeAccount = (owner: string) => ataOf(owner, SOL_MAJORS.USDC.mint);
 
 function resolve(t: string): { key: string | null; mint: string } {
   const q = t.trim();
@@ -98,7 +104,7 @@ const fmt = (raw: string, d: number) => {
 };
 
 /** Decode an unsigned versioned transaction and check who pays and which programs run. */
-export function guardSolanaTransaction(b64: string, taker: string): Check[] {
+export function guardSolanaTransaction(b64: string, taker: string, payoutAccounts: string[] = []): Check[] {
   const bytes = getBase64Encoder().encode(b64);
   const tx = getTransactionDecoder().decode(bytes);
   const msg = getCompiledTransactionMessageDecoder().decode(tx.messageBytes);
@@ -111,6 +117,15 @@ export function guardSolanaTransaction(b64: string, taker: string): Check[] {
     { rule: "you pay the fee", ok: keys[0] === taker, detail: `fee payer ${keys[0]}` },
     { rule: "only Jupiter and system programs", ok: foreign.length === 0, detail: foreign.length ? `unexpected: ${[...new Set(foreign)].join(", ")}` : `${new Set(programs).size} programs, all known` },
     { rule: "calls Jupiter", ok: programs.includes("JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"), detail: "Jupiter v6" },
+    ...(payoutAccounts.length
+      ? [
+          {
+            rule: "output lands in your own token account",
+            ok: payoutAccounts.some((a) => keys.includes(a)),
+            detail: payoutAccounts.some((a) => keys.includes(a)) ? "the taker's account for the token bought is the destination" : "the taker's token account for the token bought is not in the transaction",
+          },
+        ]
+      : []),
   ];
 }
 
@@ -208,7 +223,7 @@ export async function solSafeSwap(params: Record<string, string>) {
   checks.push(
     { rule: "sells exactly the amount asked", ok: quote.inAmount === inAmount.toString(), detail: `route sells ${fmt(quote.inAmount, sellDecimals)}` },
     { rule: "between the tokens asked", ok: quote.inputMint === sell.mint && quote.outputMint === buy.mint, detail: `${quote.inputMint} → ${quote.outputMint}` },
-    ...guardSolanaTransaction(swap.swapTransaction, taker),
+    ...guardSolanaTransaction(swap.swapTransaction, taker, await Promise.all([ataOf(taker, buy.mint), ataOf(taker, buy.mint, TOKEN_2022)])),
   );
   const bad = checks.filter((c) => !c.ok);
   if (bad.length) return stop(`transaction guard: ${bad.map((c) => `${c.rule} (${c.detail})`).join("; ")}`);

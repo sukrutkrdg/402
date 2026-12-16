@@ -22,7 +22,7 @@ const quote = (over: Record<string, unknown> = {}) => ({
   buy: { symbol: "X", address: TOKEN, amount: "5", minAmount: "4.9" },
   needsApproval: null,
   insufficientBalance: false,
-  transaction: { chainId: 8453, from: TAKER, to: AH, data: "0xabc", value: "0", gas: null },
+  transaction: { chainId: 8453, from: TAKER, to: AH, data: `0x2213bc0b${"0".repeat(24)}${TAKER.slice(2)}`, value: "0", gas: null },
   ...over,
 });
 
@@ -107,5 +107,17 @@ describe("safe-swap", () => {
   it("rejects bad input", async () => {
     await expect(safeSwap({ sell: "USDC", buy: TOKEN, amount: "0", taker: TAKER })).rejects.toThrow(/amount/);
     await expect(safeSwap({ sell: "USDC", buy: TOKEN, amount: "1", taker: "nope" })).rejects.toThrow(/taker/);
+  });
+});
+
+describe("safe-swap payout guard", () => {
+  it("STOP: calldata that pays someone else is refused", async () => {
+    verdictMock.mockResolvedValue({ verdict: "SAFE", confidence: "high", reasons: [], recommendedMaxSizeUsd: null });
+    swapMock.mockResolvedValueOnce(
+      quote({ transaction: { chainId: 8453, from: TAKER, to: AH, data: `0x2213bc0b${"0".repeat(24)}${"ab".repeat(20)}`, value: "0", gas: null } }),
+    );
+    const r = await safeSwap({ sell: "USDC", buy: TOKEN, amount: "10", taker: TAKER });
+    expect(r.decision).toBe("STOP");
+    expect(r.reason).toMatch(/pays out to your wallet/);
   });
 });

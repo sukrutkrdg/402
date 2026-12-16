@@ -47,3 +47,16 @@ describe.skipIf(!LIVE)("sol-safe-swap against Jupiter (LIVE=1)", () => {
     expect((r as { transaction: { data: string } }).transaction.data.length).toBeGreaterThan(200);
   }, 30000);
 });
+
+describe.skipIf(!LIVE)("sol-safe-swap payout guard (LIVE=1)", () => {
+  for (const [sell, buy] of [["USDC", "SOL"], ["SOL", "USDC"], ["USDC", "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"]]) {
+    it(`${sell} → ${buy}: output goes to the taker's own account`, async () => {
+      verdictMock.mockResolvedValue({ verdict: "SAFE", confidence: "high", reasons: [], recommendedMaxSizeUsd: null });
+      const r = await solSafeSwap({ sell, buy, amount: sell === "SOL" ? "0.1" : "10", taker: TAKER });
+      const c = (r.checks as { rule: string; ok: boolean; detail: string }[]).find((x) => x.rule.startsWith("output lands"));
+      console.log(sell, buy, r.decision, c);
+      expect(c?.ok).toBe(true);
+      expect(r.decision).toBe("GO");
+    }, 30000);
+  }
+});
