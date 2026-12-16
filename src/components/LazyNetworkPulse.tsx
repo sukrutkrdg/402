@@ -12,9 +12,9 @@ function PulsePlaceholder() {
       </div>
       <div className="pulse-placeholder-body" />
       <div className="pulse-foot">
-        <div><b>01</b><span>call</span></div>
-        <div><b>402</b><span>price</span></div>
-        <div><b><Check size={12} aria-hidden="true" /></b><span>proof</span></div>
+        <div><b>1,284</b><span>calls · demo</span></div>
+        <div><b>$0.03</b><span>USDC per call</span></div>
+        <div><b className="pulse-verdict"><Check size={12} aria-hidden="true" /> SAFE</b><span>ed25519 signed</span></div>
       </div>
     </div>
   );
