@@ -12,7 +12,8 @@
  * rule and carries none. We never hold funds or keys.
  */
 
-import { getBase64Encoder, getCompiledTransactionMessageDecoder, getTransactionDecoder } from "@solana/kit";
+import { getAddressEncoder, getBase64Encoder, getCompiledTransactionMessageDecoder, getProgramDerivedAddress, getTransactionDecoder, type Address } from "@solana/kit";
+import { getSolanaPayTo } from "./config";
 import { readSplMint } from "./solana/token-reads";
 import { solTokenVerdict } from "./sol-token-verdict";
 
@@ -52,6 +53,25 @@ interface JupQuote {
   priceImpactPct?: string;
   routePlan?: { swapInfo?: { label?: string }; percent?: number }[];
   error?: string;
+}
+
+/**
+ * Our fee on a Solana swap: Jupiter's platform fee, paid into the USDC token
+ * account of our Solana payout wallet. Only on a route with USDC on one side —
+ * that account exists; any other mint would need one we have not created.
+ */
+export function solSwapFeeBps(): number {
+  const v = Number(process.env.SOL_SWAP_FEE_BPS ?? 30);
+  return Number.isInteger(v) && v >= 0 && v <= 100 ? v : 30;
+}
+
+async function usdcFeeAccount(owner: string): Promise<string> {
+  const e = getAddressEncoder();
+  const [ata] = await getProgramDerivedAddress({
+    programAddress: "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL" as Address,
+    seeds: [e.encode(owner as Address), e.encode("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" as Address), e.encode(SOL_MAJORS.USDC.mint as Address)],
+  });
+  return ata;
 }
 
 function resolve(t: string): { key: string | null; mint: string } {
@@ -165,14 +185,21 @@ export async function solSafeSwap(params: Record<string, string>) {
   if (failed.length) return stop(failed.map((c) => `${c.rule}: ${c.detail}`).join("; "));
 
   const inAmount = toBaseUnits(amount, sellDecimals);
-  const qRes = await fetch(`${JUP}/quote?inputMint=${sell.mint}&outputMint=${buy.mint}&amount=${inAmount}&slippageBps=${slippage}`, { signal: AbortSignal.timeout(10000) });
+  const payTo = getSolanaPayTo();
+  const usdcLeg = sell.mint === SOL_MAJORS.USDC.mint || buy.mint === SOL_MAJORS.USDC.mint;
+  const feeBps = payTo && usdcLeg ? solSwapFeeBps() : 0;
+  const feeAccount = feeBps ? await usdcFeeAccount(payTo) : null;
+  const qRes = await fetch(
+    `${JUP}/quote?inputMint=${sell.mint}&outputMint=${buy.mint}&amount=${inAmount}&slippageBps=${slippage}${feeBps ? `&platformFeeBps=${feeBps}` : ""}`,
+    { signal: AbortSignal.timeout(10000) },
+  );
   const quote = (await qRes.json().catch(() => ({}))) as JupQuote;
   if (!qRes.ok || !quote.outAmount) throw new Error(`No route: Jupiter found no route for ${params.sell} → ${params.buy} at this size — not charged`);
 
   const sRes = await fetch(`${JUP}/swap`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ quoteResponse: quote, userPublicKey: taker, wrapAndUnwrapSol: true, dynamicComputeUnitLimit: true }),
+    body: JSON.stringify({ quoteResponse: quote, userPublicKey: taker, wrapAndUnwrapSol: true, dynamicComputeUnitLimit: true, ...(feeAccount ? { feeAccount } : {}) }),
     signal: AbortSignal.timeout(15000),
   });
   const swap = (await sRes.json().catch(() => ({}))) as { swapTransaction?: string; lastValidBlockHeight?: number; simulationError?: unknown };
@@ -198,6 +225,7 @@ export async function solSafeSwap(params: Record<string, string>) {
       minBuyAmount: fmt(quote.otherAmountThreshold, buyDecimals),
       priceImpactPct: quote.priceImpactPct != null ? Number(quote.priceImpactPct) : null,
       route: (quote.routePlan ?? []).map((r) => ({ source: r.swapInfo?.label ?? "?", sharePct: r.percent ?? null })),
+      fees: { serviceFeeBps: feeBps, note: feeBps ? "x402 Bazaar's fee, inside the route (USDC leg); already reflected in buyAmount" : "no service fee on this route" },
       simulationError: swap.simulationError ?? null,
     },
     transaction: { encoding: "base64", versioned: true, data: swap.swapTransaction, lastValidBlockHeight: swap.lastValidBlockHeight ?? null },
