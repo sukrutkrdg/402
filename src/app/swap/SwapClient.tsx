@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { ArrowDown } from "lucide-react";
 import { NEAR_PAGE_ASSETS } from "@/lib/swap-page-tokens";
 
 /** Common pairs; the server resolves `SYMBOL@chain` against NEAR Intents' list. */
@@ -42,12 +43,12 @@ function Copy({ label, value }: { label: string; value: string }) {
   const [ok, setOk] = useState(false);
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs uppercase tracking-wide text-gray-500">{label}</span>
+      <span className="text-xs font-medium text-[color:var(--muted)]">{label}</span>
       <div className="flex flex-wrap items-center gap-2">
-        <code className="min-w-0 flex-1 break-all rounded-xl border border-base-line bg-black/60 p-3 text-[13px] text-sky-200">{value}</code>
+        <code className="xc-code">{value}</code>
         <button
           type="button"
-          className="rounded-xl border border-base-line px-4 py-2 text-sm hover:border-emerald-400"
+          className="xc-btn"
           onClick={() => {
             navigator.clipboard.writeText(value).then(() => {
               setOk(true);
@@ -148,99 +149,102 @@ export default function SwapClient() {
     }
   }
 
-  const input = "w-full rounded-xl border border-base-line bg-black/50 px-3 py-2 text-sm outline-none focus:border-teal-400";
+  const label = (v: string) => ASSETS.find((a) => a.v === v)?.label ?? v;
+  const sym = (v: string) => label(v).split(" · ")[0];
+  const chainName = (v: string) => label(v).split(" · ")[1] ?? "NEAR";
 
   if (quote) {
     const fresh = quote.deposit.chain === "near" && /^[0-9a-f]{64}$/.test(quote.deposit.address);
     if (expired) {
       return (
-        <div className="flex flex-col gap-4 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-5">
-          <div className="text-sm text-amber-200">
-            This quote expired on {new Date(quote.deposit.sendBefore).toLocaleString()} and nothing was deposited. Do not send to its
-            address — get a new quote.
+        <div className="flex flex-col gap-3">
+          <div className="swap-alert swap-alert-warning">
+            This quote expired on {new Date(quote.deposit.sendBefore).toLocaleString()} and nothing was deposited. Do not send to its address — get a new quote.
           </div>
-          <button type="button" onClick={reset} className="w-fit rounded-xl border border-base-line px-4 py-2 text-sm hover:border-teal-400">
-            New swap
-          </button>
+          <button type="button" onClick={reset} className="swap-cta">New swap</button>
         </div>
       );
     }
+    const st = status?.status ?? "PENDING_DEPOSIT";
     return (
-      <div className="flex flex-col gap-4 rounded-2xl border border-teal-500/30 bg-teal-500/5 p-5">
-        <div className="text-sm text-gray-300">
-          Send <strong className="text-white">exactly {quote.deposit.amount} {quote.deposit.asset}</strong> on{" "}
-          <strong className="text-white">{quote.deposit.chain}</strong> from your own wallet. You get about{" "}
-          <strong className="text-emerald-300">
+      <div className="flex flex-col gap-3">
+        <div className="swap-box">
+          <div className="swap-box-top"><span>You send</span><span>on {quote.deposit.chain}</span></div>
+          <div className="xc-big">{quote.deposit.amount} {quote.deposit.asset}</div>
+        </div>
+        <div className="swap-box">
+          <div className="swap-box-top"><span>You receive about</span><span>on {quote.to.chain}</span></div>
+          <div className="xc-big xc-good">
             {Number(quote.amountOut).toPrecision(6)} {quote.to.symbol}
-          </strong>{" "}
-          on {quote.to.chain}
-          {quote.amountOutUsd !== null ? ` (≈ $${quote.amountOutUsd.toFixed(2)})` : ""}, at least {Number(quote.minAmountOut).toPrecision(6)}.
+            {quote.amountOutUsd !== null && <small> ≈ ${quote.amountOutUsd.toFixed(2)}</small>}
+          </div>
+          <div className="text-xs text-[color:var(--muted)]">at least {Number(quote.minAmountOut).toPrecision(6)} {quote.to.symbol}</div>
         </div>
-        <div className="text-xs text-gray-400">
-          Route: NEAR Intents — market makers compete to fill this swap; the best offer wins and is locked in this quote.
-        </div>
-        <Copy label="Deposit address" value={quote.deposit.address} />
+        <Copy label="Deposit address — send exactly the amount above" value={quote.deposit.address} />
         {quote.deposit.memo && <Copy label="Memo (required)" value={quote.deposit.memo} />}
-        <ul className="list-disc pl-5 text-xs text-gray-400">
+        <ul className="xc-notes">
           <li>Send before {new Date(quote.deposit.sendBefore).toLocaleString()}. Late or short deposits are refunded to your refund address.</li>
           <li>Send from a wallet you control, not an exchange withdrawal — exchanges deduct a fee and the deposit arrives short.</li>
           {fresh && <li>If your NEAR wallet says “account does not exist”, send 0.01 NEAR to the address first, then the {quote.deposit.asset}.</li>}
-          <li>Includes a {quote.distributionFeeBps / 100}% service fee{quote.timeEstimateSec ? ` · usually done in ~${quote.timeEstimateSec}s after the deposit` : ""}.</li>
+          <li>Route: NEAR Intents — market makers compete; the best offer is locked in this quote. Includes a {quote.distributionFeeBps / 100}% service fee{quote.timeEstimateSec ? ` · usually done ~${quote.timeEstimateSec}s after the deposit` : ""}.</li>
         </ul>
         {quote.tokenSafety && quote.tokenSafety.verdict !== "GO" && (
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-            Token check: {quote.tokenSafety.verdict} — {quote.tokenSafety.reasons.join(" ")}
-          </div>
+          <div className="swap-alert swap-alert-warning">Token check: {quote.tokenSafety.verdict} — {quote.tokenSafety.reasons.join(" ")}</div>
         )}
-        <div className="rounded-xl border border-base-line bg-black/40 p-3 text-sm">
-          <span className="text-gray-500">Status: </span>
-          <strong className={status?.status === "SUCCESS" ? "text-emerald-300" : "text-white"}>{status?.status ?? "checking…"}</strong>
-          {status?.meaning && <span className="text-gray-400"> — {status.meaning}</span>}
-          {status?.refunded && status.refunded !== "0" && <div className="text-xs text-amber-200">Refunded {status.refunded}{status.refundReason ? ` (${status.refundReason})` : ""}</div>}
+        <div className={`xc-status ${st === "SUCCESS" ? "is-done" : ""}`} aria-live="polite">
+          <span className="xc-dot" aria-hidden="true" />
+          <span>
+            <strong>{status?.status ?? "Waiting for your deposit…"}</strong>
+            {status?.meaning && <> — {status.meaning}</>}
+          </span>
+          {status?.refunded && status.refunded !== "0" && <div className="w-full text-xs">Refunded {status.refunded}{status.refundReason ? ` (${status.refundReason})` : ""}</div>}
           {status?.destinationTxs?.map((t) => (
-            <div key={t} className="break-all text-xs text-sky-300">{t}</div>
+            <div key={t} className="w-full break-all font-mono text-xs">{t}</div>
           ))}
         </div>
-        <button type="button" onClick={reset} className="w-fit rounded-xl border border-base-line px-4 py-2 text-sm hover:border-teal-400">
-          {status?.done ? "New swap" : "Start over"}
-        </button>
+        <button type="button" onClick={reset} className="xc-btn self-start">{status?.done ? "New swap" : "Start over"}</button>
       </div>
     );
   }
 
   return (
-    <form onSubmit={getQuote} className="flex flex-col gap-4">
-      <div className="grid gap-3">
-        <label className="flex flex-col gap-1 text-xs text-gray-400">
-          You pay
-          <select className={input} value={from} onChange={(e) => setFrom(e.target.value)}>
+    <form onSubmit={getQuote} className="flex flex-col gap-2">
+      <div className="swap-box">
+        <div className="swap-box-top"><span>You pay</span><span>{chainName(from)}</span></div>
+        <div className="swap-box-row">
+          <input className="swap-amount" inputMode="decimal" placeholder="0" aria-label="Amount to pay" value={amount} onChange={(e) => setAmount(e.target.value.replace(",", ".").replace(/[^\d.]/g, ""))} required />
+          <select className="xc-select" aria-label="Asset you pay" value={from} onChange={(e) => setFrom(e.target.value)}>
             {ASSETS.map((a) => (
               <option key={a.v} value={a.v}>{a.label}</option>
             ))}
           </select>
-        </label>
-        <label className="flex flex-col gap-1 text-xs text-gray-400">
-          Amount
-          <input className={input} inputMode="decimal" placeholder="100" value={amount} onChange={(e) => setAmount(e.target.value)} required />
-        </label>
-        <label className="flex flex-col gap-1 text-xs text-gray-400">
-          You get
-          <select className={input} value={to} onChange={(e) => setTo(e.target.value)}>
-            {ASSETS.map((a) => (
-              <option key={a.v} value={a.v}>{a.label}</option>
-            ))}
-          </select>
-        </label>
+        </div>
       </div>
-      <label className="flex flex-col gap-1 text-xs text-gray-400">
-        Receive at — your address on the chain you get
-        <input className={input} placeholder="alice.near · 0x… · bc1…" value={recipient} onChange={(e) => setRecipient(e.target.value)} required />
+      <div className="swap-flip-wrap">
+        <button type="button" className="swap-flip" aria-label="Switch pay and receive" onClick={() => { setFrom(to); setTo(from); }}>
+          <ArrowDown size={17} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="swap-box">
+        <div className="swap-box-top"><span>You receive</span><span>{chainName(to)}</span></div>
+        <div className="swap-box-row">
+          <div className="swap-amount swap-amount-out">{sym(to)}</div>
+          <select className="xc-select" aria-label="Asset you receive" value={to} onChange={(e) => setTo(e.target.value)}>
+            {ASSETS.map((a) => (
+              <option key={a.v} value={a.v}>{a.label}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <label className="xc-field">
+        <span>Receive at — your address on {chainName(to)}</span>
+        <input placeholder="alice.near · 0x… · bc1… · base58" value={recipient} onChange={(e) => setRecipient(e.target.value.trim())} required />
       </label>
-      <label className="flex flex-col gap-1 text-xs text-gray-400">
-        Refund to — your address on the chain you pay from
-        <input className={input} placeholder="used only if the swap cannot complete" value={refundTo} onChange={(e) => setRefundTo(e.target.value)} required />
+      <label className="xc-field">
+        <span>Refund to — your address on {chainName(from)}</span>
+        <input placeholder="used only if the swap cannot complete" value={refundTo} onChange={(e) => setRefundTo(e.target.value.trim())} required />
       </label>
-      {error && <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">{error}</div>}
+      {error && <div className="swap-alert swap-alert-danger">{error}</div>}
       <button disabled={busy} className="swap-cta">
         {busy ? "Getting a quote…" : "Get deposit address"}
       </button>

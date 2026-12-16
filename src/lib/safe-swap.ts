@@ -196,11 +196,15 @@ export async function safeSwap(params: Record<string, string>) {
     };
   }
   if (quote.insufficientBalance) {
+    // The price is still worth showing; the transaction is not (it would revert).
+    const { transaction: _unsendable, ...preview } = quote;
+    void _unsendable;
     return {
       decision: "STOP" as const,
       reason: `wallet holds less than ${quote.sell.amount} ${quote.sell.symbol}`,
       ...base,
       checks,
+      quotePreview: preview,
       transaction: null,
       checkedAt: new Date().toISOString(),
     };
