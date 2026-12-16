@@ -49,8 +49,9 @@ export default function SwapPage() {
         <div className="page-panel flex flex-col gap-2">
           <div className="page-section-title"><Bot size={17} aria-hidden="true" /> For agents</div>
           <p className="text-xs leading-relaxed text-gray-300">
-            The same swaps are paid API calls: <code className="codechip">GET /api/x402/base-swap</code> returns a ready-to-sign Base
-            transaction for any token, after a safety check. <code className="codechip">GET /api/x402/near-swap</code> does cross-chain.
+            One call checks, then swaps: <code className="codechip">GET /api/x402/safe-swap</code> runs the token verdict and your
+            policy, then returns a guarded, ready-to-sign Base transaction or a STOP with the reason. Owners can bind trading rules to
+            an agent&apos;s fleet token. Also <code className="codechip">base-swap</code> and <code className="codechip">near-swap</code> (cross-chain).
           </p>
         </div>
         <div className="page-panel flex flex-col gap-2">

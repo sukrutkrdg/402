@@ -340,3 +340,102 @@ export function childRefusalMessage(reason: ChildRefusal, spentTodayMills: numbe
       return { status: 402, error: "The balance this fleet token spends from has expired or was moved by recovery. Nothing was charged." };
   }
 }
+
+// ---------------------------------------------------------------- swap policy
+//
+// A parent can bind trading rules to a child: the weakest verdict it may buy,
+// the largest trade, the largest slippage and the tokens it may touch. The
+// rules live with the child (field `swap` on its record), so the agent holding
+// the child token cannot loosen them: on safe-swap they are merged into the
+// call, always toward the stricter side, and the unguarded base-swap is
+// refused for that child.
+
+export interface SwapPolicy {
+  minVerdict?: "SAFE" | "CAUTION" | "UNKNOWN";
+  maxTradeUsd?: number;
+  maxSlippageBps?: number;
+  allowTokens?: string[];
+}
+
+const VERDICT_RANK: Record<string, number> = { SAFE: 3, CAUTION: 2, UNKNOWN: 1, AVOID: 0 };
+
+/** Validate a swap policy body. null clears it. Throws FleetError(400) with the reason. */
+export function parseSwapPolicy(v: unknown): SwapPolicy | null {
+  if (v === null) return null;
+  if (!v || typeof v !== "object" || Array.isArray(v)) throw new FleetError("swapPolicy must be an object or null.", 400);
+  const b = v as Record<string, unknown>;
+  const out: SwapPolicy = {};
+  if (b.minVerdict !== undefined) {
+    const m = String(b.minVerdict).toUpperCase();
+    if (m !== "SAFE" && m !== "CAUTION" && m !== "UNKNOWN") throw new FleetError("swapPolicy.minVerdict is SAFE, CAUTION or UNKNOWN.", 400);
+    out.minVerdict = m;
+  }
+  if (b.maxTradeUsd !== undefined) {
+    const n = Number(b.maxTradeUsd);
+    if (!Number.isFinite(n) || n <= 0 || n > 10_000_000) throw new FleetError("swapPolicy.maxTradeUsd is a positive number of USD.", 400);
+    out.maxTradeUsd = n;
+  }
+  if (b.maxSlippageBps !== undefined) {
+    const n = Number(b.maxSlippageBps);
+    if (!Number.isInteger(n) || n < 1 || n > 1000) throw new FleetError("swapPolicy.maxSlippageBps is an integer from 1 to 1000.", 400);
+    out.maxSlippageBps = n;
+  }
+  if (b.allowTokens !== undefined) {
+    if (!Array.isArray(b.allowTokens) || b.allowTokens.length > MAX_ALLOW || b.allowTokens.some((t) => typeof t !== "string" || !t.trim() || t.length > 64)) {
+      throw new FleetError(`swapPolicy.allowTokens is an array of up to ${MAX_ALLOW} symbols or 0x addresses.`, 400);
+    }
+    out.allowTokens = (b.allowTokens as string[]).map((t) => t.trim().toLowerCase());
+  }
+  if (!Object.keys(out).length) throw new FleetError("swapPolicy needs at least one of minVerdict, maxTradeUsd, maxSlippageBps, allowTokens (or null to clear).", 400);
+  return out;
+}
+
+const SWAP_LUA = `
+if redis.call('HGET', KEYS[1], 'parent') ~= ARGV[1] then return 0 end
+redis.call('HSET', KEYS[1], 'swap', ARGV[2])
+return 1
+`;
+
+/** Set (or clear, with null) a child's swap policy. Effective on its next call. */
+export async function setChildSwapPolicy(parentHandle: string, childId: string, policy: SwapPolicy | null): Promise<void> {
+  if (!/^[0-9a-f]{24}$/.test(childId)) throw new FleetError("No such child.", 404);
+  const r = await kvEval<number>(SWAP_LUA, [recordKey(childId)], [parentHandle, policy ? JSON.stringify(policy) : ""]);
+  if (r === null) throw new FleetError("Fleet unavailable: storage did not confirm the change — retry.", 503);
+  if (Number(r) !== 1) throw new FleetError("No such child.", 404);
+}
+
+/** The swap policy bound to a credit token, or null (not a child, or no policy). Primary read. */
+export async function childSwapPolicy(token: string): Promise<SwapPolicy | null> {
+  const t = (token || "").trim();
+  if (!isCreditTokenShape(t)) return null;
+  const r = await kvEval<string | null>("return redis.call('HGET', KEYS[1], 'swap')", [recordKey(creditHandle(t))], []);
+  if (typeof r !== "string" || !r) return null;
+  try {
+    return JSON.parse(r) as SwapPolicy;
+  } catch {
+    return null;
+  }
+}
+
+/** Merge a bound policy into call params, always keeping the stricter value. */
+export function applySwapPolicy(params: Record<string, string>, p: SwapPolicy): Record<string, string> {
+  const out = { ...params };
+  if (p.minVerdict) {
+    const asked = (out.minVerdict || "CAUTION").toUpperCase();
+    out.minVerdict = (VERDICT_RANK[asked] ?? 0) >= VERDICT_RANK[p.minVerdict] ? asked : p.minVerdict;
+  }
+  const lower = (k: "maxTradeUsd" | "maxSlippageBps", cap: number | undefined) => {
+    if (cap === undefined) return;
+    const asked = Number(out[k]);
+    out[k] = String(Number.isFinite(asked) && asked > 0 ? Math.min(asked, cap) : cap);
+  };
+  lower("maxTradeUsd", p.maxTradeUsd);
+  lower("maxSlippageBps", p.maxSlippageBps);
+  if (p.allowTokens?.length) {
+    const asked = (out.allowTokens || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+    const merged = asked.length ? asked.filter((t) => p.allowTokens!.includes(t)) : p.allowTokens;
+    // An empty intersection must still refuse everything, not mean "no list".
+    out.allowTokens = merged.length ? merged.join(",") : "__none__";
+  }
+  return out;
+}

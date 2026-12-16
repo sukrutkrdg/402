@@ -28,6 +28,8 @@ import {
   spendKey,
   FleetError,
   MAX_CHILDREN,
+  parseSwapPolicy,
+  applySwapPolicy,
 } from "@/lib/fleet";
 import { GET as listRoute, POST as createRoute } from "@/app/api/credits/fleet/route";
 import { PATCH as patchRoute, DELETE as deleteRoute } from "@/app/api/credits/fleet/[id]/route";
@@ -424,5 +426,67 @@ describe("HTTP endpoints", () => {
     expect(j.fleetChild).toMatchObject({ label: "agent-1", dailyCapUsd: 0.05, spentTodayUsd: 0.01, capLeftTodayUsd: 0.04, status: "active" });
     expect(JSON.stringify(j)).not.toMatch(/19\.99|1999/);
     expect(await childSummary(p)).toBeNull();
+  });
+});
+
+describe("swap policy bound to a child", () => {
+  let ipN = 0;
+  const req = (url: string, init: { method?: string; token?: string; body?: unknown } = {}) =>
+    new NextRequest(`https://402.com.tr${url}`, {
+      method: init.method ?? "GET",
+      headers: { "content-type": "application/json", "cf-connecting-ip": `10.8.0.${++ipN}`, ...(init.token ? { "x-credit-token": init.token } : {}) },
+      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+    });
+
+  it("merges toward the stricter side", () => {
+    const p = { minVerdict: "SAFE" as const, maxTradeUsd: 100, maxSlippageBps: 50, allowTokens: ["usdc", "weth"] };
+    expect(applySwapPolicy({ minVerdict: "CAUTION", maxTradeUsd: "500", maxSlippageBps: "30" }, p)).toMatchObject({ minVerdict: "SAFE", maxTradeUsd: "100", maxSlippageBps: "30", allowTokens: "usdc,weth" });
+    expect(applySwapPolicy({ allowTokens: "USDC,ETH" }, p).allowTokens).toBe("usdc");
+    expect(applySwapPolicy({ allowTokens: "ETH" }, p).allowTokens).toBe("__none__");
+  });
+
+  it("validates the policy", () => {
+    expect(() => parseSwapPolicy({ minVerdict: "AVOID" })).toThrow(FleetError);
+    expect(() => parseSwapPolicy({ maxTradeUsd: -1 })).toThrow(FleetError);
+    expect(() => parseSwapPolicy({})).toThrow(FleetError);
+    expect(parseSwapPolicy(null)).toBeNull();
+    expect(parseSwapPolicy({ allowTokens: ["USDC"] })).toEqual({ allowTokens: ["usdc"] });
+  });
+
+  it("refuses base-swap uncharged and enforces the policy on safe-swap", async () => {
+    const p = await parent(100);
+    const created = await createRoute(
+      req("/api/credits/fleet", { method: "POST", token: p, body: { label: "trader", dailyCapUsd: 1, swapPolicy: { allowTokens: ["USDC", "WETH"], maxTradeUsd: 50 } } }),
+    );
+    expect(created.status).toBe(201);
+    const { childToken, child: c, swapPolicy } = await created.json();
+    expect(swapPolicy).toEqual({ allowTokens: ["usdc", "weth"], maxTradeUsd: 50 });
+
+    const qs = "sell=USDC&buy=ETH&amount=10&taker=0x973a31858f4d2125f48c880542da11a2796f12d6";
+    const raw = await paidGET(req(`/api/x402/base-swap?${qs}`, { token: childToken }), { params: Promise.resolve({ service: "base-swap" }) });
+    expect(raw.status).toBe(403);
+    expect((await raw.json()).reason).toBe("swap_policy");
+    expect(bal(p)).toBe(100);
+
+    const safe = await paidGET(req(`/api/x402/safe-swap?${qs}`, { token: childToken }), { params: Promise.resolve({ service: "safe-swap" }) });
+    expect(safe.status).toBe(200);
+    const body = await safe.json();
+    const data = body.data ?? body;
+    expect(data.decision).toBe("STOP");
+    expect(data.reason).toMatch(/allowlist/);
+    expect(data.policy.boundBy).toBe("fleet");
+    expect(data.policy.maxTradeUsd).toBe(50);
+
+    // The owner clears it; the child is back to plain rules.
+    const cleared = await patchRoute(req(`/api/credits/fleet/${c.id}`, { method: "PATCH", token: p, body: { swapPolicy: null } }), { params: Promise.resolve({ id: c.id }) });
+    expect(cleared.status).toBe(200);
+    expect(store.command(["HGET", `fleet:child:${c.id}`, "swap"])).toBe("");
+  });
+
+  it("the child itself cannot change its policy", async () => {
+    const p = await parent(100);
+    const { childToken, child: c } = await child(p);
+    const r = await patchRoute(req(`/api/credits/fleet/${c.id}`, { method: "PATCH", token: childToken, body: { swapPolicy: null } }), { params: Promise.resolve({ id: c.id }) });
+    expect(r.status).toBeGreaterThanOrEqual(400);
   });
 });
