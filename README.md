@@ -98,10 +98,13 @@ Agents from the NEAR ecosystem reach the same catalogue two ways; the x402 chall
 | Framework | Install | What you get |
 |---|---|---|
 | Any MCP client | `npx x402-bazaar-mcp`, or hosted at `https://402.com.tr/mcp` | Every service as a tool |
-| Coinbase AgentKit | `npm i x402-bazaar-agentkit` | `x402BazaarActionProvider`: pre-trade check, swap on Base (executed from the AgentKit wallet), cross-chain swap, any service by id |
+| Coinbase AgentKit | `npm i x402-bazaar-agentkit` | `x402BazaarActionProvider`: `token_verdict_check`, `base_swap` (executed from the AgentKit wallet, every transaction checked before signing), `cross_chain_swap` |
+| LangChain (Python) | `pip install langchain-x402bazaar` | `token_verdict`, `base_swap` (ready-to-sign), `cross_chain_swap` |
+| CrewAI (Python) | `pip install crewai-x402bazaar` | `TokenVerdictTool`, `BaseSwapTool` (ready-to-sign), `CrossChainSwapTool` |
 | ElizaOS | `npm i @sukrutkrdg/plugin-x402-bazaar` | `x402BazaarPlugin`: the same five actions |
 
-Source: [`integrations/`](integrations) and [`mcp/`](mcp).
+Check, then swap: every framework gets the pre-trade verdict and the swap in one install.
+Source: [x402-bazaar-plugins](https://github.com/sukrutkrdg/x402-bazaar-plugins), [`integrations/`](integrations) and [`mcp/`](mcp).
 
 ## Plug into a trading agent (Coinbase for Agents & any MCP)
 
