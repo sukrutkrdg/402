@@ -48,7 +48,7 @@ interface BaseQuote {
   needsApproval: { token: string; spender: string } | null;
   insufficientBalance: boolean;
   tokenSafety: { canSell: boolean | null; riskLevel: string } | null;
-  transaction: { to: string; data: string; value: string; gas: string | null };
+  transaction: { to: string; data: string; value: string; gas: string | null; from?: string; chainId?: number };
   /** Set when a pasted token went through safe-swap. */
   decision?: "GO" | "STOP";
   reason?: string;
@@ -202,6 +202,14 @@ export default function BaseSwapClient() {
     setDone(null);
   }, [address, chainId]);
 
+  // A quote ages: refresh it every 25s while it is on screen and nothing is in flight,
+  // so nobody signs a price from minutes ago.
+  useEffect(() => {
+    if (!quote || busy) return;
+    const t = setTimeout(() => setNonce((n) => n + 1), 25000);
+    return () => clearTimeout(t);
+  }, [quote, busy]);
+
   const pick = (side: "sell" | "buy", v: Sym) => {
     if (side === "sell") {
       if (v === buy) setBuy(sell);
@@ -248,6 +256,10 @@ export default function BaseSwapClient() {
    */
   const assertSafe = (q: BaseQuote) => {
     const to = q.transaction.to.toLowerCase();
+    // The swap pays out to the wallet it was built for: never sign one built for another.
+    if (!address || (q.transaction.from ?? "").toLowerCase() !== address.toLowerCase()) throw new Error("Refused: this quote was built for a different wallet. Wait for a fresh quote.");
+    if (!q.transaction.data.toLowerCase().includes(address.slice(2).toLowerCase())) throw new Error("Refused: the swap does not pay out to your wallet.");
+    if (q.transaction.chainId !== undefined && Number(q.transaction.chainId) !== BASE_ID) throw new Error("Refused: the swap is not for Base.");
     if (!SWAP_CONTRACTS.has(to)) throw new Error(`Refused: the swap targets an unknown contract (${to}).`);
     if (q.needsApproval) {
       if (!SWAP_CONTRACTS.has(q.needsApproval.spender.toLowerCase())) throw new Error("Refused: the approval is for an unknown spender.");

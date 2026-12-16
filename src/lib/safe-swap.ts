@@ -76,6 +76,12 @@ export function guardTransaction(q: Quote, requestedAmount: string, taker: strin
     { rule: "Base mainnet", ok: Number(q.transaction.chainId) === 8453, detail: `chainId ${q.transaction.chainId}` },
     { rule: "sent from your wallet", ok: q.transaction.from.toLowerCase() === taker.toLowerCase(), detail: `from ${q.transaction.from}` },
     {
+      // The router pays the output to the recipient written into the calldata; it must be the taker.
+      rule: "pays out to your wallet",
+      ok: q.transaction.data.toLowerCase().includes(taker.slice(2).toLowerCase()),
+      detail: q.transaction.data.toLowerCase().includes(taker.slice(2).toLowerCase()) ? "your address is the recipient in the calldata" : "your address is not in the calldata",
+    },
+    {
       rule: "approval only for the swap contract and the token sold",
       ok: !q.needsApproval || (q.needsApproval.spender.toLowerCase() === to && q.needsApproval.token.toLowerCase() === q.sell.address.toLowerCase()),
       detail: q.needsApproval ? `approve ${q.needsApproval.spender} on ${q.needsApproval.token}` : "no approval needed",
