@@ -95,6 +95,16 @@ export function GET() {
       policyVersions: POLICY_VERSION,
       docs: "https://github.com/sukrutkrdg/402/blob/main/docs/decision-receipt.md",
     },
+    // The x402 discovery draft's list: one entry per paid endpoint with `url`
+    // and `method`. Discovery crawlers (SealKeeper among them) read this, not
+    // `services`, to find our 402 challenges. `services` below stays the full
+    // record for agents.
+    resources: SERVICES.filter((s) => !s.hidden).map((s) => ({
+      url: `${SITE_URL}/api/x402/${s.id}`,
+      method: "GET",
+      description: s.tagline || s.name,
+      price: s.price,
+    })),
     services: SERVICES.filter((s) => !s.hidden).map((s) => ({
       id: s.id,
       name: s.name,
