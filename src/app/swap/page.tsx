@@ -1,4 +1,5 @@
 import SwapTabs from "./SwapTabs";
+import AgentConsole from "./AgentConsole";
 import { Bot, Globe2, Route, ShieldCheck, Timer, Wallet } from "lucide-react";
 import { pageMetadata } from "@/lib/page-metadata";
 
@@ -43,6 +44,21 @@ export default function SwapPage() {
         <div className="swap-hero-card">
           <SwapTabs />
         </div>
+      </section>
+
+      <section className="agent-run">
+        <div className="agent-run-copy">
+          <div className="page-section-title"><Bot size={17} aria-hidden="true" /> An agent swaps, checked first</div>
+          <p className="text-sm leading-relaxed text-gray-300">
+            A real run on Base: an AI agent asks <code className="codechip">safe-swap</code> to buy a honeypot and gets STOP, with
+            nothing to sign. Then it swaps 1 USDC for ETH: the verdict, its rules and eight transaction checks pass, it approves
+            exactly 1 USDC and signs with its own wallet.
+          </p>
+          <p className="text-xs leading-relaxed text-gray-400">
+            Routed to the better of 0x and LCX Liberty DEX. One x402 call, $0.04. <code className="codechip">npm i x402-bazaar-agentkit</code>
+          </p>
+        </div>
+        <AgentConsole />
       </section>
 
       <section className="grid gap-4 md:grid-cols-2">
