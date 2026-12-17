@@ -23,8 +23,8 @@ function world(holders: { account: string; amount: string }[], opts: { count?: n
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const u = String(url);
-      if (u.includes("/holders/count")) return new Response(JSON.stringify({ holders: [{ count: String(opts.count ?? 1000) }] }));
-      if (u.includes("/holders")) return new Response(JSON.stringify({ holders }));
+      if (/nearblocks\.io\/v3\/fts\/[^/]+$/.test(u)) return new Response(JSON.stringify({ data: { holders: String(opts.count ?? 1000) } }));
+      if (u.includes("/holders")) return new Response(JSON.stringify({ data: holders }));
       return rpc(u, init);
     }),
   );

@@ -24,7 +24,9 @@ function base(): string {
 }
 
 export async function nearblocks<T>(path: string): Promise<T> {
-  const normPath = path.startsWith("/v1/") ? path : `/v1${path.startsWith("/") ? "" : "/"}${path}`;
+  // API v3: v1 and v2 were retired on 2026-11-22. Results sit under `data`
+  // (single objects unwrapped), `limit` replaces `per_page`, most counts are internal.
+  const normPath = path.startsWith("/v3/") ? path : `/v3${path.startsWith("/") ? "" : "/"}${path}`;
   const hit = cache.get(normPath);
   if (hit && Date.now() - hit.at < TTL_MS) return hit.value as T;
   const headers: Record<string, string> = { accept: "application/json" };

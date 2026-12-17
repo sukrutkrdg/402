@@ -37,6 +37,8 @@ interface NbFtTxn {
   cause?: string;
   block_timestamp?: string | number;
   ft?: { contract?: string; symbol?: string; decimals?: number } | null;
+  contract_account_id?: string; // v3: token contract at the top level
+  meta?: { contract?: string; symbol?: string; decimals?: number } | null; // v3 name for `ft`
 }
 
 const count = <K>(m: Map<K, number>, k: K, by = 1) => m.set(k, (m.get(k) ?? 0) + by);
@@ -52,11 +54,11 @@ export async function nearWalletActivity(params: Record<string, string>) {
 
   const enc = encodeURIComponent(account);
   const [tx, ft] = await Promise.all([
-    nearblocks<{ txns?: NbTxn[] }>(`/v1/account/${enc}/txns-only?per_page=${limit}&order=desc`),
-    nearblocks<{ txns?: NbFtTxn[] }>(`/v1/account/${enc}/ft-txns?per_page=${limit}&order=desc`),
+    nearblocks<{ data?: NbTxn[] }>(`/v3/accounts/${enc}/txns?limit=${limit}`),
+    nearblocks<{ data?: NbFtTxn[] }>(`/v3/accounts/${enc}/ft-txns?limit=${limit}`),
   ]);
-  const txns = Array.isArray(tx.txns) ? tx.txns : [];
-  const fts = Array.isArray(ft.txns) ? ft.txns : [];
+  const txns = Array.isArray(tx.data) ? tx.data : [];
+  const fts = Array.isArray(ft.data) ? ft.data : [];
 
   // ── transactions ────────────────────────────────────────────────────────
   let sent = 0,
@@ -100,10 +102,11 @@ export async function nearWalletActivity(params: Record<string, string>) {
   // ── token flows ─────────────────────────────────────────────────────────
   const flows = new Map<string, { symbol: string; decimals: number; in: bigint; out: bigint; transfers: number }>();
   for (const e of fts) {
-    const contract = e.ft?.contract;
+    const tok = e.ft ?? e.meta;
+    const contract = tok?.contract ?? e.contract_account_id;
     const delta = toBigInt(e.delta_amount);
     if (!contract || delta === null || delta === 0n) continue;
-    const f = flows.get(contract) ?? { symbol: e.ft?.symbol ?? contract, decimals: e.ft?.decimals ?? 0, in: 0n, out: 0n, transfers: 0 };
+    const f = flows.get(contract) ?? { symbol: tok?.symbol ?? contract, decimals: tok?.decimals ?? 0, in: 0n, out: 0n, transfers: 0 };
     if (delta > 0n) f.in += delta;
     else f.out -= delta;
     f.transfers++;
