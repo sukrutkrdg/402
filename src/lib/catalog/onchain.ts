@@ -709,7 +709,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       name: "Safe Swap",
       tagline: "Check, then swap — verdict, your policy and a guarded transaction in one call",
       description:
-        "Check, then swap, in one call. Runs token-verdict on the token you buy, applies your policy (minVerdict, maxTradeUsd, maxSlippageBps, allowTokens) and our max size, then returns the best-route Base swap with its transaction guarded: known swap contract, approval only for it, ETH only when selling ETH, exactly the amount asked. GO carries a ready-to-sign transaction; STOP names the failed rule. Ed25519-signed, so an agent can prove it checked before trading. We never hold funds.",
+        "Check, then swap, in one call. Runs token-verdict on the token you buy, refuses it if the owner can still block selling (raisable tax, pause, blacklist), applies your policy (minVerdict, maxTradeUsd, maxSlippageBps, allowTokens), then returns the best-route Base swap with its transaction guarded: known swap contract, approval only for it, exactly the amount asked. GO carries a ready-to-sign transaction; STOP names the failed rule. Ed25519-signed. We never hold funds.",
       price: "$0.04",
       icon: "🛡️",
       category: "Onchain",
@@ -722,6 +722,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
         { name: "maxTradeUsd", label: "Largest trade in USD (optional)", placeholder: "500" },
         { name: "maxSlippageBps", label: "Largest slippage you accept, bps (optional)", placeholder: "100" },
         { name: "allowTokens", label: "Only these tokens, comma-separated (optional)", placeholder: "USDC,ETH,0x…" },
+        { name: "allowMutableSellControls", label: "Accept tokens whose owner can still block selling (default no)", placeholder: "1" },
         { name: "slippage", label: "Slippage in bps (optional, default 100)", placeholder: "100" },
       ],
       handler: safeSwap,

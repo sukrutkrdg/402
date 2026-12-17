@@ -39,7 +39,7 @@ interface Quote {
   [k: string]: unknown;
 }
 
-interface Check {
+export interface Check {
   rule: string;
   ok: boolean;
   detail: string;
@@ -99,6 +99,40 @@ export function guardTransaction(q: Quote, requestedAmount: string, taker: strin
   ];
 }
 
+/** Owner powers that let a token be made unsellable after it is bought. */
+export const SELL_SWITCH_FLAGS = [
+  "slippage_modifiable",
+  "personal_slippage_modifiable",
+  "transfer_pausable",
+  "is_blacklisted",
+  "cannot_sell_all",
+  "anti_whale_modifiable",
+  "owner_change_balance",
+  "hidden_owner",
+  "can_take_back_ownership",
+] as const;
+
+export interface OwnerView {
+  status?: string;
+  reason?: string;
+  saw?: { powers?: string[] };
+}
+
+const OPT_OUT = "(pass allowMutableSellControls=1 to accept)";
+
+export function sellSwitchCheck(o: OwnerView | null): Check {
+  const rule = "owner cannot switch selling off after you buy";
+  if (!o || !o.status) return { rule, ok: false, detail: `owner powers could not be read, so this was not confirmed ${OPT_OUT}` };
+  if (o.status === "not_applicable") return { rule, ok: true, detail: o.reason || "not applicable" };
+  if (o.status === "unverified") return { rule, ok: false, detail: `not confirmed: ${o.reason || "owner data missing"} ${OPT_OUT}` };
+  // Upstream reports an established token's issuer controls as clean context.
+  if (o.status === "clean") return { rule, ok: true, detail: o.reason || "no mutable sell controls" };
+  const all = o.saw?.powers || [];
+  const flags = all.map((p) => p.split(" ")[0]).filter((f) => (SELL_SWITCH_FLAGS as readonly string[]).includes(f));
+  if (!flags.length) return { rule, ok: true, detail: `owner controls remain, none can block a sell: ${all.join(", ") || "ownership not renounced"}` };
+  return { rule, ok: false, detail: `owner can still: ${flags.join(", ")} ${OPT_OUT}` };
+}
+
 export async function safeSwap(params: Record<string, string>) {
   const sell = (params.sell || "").trim();
   const buy = (params.buy || "").trim();
@@ -110,6 +144,9 @@ export async function safeSwap(params: Record<string, string>) {
 
   // The caller's policy. Defaults: refuse AVOID and UNKNOWN, no size cap beyond ours.
   const minVerdict = parseVerdict(params.minVerdict, "CAUTION");
+  // On unless the caller opts out: refuse a token whose owner can still switch
+  // selling off after the buy (raise the sell tax, pause, blacklist...).
+  const blockMutableSellControls = !/^(1|true|yes)$/i.test((params.allowMutableSellControls || "").trim());
   const maxTradeUsd = positive(params.maxTradeUsd, "maxTradeUsd");
   const maxSlippageBps = positive(params.maxSlippageBps, "maxSlippageBps");
   const slippage = params.slippage ? Number(params.slippage) : 100;
@@ -125,6 +162,7 @@ export async function safeSwap(params: Record<string, string>) {
 
   // 1. Verdict on what is being bought.
   let verdict: { verdict: Verdict; confidence: string; reasons: string[]; recommendedMaxSizeUsd: number | null; source: string };
+  let ownerView: OwnerView | null = null;
   if (buyMajor) {
     verdict = { verdict: "SAFE", confidence: "high", reasons: [`${buyMajor} is a Base major (canonical contract).`], recommendedMaxSizeUsd: null, source: "base-major" };
   } else {
@@ -134,7 +172,9 @@ export async function safeSwap(params: Record<string, string>) {
       confidence: string;
       reasons: string[];
       recommendedMaxSizeUsd: number | null;
+      detail?: { checks?: { ownerPowers?: OwnerView } };
     };
+    ownerView = v.detail?.checks?.ownerPowers ?? null;
     verdict = { verdict: v.verdict, confidence: v.confidence, reasons: v.reasons, recommendedMaxSizeUsd: v.recommendedMaxSizeUsd, source: "token-verdict" };
   }
   checks.push({
@@ -142,6 +182,10 @@ export async function safeSwap(params: Record<string, string>) {
     ok: RANK[verdict.verdict] >= RANK[minVerdict],
     detail: `${verdict.verdict} (${verdict.confidence})`,
   });
+
+  // 1b. Can the owner switch selling off after the buy? A verdict is a snapshot;
+  // these powers are what can change it once the agent holds the token.
+  if (blockMutableSellControls && !buyMajor) checks.push(sellSwitchCheck(ownerView));
 
   // 2. Policy.
   if (allow.length) {
@@ -171,7 +215,7 @@ export async function safeSwap(params: Record<string, string>) {
     buy,
     amount,
     taker,
-    policy: { minVerdict, maxTradeUsd, maxSlippageBps, allowTokens: allow.length ? allow.filter((t) => t !== "__none__") : null, boundBy: params.policyBoundBy === "fleet" ? "fleet" : "caller" },
+    policy: { minVerdict, blockMutableSellControls, maxTradeUsd, maxSlippageBps, allowTokens: allow.length ? allow.filter((t) => t !== "__none__") : null, boundBy: params.policyBoundBy === "fleet" ? "fleet" : "caller" },
     verdict,
   };
   const failed = checks.filter((c) => !c.ok);
