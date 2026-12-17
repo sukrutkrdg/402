@@ -7,6 +7,7 @@ import { perpFunding } from "../perp-funding";
 import { fundingRadar } from "../funding-radar";
 import { tokenizedStockPrice } from "../tokenized-stock-price";
 import { stockFairValue } from "../stock-fair-value";
+import { stockQuoteCheck } from "../stock-quote-check";
 import { marketPulse } from "../market-pulse";
 import { multiChainGas } from "../multi-chain-gas";
 import { exitLiquidity } from "../liquidity";
@@ -78,6 +79,22 @@ export const MARKETS_SERVICES: ServiceDef[] = [
         { name: "amountUsd", label: "Trade size in USD (optional)", placeholder: "1000" },
       ],
       handler: stockFairValue,
+    },
+  {
+      id: "stock-quote-check",
+      name: "Tokenized Stock Quote Check",
+      tagline: "Is the price this route quotes for NVDAc, AAPLc… sane? OK / CAUTION / STOP",
+      description:
+        "Before an agent buys a Coinbase tokenized stock on Base: takes the route's quote for amountUsd of USDC (LiFi, or quoteOut = shares your route offers), turns it into a price per share and compares it with the reference (Chainlink, else Coinbase NAV). OK within 1%, STOP beyond 3% (wider while the US market is shut). Thin pools make routers quote far-off prices. Read-only, nothing traded. Pair with pre-trade-gate. Not financial advice.",
+      price: "$0.03",
+      icon: "🧮",
+      category: "Markets",
+      params: [
+        { name: "symbol", label: "Stock (NVDA, NVDAc or token address)", placeholder: "NVDA" },
+        { name: "amountUsd", label: "USDC to spend (default 100)", placeholder: "100" },
+        { name: "quoteOut", label: "Shares your route quotes (optional; else LiFi)", placeholder: "" },
+      ],
+      handler: stockQuoteCheck,
     },
   {
       id: "market-pulse",
