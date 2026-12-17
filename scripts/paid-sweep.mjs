@@ -23,6 +23,7 @@ const BUDGET = Number(process.env.BUDGET_USD || "10");
 // drew transient 402s from the facilitator (race), which look like service
 // failures but settle instantly on a sequential retry. Override with CONCURRENCY.
 const CONCURRENCY = Number(process.env.CONCURRENCY || "1");
+const PACE_MS = Number(process.env.PACE_MS || "1200");
 const SKIP = new Set(["buy-credits", "log-analyze"]); // self-pay / backend offline
 
 // key: env first, else .env.local
@@ -57,7 +58,11 @@ function priceUsd(s) {
 const doc = await (await fetch(`${HOST}/.well-known/x402`)).json();
 // cheapest-first: a tight budget then covers the MOST services, deferring only
 // the few priciest (which we verify separately) instead of a random tail.
-const all = (doc.services || []).filter((s) => !SKIP.has(s.id)).sort((a, b) => priceUsd(a) - priceUsd(b));
+// FROM=n resumes a budget-stopped run at the n-th service (1-based, same cheapest-first order).
+const FROM = Math.max(1, Number(process.env.FROM || "1"));
+const all = (doc.services || []).filter((s) => !SKIP.has(s.id)).sort((a, b) => priceUsd(a) - priceUsd(b)).slice(FROM - 1)
+  // ONLY=id1,id2 pays just those services (e.g. the ones a rate limit stopped).
+  .filter((s) => !process.env.ONLY || process.env.ONLY.split(",").includes(s.id));
 console.log(`Catalog: ${doc.services?.length} services, paying ${all.length} (skipped ${[...SKIP].join(", ")}).\n`);
 function urlFor(s) {
   const qs = new URLSearchParams();
@@ -93,6 +98,8 @@ for (let i = 0; i < all.length; i += CONCURRENCY) {
   if (spent >= BUDGET) { stopped = true; }
   const batch = all.slice(i, i + CONCURRENCY);
   results.push(...(await Promise.all(batch.map(pay))));
+  // PACE_MS between calls keeps one payer under the route's 60 paid calls/min/IP limit.
+  if (PACE_MS) await new Promise((r) => setTimeout(r, PACE_MS));
   process.stdout.write(`\r  ${results.length}/${all.length}  spent ~$${spent.toFixed(2)}`);
 }
 console.log("\n");
