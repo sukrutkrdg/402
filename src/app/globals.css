@@ -762,3 +762,5 @@ html.light {
 }
 .agent-console-replay:disabled { opacity: 0.4; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .agent-console-line, .agent-console-caret { animation: none; } }
+.swap-routing { margin-top: .5rem; font-size: .8rem; color: var(--muted, #9ca3af); }
+.swap-routing a { text-decoration: underline; text-underline-offset: 2px; }
