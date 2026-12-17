@@ -690,7 +690,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       name: "Base Swap",
       tagline: "Swap on Base at the best price — a ready-to-sign transaction",
       description:
-        "An executable swap on Base, routed by 0x across Uniswap, Aerodrome, Balancer, Curve and more. Returns the transaction for your own wallet to sign, plus the approval step if needed, minimum out, route and fees. We never hold funds. Name tokens as ETH, USDC, WETH, cbBTC, AERO… or a 0x address; buying an unknown token runs a sellability check first and refuses a honeypot unless force=1.",
+        "An executable swap on Base. Routing by 0x + LCX Liberty DEX (dex.lcx.com): both are quoted at once across Uniswap, Aerodrome, Balancer, Curve and more, and the better net output is served. Returns the transaction for your own wallet to sign, plus the approval step if needed, minimum out, route and fees. We never hold funds. Name tokens as ETH, USDC, WETH, cbBTC, AERO… or a 0x address; buying an unknown token runs a sellability check first and refuses a honeypot unless force=1.",
       price: "$0.01",
       icon: "🔁",
       category: "Onchain",

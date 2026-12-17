@@ -29,6 +29,10 @@ export default function SwapPage() {
             <span className="swap-hero-accent">Every fee shown before you sign.</span>
           </h1>
           <p>The best route across Base DEXes, priced live as you type. The same engine agents call over x402, here in your own wallet.</p>
+          <p className="swap-routing">
+            Routing by 0x +{" "}
+            <a href="https://dex.lcx.com" target="_blank" rel="noopener noreferrer">LCX Liberty DEX</a>
+          </p>
           <ul className="swap-points">
             {POINTS.map(({ icon: Icon, title, text }) => (
               <li key={title}>
