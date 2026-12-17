@@ -18,10 +18,10 @@ const daysAgoNs = (d: number) => String(Date.now() - d * 86_400_000) + "000000";
 // account call resolves first; the txns (creator) call resolves second.
 function feed(createdNs: string | null, creator: string | null = null, deletedNs: string | null = null) {
   const acct = createdNs === null
-    ? { account: [{}] }
-    : { account: [{ created: { transaction_hash: "cHash", block_timestamp: createdNs }, deleted: { transaction_hash: deletedNs ? "dHash" : null, block_timestamp: deletedNs } }] };
+    ? { data: [{}] }
+    : { data: [{ created: { transaction_hash: "cHash", block_timestamp: createdNs }, deleted: { transaction_hash: deletedNs ? "dHash" : null, block_timestamp: deletedNs } }] };
   nbMock.nearblocks.mockResolvedValueOnce(acct);
-  if (createdNs !== null) nbMock.nearblocks.mockResolvedValueOnce({ txns: creator ? [{ signer_account_id: creator }] : [] });
+  if (createdNs !== null) nbMock.nearblocks.mockResolvedValueOnce({ data: creator ? [{ signer_account_id: creator }] : [] });
 }
 
 beforeEach(() => nbMock.nearblocks.mockReset());
@@ -69,7 +69,7 @@ describe("near-account-age", () => {
 
   it("age still returned if the creator lookup fails (best-effort)", async () => {
     nbMock.nearblocks
-      .mockResolvedValueOnce({ account: [{ created: { transaction_hash: "cHash", block_timestamp: daysAgoNs(500) }, deleted: {} }] })
+      .mockResolvedValueOnce({ data: [{ created: { transaction_hash: "cHash", block_timestamp: daysAgoNs(500) }, deleted: {} }] })
       .mockRejectedValueOnce(new Error("tx lookup down"));
     const r = await nearAccountAge({ account: "x.near" });
     expect(r.verdict).toBe("mature");

@@ -47,13 +47,15 @@ export async function nearTokenHolders(params: Record<string, string>) {
 
   const enc = encodeURIComponent(token);
   const [list, cnt] = await Promise.all([
-    nearblocks<{ holders?: { account: string; amount: string | number }[] }>(`/v1/fts/${enc}/holders?per_page=25&order=desc`),
-    nearblocks<{ holders?: { count?: string | number }[] }>(`/v1/fts/${enc}/holders/count`).catch(() => null),
+    nearblocks<{ data?: { account: string; amount: string | number }[] }>(`/v3/fts/${enc}/holders?limit=25`),
+    // Holder counts are internal-only in v3; the token summary carries one when public.
+    nearblocks<{ data?: { holders?: string | number | null } }>(`/v3/fts/${enc}`).catch(() => null),
   ]);
-  const raw = (Array.isArray(list.holders) ? list.holders : [])
+  const raw = (Array.isArray(list.data) ? list.data : [])
     .map((h) => ({ account: String(h.account), amount: toBigInt(h.amount) }))
     .filter((h): h is { account: string; amount: bigint } => h.amount !== null && h.amount > 0n);
-  const holderCount = cnt?.holders?.[0]?.count !== undefined ? Number(cnt.holders[0].count) : null;
+  const cntN = parseInt(String(cnt?.data?.holders ?? ""), 10); // may be capped, e.g. "10000+"
+  const holderCount = Number.isFinite(cntN) ? cntN : null;
 
   // Which of the top holders are contracts: one view_account each, a few at a
   // time — 25 at once gets a public RPC to rate-limit us.

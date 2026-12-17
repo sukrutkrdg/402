@@ -30,9 +30,9 @@ export async function nearAccountAge(params: Record<string, string>) {
   const account = (params.account || params.address || params.id || "").trim().toLowerCase();
   if (!validId(account)) throw new Error("Provide a NEAR account id (account=name.near or a 64-hex implicit id)");
 
-  let acctResp: { account?: AcctRow[] };
+  let acctResp: { data?: AcctRow | AcctRow[] | null };
   try {
-    acctResp = await nearblocks<{ account?: AcctRow[] }>(`/v1/account/${account}`);
+    acctResp = await nearblocks<{ data?: AcctRow | AcctRow[] | null }>(`/v3/accounts/${account}`);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (/404/.test(msg)) {
@@ -65,7 +65,7 @@ export async function nearAccountAge(params: Record<string, string>) {
     }
     throw e instanceof Error ? e : new Error("NEAR indexer error — not charged, retry shortly");
   }
-  const a = acctResp.account?.[0];
+  const a = (Array.isArray(acctResp.data) ? acctResp.data[0] : acctResp.data) ?? undefined;
   const createdTs = a?.created?.block_timestamp;
   const createdAt = nsToIso(createdTs);
 
@@ -87,8 +87,9 @@ export async function nearAccountAge(params: Record<string, string>) {
   let creatorType: "system" | "account" | null = null;
   if (creationTx) {
     try {
-      const txResp = await nearblocks<{ txns?: TxRow[] }>(`/v1/txns/${creationTx}`);
-      const signer = txResp.txns?.[0]?.signer_account_id ?? null;
+      const txResp = await nearblocks<{ data?: TxRow | TxRow[] | null }>(`/v3/txns/${creationTx}`);
+      const row = Array.isArray(txResp.data) ? txResp.data[0] : txResp.data;
+      const signer = row?.signer_account_id ?? null;
       if (signer) { creator = signer; creatorType = SYSTEM_CREATOR.test(signer) ? "system" : "account"; }
     } catch { /* provenance is a bonus; age stands without it */ }
   }

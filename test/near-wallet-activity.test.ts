@@ -30,8 +30,8 @@ describe("nearWalletActivity", () => {
   it("sums NEAR and token flows, counterparties and calls into a summary", async () => {
     const now = new Date().toISOString();
     const calls = stubIndexer({
-      "/txns-only": {
-        txns: [
+      "/txns?": {
+        data: [
           { transaction_hash: "h1", signer_account_id: "alice.near", receiver_account_id: "bob.near", block_timestamp: NS(now),
             actions: [{ action: "TRANSFER", method: null, deposit: Y(3) }], actions_agg: { deposit: Y(3) }, outcomes: { status: true } },
           { transaction_hash: "h2", signer_account_id: "carol.near", receiver_account_id: "alice.near", block_timestamp: NS(now),
@@ -41,7 +41,7 @@ describe("nearWalletActivity", () => {
         ],
       },
       "/ft-txns": {
-        txns: [
+        data: [
           { transaction_hash: "h4", involved_account_id: "bob.near", delta_amount: "-5000000", cause: "TRANSFER", block_timestamp: NS(now),
             ft: { contract: "usdt.tether-token.near", symbol: "USDt", decimals: 6 } },
           { transaction_hash: "h5", involved_account_id: "bob.near", delta_amount: "2500000", cause: "TRANSFER", block_timestamp: NS(now),
@@ -50,7 +50,7 @@ describe("nearWalletActivity", () => {
       },
     });
     const r = await nearWalletActivity({ account: "Alice.near" });
-    expect(calls[0]).toContain("/v1/account/alice.near/txns-only?per_page=25&order=desc");
+    expect(calls[0]).toContain("/v3/accounts/alice.near/txns?limit=25");
     expect(r).toMatchObject({
       account: "alice.near",
       window: { transactions: 3, tokenTransfers: 2 },
@@ -64,14 +64,14 @@ describe("nearWalletActivity", () => {
   });
 
   it("an account with no history says so", async () => {
-    stubIndexer({ "/txns-only": { txns: [] }, "/ft-txns": { txns: [] } });
+    stubIndexer({ "/txns?": { data: [] }, "/ft-txns": { data: [] } });
     const r = await nearWalletActivity({ account: "ghost.near" });
     expect(r.summary).toBe("No activity found.");
     expect(r.signals[0]).toMatch(/No transactions/);
   });
 
   it("indexer rate limit is a not-charged error", async () => {
-    stubIndexer({ "/txns-only": {}, "/ft-txns": {} }, 429);
+    stubIndexer({ "/txns?": {}, "/ft-txns": {} }, 429);
     await expect(nearWalletActivity({ account: "alice.near" })).rejects.toThrow(/rate limit — not charged/);
   });
 
