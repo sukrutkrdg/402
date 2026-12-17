@@ -12,6 +12,7 @@ import { marketPulse } from "../market-pulse";
 import { multiChainGas } from "../multi-chain-gas";
 import { exitLiquidity } from "../liquidity";
 import { stablecoinPeg } from "../stablecoin-peg";
+import { stablecoinAcceptCheck } from "../stablecoin-accept-check";
 import { corporateActions } from "../corporate-actions";
 import { rwaDividendFeed } from "../rwa-dividend-feed";
 import { swapRoute } from "../swap-route";
@@ -148,6 +149,24 @@ export const MARKETS_SERVICES: ServiceDef[] = [
         { name: "symbol", label: "One stablecoin (optional, default all)", placeholder: "USDC" },
       ],
       handler: stablecoinPeg,
+    },
+  {
+      id: "stablecoin-accept-check",
+      name: "Stablecoin Payment Accept Check",
+      tagline: "Before you count a USDC payment as received: ACCEPT / REVIEW / REJECT",
+      description:
+        "One call before accepting a stablecoin payment on Base: is the token the real USDC/EURC/USDT/DAI contract or a lookalike, has Circle blacklisted (frozen) the payer, is the payer on the OFAC list, is the peg intact, and with tx= did the transfer land from this payer to your wallet for the amount, how many blocks deep. ACCEPT, REVIEW or REJECT with each check. For merchants and agents taking USDC. Not legal advice.",
+      price: "$0.03",
+      icon: "🧾",
+      category: "Markets",
+      params: [
+        { name: "from", label: "Payer address", placeholder: "0x…" },
+        { name: "token", label: "USDC, EURC, USDT, DAI, USDbC or token address (default USDC)", placeholder: "USDC" },
+        { name: "tx", label: "Payment tx hash (optional)", placeholder: "0x…" },
+        { name: "to", label: "Your receiving address (optional)", placeholder: "0x…" },
+        { name: "amount", label: "Expected amount (optional)", placeholder: "2500" },
+      ],
+      handler: stablecoinAcceptCheck,
     },
   {
       id: "corporate-actions",
