@@ -730,3 +730,35 @@ html.light {
 .swap-connect button{display:flex;align-items:center;gap:.6rem;text-align:left}
 .swap-connect-note{font-size:.75rem;color:var(--muted);padding:.2rem .3rem}
 @media (prefers-reduced-motion:reduce){.xc-dot{animation:none}}
+
+/* ---------- /swap agent console (replays a real safe-swap run) ---------- */
+.agent-run { display: grid; gap: 1.25rem; align-items: center; grid-template-columns: 1fr; }
+@media (min-width: 900px) { .agent-run { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); } }
+.agent-run-copy { display: flex; flex-direction: column; gap: 0.6rem; }
+.agent-console {
+  background: #0b1120; border: 1px solid color-mix(in srgb, var(--accent) 22%, #1d2742);
+  border-radius: 14px; overflow: hidden; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35); color: #d7e2f5;
+}
+.agent-console-bar { display: flex; align-items: center; gap: 6px; padding: 0 14px; height: 34px; border-bottom: 1px solid #1d2742; }
+.agent-console-bar i { width: 9px; height: 9px; border-radius: 50%; background: #2a3654; }
+.agent-console-bar span { margin-left: 8px; font: 600 11.5px ui-monospace, "Cascadia Mono", Consolas, monospace; color: #7d8aa5; }
+.agent-console-out {
+  margin: 0; padding: 14px 16px; min-height: 22.5rem; white-space: pre-wrap; word-break: break-word;
+  font: 12.5px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+.agent-console-line { animation: ac-in 0.22s ease-out both; }
+@keyframes ac-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.agent-console-caret { display: inline-block; width: 7px; height: 14px; background: #6a96ff; vertical-align: -2px; animation: ac-blink 1s steps(1) infinite; }
+@keyframes ac-blink { 50% { opacity: 0; } }
+.ac-ok { color: #3ddc97; } .ac-bad { color: #ff5d6c; } .ac-dim { color: #7d8aa5; } .ac-acc { color: #8fb4ff; } .ac-fee { color: #f5b942; }
+.agent-console-foot {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 14px;
+  border-top: 1px solid #1d2742; font: 11.5px ui-monospace, Consolas, monospace; color: #7d8aa5;
+}
+.agent-console-foot a { color: #8fb4ff; text-decoration: underline; text-underline-offset: 2px; }
+.agent-console-replay {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px;
+  border: 1px solid #2a3654; color: #d7e2f5; background: transparent; cursor: pointer;
+}
+.agent-console-replay:disabled { opacity: 0.4; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .agent-console-line, .agent-console-caret { animation: none; } }
