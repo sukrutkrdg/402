@@ -442,6 +442,7 @@ describe("swap policy bound to a child", () => {
     const p = { minVerdict: "SAFE" as const, maxTradeUsd: 100, maxSlippageBps: 50, allowTokens: ["usdc", "weth"] };
     expect(applySwapPolicy({ minVerdict: "CAUTION", maxTradeUsd: "500", maxSlippageBps: "30" }, p)).toMatchObject({ minVerdict: "SAFE", maxTradeUsd: "100", maxSlippageBps: "30", allowTokens: "usdc,weth" });
     expect(applySwapPolicy({ allowTokens: "USDC,ETH" }, p).allowTokens).toBe("usdc");
+    expect(applySwapPolicy({ allowMutableSellControls: "1" }, p)).not.toHaveProperty("allowMutableSellControls");
     expect(applySwapPolicy({ allowTokens: "ETH" }, p).allowTokens).toBe("__none__");
   });
 

@@ -420,6 +420,8 @@ export async function childSwapPolicy(token: string): Promise<SwapPolicy | null>
 /** Merge a bound policy into call params, always keeping the stricter value. */
 export function applySwapPolicy(params: Record<string, string>, p: SwapPolicy): Record<string, string> {
   const out = { ...params };
+  // A bound agent cannot opt out of the sell-switch guard.
+  delete out.allowMutableSellControls;
   if (p.minVerdict) {
     const asked = (out.minVerdict || "CAUTION").toUpperCase();
     out.minVerdict = (VERDICT_RANK[asked] ?? 0) >= VERDICT_RANK[p.minVerdict] ? asked : p.minVerdict;
