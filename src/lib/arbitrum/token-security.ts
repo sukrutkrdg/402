@@ -25,6 +25,13 @@ export interface ArbSecurity {
   hiddenOwner: boolean | null;
   transferPausable: boolean | null;
   isBlacklisted: boolean | null;
+  /** Owner can still change the tax (all holders, or one address). */
+  slippageModifiable: boolean | null;
+  personalSlippageModifiable: boolean | null;
+  /** Owner can change the max-transaction / max-wallet limits. */
+  antiWhaleModifiable: boolean | null;
+  /** Owner can change balances directly. */
+  ownerChangeBalance: boolean | null;
   selfdestruct: boolean | null;
   isProxy: boolean | null;
   isOpenSource: boolean | null;
@@ -73,6 +80,10 @@ export async function arbTokenSecurity(addr: string): Promise<ArbSecurity | null
       hiddenOwner: bool(s.hidden_owner),
       transferPausable: bool(s.transfer_pausable),
       isBlacklisted: bool(s.is_blacklisted),
+      slippageModifiable: bool(s.slippage_modifiable),
+      personalSlippageModifiable: bool(s.personal_slippage_modifiable),
+      antiWhaleModifiable: bool(s.anti_whale_modifiable),
+      ownerChangeBalance: bool(s.owner_change_balance),
       selfdestruct: bool(s.selfdestruct),
       isProxy: bool(s.is_proxy),
       isOpenSource: bool(s.is_open_source),

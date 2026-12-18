@@ -25,18 +25,23 @@
  */
 
 import "server-only";
-import { createPublicClient, decodeFunctionData, erc20Abi, type Address, type Hex } from "viem";
-import { base } from "viem/chains";
+import { createPublicClient, decodeFunctionData, erc20Abi, http, type Address, type Hex } from "viem";
+import { arbitrum, base } from "viem/chains";
 import { baseTransport } from "./base-transport";
 import type { ZeroExQuote } from "./base-swap";
 
 const API = "https://swap-api.lcx.com/v1";
 const EEEE = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE";
 const ZERO = "0x0000000000000000000000000000000000000000";
-/** The LCX Liberty DEX router on Base. Pinned on purpose: if LCX moves it, this needs a code update. */
-const ROUTER = "0x0000000000b1ae06c96aB73FF4360d7AeAaB56F0";
 /**
- * LCX's fee contract on Base (its `core()` is ROUTER). A swap that names an
+ * The LCX Liberty DEX router on Base, and at the same address on Arbitrum (code checked on-chain
+ * 2026-12-18). Pinned on purpose: if LCX moves it, this needs a code update.
+ */
+const ROUTER = "0x0000000000b1ae06c96aB73FF4360d7AeAaB56F0";
+/** Chains this module quotes on. */
+export type LcxChainId = 8453 | 42161;
+/**
+ * LCX's fee contract on Base and Arbitrum, the same address on both (its `core()` is ROUTER on both, checked on-chain). A swap that names an
  * integrator LCX has registered goes through it; accepted only when base-swap
  * names one. Pinned like ROUTER.
  */
@@ -165,8 +170,11 @@ interface LcxAllowance {
 }
 
 /** The taker's balance of what it sells; null when the read fails (unknown, as with 0x). */
-async function balanceOf(token: string, owner: string): Promise<bigint | null> {
-  const client = createPublicClient({ chain: base, transport: baseTransport(8000) });
+async function balanceOf(token: string, owner: string, chainId: LcxChainId): Promise<bigint | null> {
+  const client =
+    chainId === 42161
+      ? createPublicClient({ chain: arbitrum, transport: http(process.env.ARBITRUM_RPC_URL || undefined, { timeout: 8000 }) })
+      : createPublicClient({ chain: base, transport: baseTransport(8000) });
   const read =
     token === ZERO
       ? client.getBalance({ address: owner as Address })
@@ -190,7 +198,10 @@ export async function lcxBaseQuote(p: {
   integrator: string | null;
   /** BASE_SWAP_FEE_BPS: LCX may not charge more than this. */
   maxFeeBps: number;
+  /** 8453 (Base, the default) or 42161 (Arbitrum). */
+  chainId?: LcxChainId;
 }): Promise<ZeroExQuote & { feeBps: number }> {
+  const chainId: LcxChainId = p.chainId ?? 8453;
   const tokenIn = toLcx(p.sellToken);
   const tokenOut = toLcx(p.buyToken);
   const amountIn = p.sellAmount.toString();
@@ -200,12 +211,12 @@ export async function lcxBaseQuote(p: {
     fetch(`${API}/swap`, {
       method: "POST",
       headers: { ...auth, "content-type": "application/json" },
-      body: JSON.stringify({ chainId: 8453, tokenIn, tokenOut, amountIn, taker: p.taker, slippageBps: p.slippageBps, ...(p.integrator ? { integrator: p.integrator } : {}) }),
+      body: JSON.stringify({ chainId, tokenIn, tokenOut, amountIn, taker: p.taker, slippageBps: p.slippageBps, ...(p.integrator ? { integrator: p.integrator } : {}) }),
       signal,
     }),
     // The same integrator as the swap, so LCX names the contract that swap goes through.
-    fetch(`${API}/allowance?${new URLSearchParams({ chainId: "8453", token: tokenIn, taker: p.taker, amount: amountIn, ...(p.integrator ? { integrator: p.integrator } : {}) })}`, { headers: auth, signal }),
-    balanceOf(tokenIn, p.taker),
+    fetch(`${API}/allowance?${new URLSearchParams({ chainId: String(chainId), token: tokenIn, taker: p.taker, amount: amountIn, ...(p.integrator ? { integrator: p.integrator } : {}) })}`, { headers: auth, signal }),
+    balanceOf(tokenIn, p.taker, chainId),
   ]);
   const r = (await swapRes.json().catch(() => ({}))) as LcxSwap;
   if (!swapRes.ok || r.success !== true) throw new Error(`LCX Liberty DEX: ${r.code || swapRes.status}`);
@@ -220,7 +231,7 @@ export async function lcxBaseQuote(p: {
     throw new Error(`LCX Liberty DEX transaction refused: ${why}`);
   }
   if (!q?.input || !int(q.output?.amount) || !int(q.output.minimumAmount) || !tx?.to || !tx.data || tx.routerDeployed !== true) refuse("no transaction");
-  if (q.chainId !== 8453 || tx.chainId !== 8453) refuse("not a Base transaction");
+  if (q.chainId !== chainId || tx.chainId !== chainId) refuse(chainId === 42161 ? "not an Arbitrum transaction" : "not a Base transaction");
   // The router, or the fee contract when we named a fee recipient; the spenders must be that same contract.
   const viaFeeContract = Boolean(p.integrator) && eq(tx.to, FEE_CONTRACT);
   if (!(eq(tx.to, ROUTER) || viaFeeContract) || !eq(q.spender, tx.to) || !eq(spender, tx.to)) refuse("transaction or spender is not the LCX router");

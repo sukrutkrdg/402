@@ -132,8 +132,9 @@ describe("index refresh spends inside a ceiling", () => {
     // de-peg) and rh-stock-bundle ($0.05, authenticity+price+peg+liquidity one call).
     // $8.86 since 2026-12-16 with safe-swap ($0.04) and sol-safe-swap ($0.04): check, then swap.
     // $8.92 since 2026-12-18 with stock-safe-swap ($0.05): check, then trade a Coinbase tokenized stock.
+    // $8.96 since 2026-12-18 with arb-safe-swap ($0.04): safe-swap on Arbitrum (0x + LCX Liberty DEX).
     // Raise it only for a listed service, never to absorb drift.
-    expect(total / 100, `worst-case cycle is $${(total / 100).toFixed(2)}`).toBeLessThan(8.95);
+    expect(total / 100, `worst-case cycle is $${(total / 100).toFixed(2)}`).toBeLessThan(8.99);
     // And the daily cap must be able to clear that inside one 21-day cycle, or
     // the refresh silently falls behind the window it exists to stay inside.
     const capCents = Number(cron.match(/MAX_SPEND_CENTS = (\d+)/)?.[1]);

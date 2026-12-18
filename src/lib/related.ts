@@ -48,6 +48,7 @@ const PAIRS: Record<string, string[]> = {
   "safe-swap": ["token-verdict", "base-swap", "sign-guard", "sol-safe-swap"],
   "stock-safe-swap": ["stock-quote-check", "pre-trade-gate", "safe-swap"],
   "sol-safe-swap": ["sol-token-verdict", "safe-swap", "sol-sellability"],
+  "arb-safe-swap": ["arb-token-verdict", "safe-swap", "arb-sellability"],
   "near-token-safety": ["near-pre-trade-gate", "near-token-holders", "near-transfer-preflight"],
   "near-pre-trade-gate": ["near-swap-quote", "near-transfer-preflight", "near-portfolio"],
   "near-transfer-preflight": ["near-account", "near-token-safety", "near-swap-quote"],
