@@ -1,19 +1,20 @@
 import SwapTabs from "./SwapTabs";
 import AgentConsole from "./AgentConsole";
-import { Bot, Globe2, Route, ShieldCheck, Timer, Wallet } from "lucide-react";
+import { Bot, Globe2, LineChart, Route, ShieldCheck, Timer, Wallet } from "lucide-react";
 import { pageMetadata } from "@/lib/page-metadata";
 
 export const metadata = pageMetadata({
   path: "/swap",
   title: "Swap — x402 Bazaar",
   description:
-    "Swap on Base at the best DEX price with the route shown before you sign, or across NEAR, Base, Ethereum, Solana, Bitcoin and more through NEAR Intents. Funds never pass through us.",
+    "Swap on Base at the best DEX price with the route shown before you sign, buy or sell Coinbase tokenized stocks checked first (non-US only), or swap across NEAR, Base, Ethereum, Solana, Bitcoin and more through NEAR Intents. Funds never pass through us.",
 });
 
 const POINTS = [
   { icon: Route, title: "Best route on Base", text: "Every quote is split across Base DEXes for the most output at your size. You see the route and every fee before you sign." },
   { icon: ShieldCheck, title: "Honeypots refused", text: "Here you trade Base majors. Through the API any other token is checked first, and one that cannot be sold again is refused before a quote." },
   { icon: Wallet, title: "Your wallet, your keys", text: "Funds never pass through us. You approve the exact amount and sign the swap yourself." },
+  { icon: LineChart, title: "Tokenized stocks, checked", text: "Buy or sell Coinbase stocks (NVDA, AAPL…) on Base: the stock, its price against Chainlink and the transaction are checked before you sign. Non-US only." },
   { icon: Globe2, title: "Across chains too", text: "NEAR, Ethereum, Solana, Bitcoin and more through NEAR Intents, usually within a minute." },
 ];
 
@@ -71,7 +72,7 @@ export default function SwapPage() {
           <p className="text-xs leading-relaxed text-gray-300">
             One call checks, then swaps: <code className="codechip">GET /api/x402/safe-swap</code> runs the token verdict and your
             policy, then returns a guarded, ready-to-sign Base transaction or a STOP with the reason. Owners can bind trading rules to
-            an agent&apos;s fleet token. Also <code className="codechip">base-swap</code> and <code className="codechip">near-swap</code> (cross-chain).
+            an agent&apos;s fleet token. Coinbase tokenized stocks: <code className="codechip">stock-safe-swap</code> (non-US only). Also <code className="codechip">base-swap</code> and <code className="codechip">near-swap</code> (cross-chain).
           </p>
         </div>
         <div className="page-panel flex flex-col gap-2">
