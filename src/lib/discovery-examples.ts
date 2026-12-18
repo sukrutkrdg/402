@@ -321,6 +321,7 @@ const OVERRIDES: Record<string, Record<string, string>> = {
   // A quote only: the transaction is returned, never sent.
   "base-swap": { sell: "USDC", buy: "ETH", amount: "10", taker: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045" },
   "safe-swap": { sell: "USDC", buy: "0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed", amount: "10", taker: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", maxTradeUsd: "100" },
+  "stock-safe-swap": { sell: "USDC", buy: "NVDA", amount: "10", taker: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", notUsPerson: "1" },
   // Same quote as a conditional order. No beforeBlock: Base requires the
   // deadline within 60 s of submission, so no fixed block can stay valid in a
   // published example (999,999,999 was refused by the sequencer's rule, 50,000,000

@@ -46,6 +46,7 @@ const PAIRS: Record<string, string[]> = {
   // step, not the Base toolkit that shares its category.
   "base-swap": ["safe-swap", "pre-trade-gate", "swap-route", "sellability"],
   "safe-swap": ["token-verdict", "base-swap", "sign-guard", "sol-safe-swap"],
+  "stock-safe-swap": ["stock-quote-check", "pre-trade-gate", "safe-swap"],
   "sol-safe-swap": ["sol-token-verdict", "safe-swap", "sol-sellability"],
   "near-token-safety": ["near-pre-trade-gate", "near-token-holders", "near-transfer-preflight"],
   "near-pre-trade-gate": ["near-swap-quote", "near-transfer-preflight", "near-portfolio"],

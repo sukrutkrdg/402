@@ -23,6 +23,8 @@ export interface ServiceDef {
    * for zero revenue. AI services are already paid-only via their category.
    */
   noFreeTier?: boolean;
+  /** Pass the request country (Vercel x-vercel-ip-country) to the handler as requestCountry. Never read from the query. */
+  requestCountry?: boolean;
   /** Hidden from the marketplace UI + public catalog listing (still callable/indexed). */
   hidden?: boolean;
 }

@@ -1,0 +1,286 @@
+/**
+ * stock-safe-swap — check, then trade a Coinbase tokenized stock, in one call.
+ *
+ * Buys (USDC → stock) or sells (stock → USDC) a Coinbase B20 stock on Base and
+ * returns a guarded, ready-to-sign transaction, or STOP with the failed rule.
+ *
+ * Every rule must pass. Nothing is relaxed for a stock:
+ *   1. Eligibility. Coinbase's tokenized stocks are not offered to US persons.
+ *      The caller must state notUsPerson=1, and a request from a US IP is
+ *      refused. The stock's own transfer policy must let the taker receive it.
+ *   2. The stock: on Coinbase's roster, transfers not paused, pre-trade-gate GO
+ *      (issuance, transfer policy, wallet eligibility, DEX premium, route impact).
+ *      HOLD is a STOP here.
+ *   3. Price: the route's effective price per share against the reference
+ *      (Chainlink, else Coinbase NAV, else the listed share's last price). On
+ *      2026-12-16 LiFi quoted four illiquid stocks 10-1000x above their real
+ *      price; that is what this rule exists for. Only OK passes, and the
+ *      minimum the route guarantees must stay inside the STOP band too.
+ *   4. The transaction: LiFi's Diamond as target and approval spender, Base,
+ *      sent from and paid out to the taker, no ETH, exactly the amount asked,
+ *      the right output token.
+ *
+ * We never hold funds or keys. Not financial advice.
+ */
+
+import "server-only";
+import { createPublicClient, erc20Abi, getAddress, type Address } from "viem";
+import { base } from "viem/chains";
+import { baseTransport } from "./base-transport";
+import { preTradeGate } from "./gate";
+import { findStockBySymbol, type TokenizedStock } from "./tokenized-stocks";
+import { quoteDecision, stockReference } from "./stock-quote-check";
+
+const USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+/** LiFi's Diamond on Base: the only contract a stock swap may target or be approved for. */
+export const LIFI_DIAMOND = "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae";
+const STOCK_DECIMALS = 8;
+
+export interface Check {
+  rule: string;
+  ok: boolean;
+  detail: string;
+}
+
+/** Pure: may this caller trade a tokenized stock at all? */
+export function eligibilityChecks(notUsPerson: string | undefined, requestCountry: string | undefined): Check[] {
+  const stated = /^(1|true|yes)$/i.test((notUsPerson || "").trim());
+  const country = (requestCountry || "").trim().toUpperCase();
+  return [
+    {
+      rule: "caller states it is not a US person",
+      ok: stated,
+      detail: stated ? "notUsPerson=1" : "Coinbase's tokenized stocks are not offered to US persons; pass notUsPerson=1 to state you are not one",
+    },
+    {
+      rule: "request does not come from the US",
+      ok: country !== "US",
+      detail: country ? `request country ${country}` : "request country not reported",
+    },
+  ];
+}
+
+/** Pure: is the route's price sane against the reference? Buys pay USDC per share; sells receive it. */
+export function priceCheck(opts: {
+  side: "buy" | "sell";
+  usdc: number;
+  shares: number;
+  sharesMin: number | null;
+  usdcMin: number | null;
+  reference: number;
+  referenceFrozen: boolean;
+}): { check: Check; worst: Check; deviationBps: number } {
+  const { side, usdc, shares, reference, referenceFrozen } = opts;
+  const effective = usdc / shares;
+  // Positive = worse for the caller: paying above the reference, or selling below it.
+  const devBps = Math.round((side === "buy" ? effective / reference - 1 : reference / effective - 1) * 10_000);
+  const { decision, okBps, stopBps } = quoteDecision(devBps, referenceFrozen);
+  // The least the route promises: the worst fill the caller can be held to.
+  const worstEff =
+    side === "buy"
+      ? opts.sharesMin && opts.sharesMin > 0 ? usdc / opts.sharesMin : null
+      : opts.usdcMin && opts.usdcMin > 0 ? opts.usdcMin / shares : null;
+  const worstBps = worstEff === null ? null : Math.round((side === "buy" ? worstEff / reference - 1 : reference / worstEff - 1) * 10_000);
+  const pct = (b: number) => `${(b / 100).toFixed(2)}%`;
+  return {
+    deviationBps: devBps,
+    check: {
+      rule: `price within ${okBps / 100}% of the reference`,
+      ok: decision === "OK",
+      detail: `effective $${effective.toFixed(4)} per share vs reference $${reference.toFixed(4)} (${devBps >= 0 ? "+" : ""}${pct(devBps)} against you; STOP beyond ${pct(stopBps)})`,
+    },
+    worst: {
+      rule: "the route's guaranteed minimum stays inside the stop band",
+      ok: worstBps !== null && Math.abs(worstBps) <= stopBps,
+      detail: worstBps === null ? "the route returned no minimum output" : `worst fill ${worstBps >= 0 ? "+" : ""}${pct(worstBps)} against you`,
+    },
+  };
+}
+
+export interface LifiTx {
+  tool?: string;
+  action?: { fromToken?: { address?: string }; toToken?: { address?: string }; fromAmount?: string; fromAddress?: string; toAddress?: string };
+  estimate?: { toAmount?: string; toAmountMin?: string; approvalAddress?: string; feeCosts?: { amountUSD?: string }[]; gasCosts?: { amountUSD?: string }[] };
+  transactionRequest?: { to?: string; from?: string; data?: string; value?: string; chainId?: number; gasLimit?: string };
+}
+
+/** Pure: guard the LiFi transaction before anyone signs it. */
+export function guardLifiTransaction(q: LifiTx, want: { sellToken: string; buyToken: string; amountBaseUnits: string; taker: string }): Check[] {
+  const tx = q.transactionRequest ?? {};
+  const lc = (s?: string) => (s ?? "").toLowerCase();
+  const taker = lc(want.taker);
+  let value = -1n;
+  try {
+    value = BigInt(tx.value ?? "0");
+  } catch {
+    value = -1n;
+  }
+  return [
+    { rule: "known swap contract (LiFi Diamond)", ok: lc(tx.to) === LIFI_DIAMOND, detail: `transaction targets ${tx.to ?? "nothing"}` },
+    { rule: "Base mainnet", ok: Number(tx.chainId) === 8453, detail: `chainId ${tx.chainId}` },
+    { rule: "sent from your wallet", ok: lc(tx.from) === taker, detail: `from ${tx.from}` },
+    {
+      rule: "pays out to your wallet",
+      ok: lc(q.action?.toAddress) === taker && lc(tx.data).includes(taker.slice(2)),
+      detail: `receiver ${q.action?.toAddress ?? "unknown"}`,
+    },
+    {
+      rule: "approval only for the swap contract",
+      ok: lc(q.estimate?.approvalAddress) === LIFI_DIAMOND,
+      detail: `approval spender ${q.estimate?.approvalAddress ?? "none given"}`,
+    },
+    { rule: "no ETH sent", ok: value === 0n, detail: `value ${tx.value ?? "0"} wei` },
+    {
+      rule: "sells exactly the amount asked",
+      ok: lc(q.action?.fromToken?.address) === lc(want.sellToken) && q.action?.fromAmount === want.amountBaseUnits,
+      detail: `sells ${q.action?.fromAmount ?? "?"} base units of ${q.action?.fromToken?.address ?? "?"}`,
+    },
+    {
+      rule: "buys the token asked",
+      ok: lc(q.action?.toToken?.address) === lc(want.buyToken),
+      detail: `buys ${q.action?.toToken?.address ?? "?"}`,
+    },
+  ];
+}
+
+function toBaseUnits(amount: string, decimals: number): string {
+  const [w, f = ""] = amount.split(".");
+  if (f.length > decimals) throw new Error(`amount has more than ${decimals} decimals`);
+  return (BigInt(w || "0") * 10n ** BigInt(decimals) + BigInt((f + "0".repeat(decimals)).slice(0, decimals) || "0")).toString();
+}
+
+async function lifiTx(from: string, to: string, amountBaseUnits: string, taker: string, slippageBps: number): Promise<LifiTx> {
+  const url =
+    `https://li.quest/v1/quote?fromChain=8453&toChain=8453&fromToken=${from}&toToken=${to}` +
+    `&fromAmount=${amountBaseUnits}&fromAddress=${taker}&toAddress=${taker}&slippage=${slippageBps / 10_000}`;
+  let res: Response;
+  try {
+    res = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
+  } catch {
+    throw new Error("Route (LiFi) unreachable — not charged, retry shortly");
+  }
+  const j = (await res.json().catch(() => ({}))) as LifiTx & { message?: string };
+  if (!res.ok || !j.transactionRequest || !j.estimate?.toAmount) {
+    throw new Error(`No route for this stock at this size (LiFi: ${j.message ?? res.status}) — not charged`);
+  }
+  return j;
+}
+
+async function walletState(token: string, taker: Address, need: bigint) {
+  try {
+    const c = createPublicClient({ chain: base, transport: baseTransport(6000) });
+    const [bal, allowance] = await Promise.all([
+      c.readContract({ address: getAddress(token), abi: erc20Abi, functionName: "balanceOf", args: [taker] }),
+      c.readContract({ address: getAddress(token), abi: erc20Abi, functionName: "allowance", args: [taker, getAddress(LIFI_DIAMOND)] }),
+    ]);
+    return { enough: bal >= need, approved: allowance >= need };
+  } catch {
+    return null;
+  }
+}
+
+export async function stockSafeSwap(params: Record<string, string>) {
+  const sell = (params.sell || "").trim();
+  const buy = (params.buy || "").trim();
+  const amount = (params.amount || "").trim();
+  const taker = (params.taker || "").trim();
+  if (!sell || !buy) throw new Error("sell and buy are required: one is USDC, the other a Coinbase stock (NVDA, NVDAc or its 0x address)");
+  if (!/^\d*\.?\d+$/.test(amount) || Number(amount) <= 0) throw new Error("amount must be a positive number of the token you sell, e.g. 100");
+  if (!/^0x[0-9a-fA-F]{40}$/.test(taker)) throw new Error("taker is required: the 0x… wallet that will sign and send the swap");
+  const isUsdc = (t: string) => t.toUpperCase() === "USDC" || t.toLowerCase() === USDC;
+  if (isUsdc(sell) === isUsdc(buy)) throw new Error("one side must be USDC and the other a Coinbase tokenized stock");
+  const side: "buy" | "sell" = isUsdc(sell) ? "buy" : "sell";
+  const stockQ = side === "buy" ? buy : sell;
+  const stock: TokenizedStock | null = await findStockBySymbol(stockQ);
+  if (!stock) throw new Error(`${stockQ} is not a Coinbase tokenized stock on Base — not charged. For other tokens use safe-swap.`);
+  const stockAddr = stock.token.toLowerCase();
+  const maxTradeUsd = params.maxTradeUsd ? Number(params.maxTradeUsd) : null;
+  if (maxTradeUsd !== null && !(maxTradeUsd > 0)) throw new Error("maxTradeUsd must be a positive number");
+  const slippageBps = params.slippage ? Number(params.slippage) : 50;
+  if (!(slippageBps > 0 && slippageBps <= 300)) throw new Error("slippage is in bps: 1–300 (default 50)");
+
+  const checks: Check[] = [...eligibilityChecks(params.notUsPerson, params.requestCountry)];
+  const head = { side, stock: { symbol: stock.sym, ticker: stock.ticker, name: stock.name, token: getAddress(stock.token) }, sell, buy, amount, taker };
+  const stop = (reason: string, extra: Record<string, unknown> = {}) => ({
+    decision: "STOP" as const,
+    reason,
+    ...head,
+    checks,
+    ...extra,
+    transaction: null,
+    checkedAt: new Date().toISOString(),
+  });
+  // Eligibility first: no route is fetched for a caller who may not trade.
+  if (checks.some((c) => !c.ok)) return stop(checks.filter((c) => !c.ok).map((c) => `${c.rule}: ${c.detail}`).join("; "));
+
+  // 1. The stock and the reference, in parallel.
+  const { fair, reference } = await stockReference(stock.token);
+  const ref = reference?.price ?? null;
+  const usdGuess = side === "buy" ? Number(amount) : ref ? Number(amount) * ref : null;
+  const gate = (await preTradeGate({
+    address: stock.token,
+    amountUsd: String(Math.max(1, Math.round(usdGuess ?? 100))),
+    ...(side === "buy" ? { wallet: taker } : {}),
+  })) as { decision?: string; recommendation?: string; receipt?: { observedRisks?: string[] } };
+  checks.push({
+    rule: "stock checks pass (pre-trade-gate GO)",
+    ok: gate.decision === "GO",
+    detail: gate.decision === "GO" ? gate.recommendation ?? "GO" : `${gate.decision}: ${(gate.receipt?.observedRisks ?? []).join("; ") || gate.recommendation || "not GO"}`,
+  });
+  checks.push({ rule: "a reference price exists", ok: ref !== null, detail: reference ? `${reference.source} $${reference.price}` : "no Chainlink feed, NAV or market price" });
+  if (maxTradeUsd !== null) {
+    checks.push({ rule: `trade at most $${maxTradeUsd}`, ok: usdGuess !== null && usdGuess <= maxTradeUsd, detail: usdGuess === null ? "trade size unknown" : `~$${usdGuess.toFixed(2)}` });
+  }
+  if (checks.some((c) => !c.ok)) return stop(checks.filter((c) => !c.ok).map((c) => `${c.rule}: ${c.detail}`).join("; "), { reference, referenceFrozen: fair.referenceFrozen });
+
+  // 2. The route, then its price and its transaction.
+  const sellToken = side === "buy" ? USDC : stockAddr;
+  const buyToken = side === "buy" ? stockAddr : USDC;
+  const amountBaseUnits = toBaseUnits(amount, side === "buy" ? 6 : STOCK_DECIMALS);
+  const q = await lifiTx(sellToken, buyToken, amountBaseUnits, taker, slippageBps);
+  const outDec = side === "buy" ? STOCK_DECIMALS : 6;
+  const out = Number(q.estimate!.toAmount) / 10 ** outDec;
+  const outMin = q.estimate!.toAmountMin ? Number(q.estimate!.toAmountMin) / 10 ** outDec : null;
+  const price = priceCheck({
+    side,
+    usdc: side === "buy" ? Number(amount) : out,
+    shares: side === "buy" ? out : Number(amount),
+    sharesMin: side === "buy" ? outMin : null,
+    usdcMin: side === "sell" ? outMin : null,
+    reference: ref!,
+    referenceFrozen: fair.referenceFrozen,
+  });
+  checks.push(price.check, price.worst);
+  checks.push(...guardLifiTransaction(q, { sellToken, buyToken, amountBaseUnits, taker }));
+  const quote = {
+    router: `lifi:${q.tool ?? "?"}`,
+    out: Number(out.toPrecision(8)),
+    outMin: outMin !== null ? Number(outMin.toPrecision(8)) : null,
+    outToken: side === "buy" ? stock.sym : "USDC",
+    deviationBps: price.deviationBps,
+    reference,
+    referenceFrozen: fair.referenceFrozen,
+  };
+  if (checks.some((c) => !c.ok)) return stop(checks.filter((c) => !c.ok).map((c) => `${c.rule}: ${c.detail}`).join("; "), { quote });
+
+  // 3. Can the taker send it now?
+  const ws = await walletState(sellToken, getAddress(taker), BigInt(amountBaseUnits));
+  if (ws && !ws.enough) return stop(`wallet holds less than ${amount} ${side === "buy" ? "USDC" : stock.sym}`, { quote });
+  const tx = q.transactionRequest!;
+  return {
+    decision: "GO" as const,
+    reason: "every check passed",
+    ...head,
+    checks,
+    quote,
+    needsApproval: ws && ws.approved ? null : { token: getAddress(sellToken), spender: getAddress(LIFI_DIAMOND), amountBaseUnits },
+    transaction: { chainId: 8453, from: tx.from, to: tx.to, data: tx.data, value: tx.value ?? "0x0", gas: tx.gasLimit ?? null },
+    next:
+      ws && ws.approved
+        ? "Send `transaction` from the taker on Base within about a minute."
+        : "Approve the spender for exactly amountBaseUnits first, then call stock-safe-swap again for a fresh transaction.",
+    note: "Coinbase can pause transfers, change who may hold the stock and seize a blocked holder's balance: the controls of a securities wrapper, checked here as they stand now. Not offered to US persons. Not financial advice.",
+    proof: "Paid responses carry an Ed25519 seller signature (x-sig-* headers); verify with /.well-known/402-signing-key.json.",
+    checkedAt: new Date().toISOString(),
+  };
+}
