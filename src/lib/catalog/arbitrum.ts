@@ -1,5 +1,6 @@
 import type { ServiceDef } from "./types";
 import { arbTokenVerdict, arbSellability, arbTokenRisk } from "../arb-services";
+import { arbSafeSwap } from "../arb-swap";
 
 /**
  * Arbitrum (chain 42161) services — an isolated EVM chain arm, settled in USDC on
@@ -45,5 +46,28 @@ export const ARBITRUM_SERVICES: ServiceDef[] = [
     category: "Arbitrum",
     params: ADDR_PARAM,
     handler: arbTokenRisk,
+  },
+  {
+    id: "arb-safe-swap",
+    name: "Arbitrum Safe Swap",
+    tagline: "Check, then swap on Arbitrum: verdict, your policy and a guarded transaction in one call",
+    description:
+      "safe-swap for Arbitrum (chain 42161). Runs arb-token-verdict on the token you buy, refuses it if the owner can still block selling (raisable tax, pause, blacklist), applies your policy (minVerdict, maxTradeUsd, maxSlippageBps, allowTokens), then returns the better of 0x and LCX Liberty DEX with its transaction guarded: known swap contract, approval only for it, exactly the amount asked. GO carries a ready-to-sign transaction; STOP names the failed rule. We never hold funds.",
+    price: "$0.04",
+    icon: "🛡️",
+    category: "Arbitrum",
+    params: [
+      { name: "sell", label: "Token you sell", placeholder: "USDC", required: true },
+      { name: "buy", label: "Token you buy (symbol or 0x Arbitrum address)", placeholder: "ARB", required: true },
+      { name: "amount", label: "Amount you sell", placeholder: "100", required: true },
+      { name: "taker", label: "Your wallet (signs the swap)", placeholder: "0x…", required: true },
+      { name: "minVerdict", label: "Weakest verdict you accept (default CAUTION)", placeholder: "SAFE | CAUTION | UNKNOWN" },
+      { name: "maxTradeUsd", label: "Largest trade in USD (optional)", placeholder: "500" },
+      { name: "maxSlippageBps", label: "Largest slippage you accept, bps (optional)", placeholder: "100" },
+      { name: "allowTokens", label: "Only these tokens, comma-separated (optional)", placeholder: "USDC,ETH,0x…" },
+      { name: "allowMutableSellControls", label: "Accept tokens whose owner can still block selling (default no)", placeholder: "1" },
+      { name: "slippage", label: "Slippage in bps (optional, default 100)", placeholder: "100" },
+    ],
+    handler: arbSafeSwap,
   },
 ];

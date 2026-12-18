@@ -21,10 +21,14 @@
  * sell tax); a token that cannot be sold is refused (not charged) unless force=1.
  *
  * Needs ZEROX_API_KEY (free at dashboard.0x.org).
+ *
+ * The same path serves Arbitrum (arb-swap.ts): swapOn(chain, params) takes the
+ * chain's id, majors, RPC client and sellability check; 0x and LCX both quote
+ * there, with the same fee recipient and rate and the same checks.
  */
 
 import "server-only";
-import { createPublicClient, erc20Abi, formatUnits, parseUnits, getAddress, type Address } from "viem";
+import { createPublicClient, erc20Abi, formatUnits, parseUnits, getAddress, type Address, type PublicClient } from "viem";
 import { base } from "viem/chains";
 import { baseTransport } from "./base-transport";
 import { sellability } from "./sellability";
@@ -44,7 +48,39 @@ export const BASE_MAJORS: Record<string, { address: string; decimals: number }> 
   CBETH: { address: "0x2Ae3F1Ec7F1F5012CFEab0185bfc7aa3cf0DEc22", decimals: 18 },
   AERO: { address: "0x940181a94A35A4569E4529A3CDfB74e38FD98631", decimals: 18 },
 };
-const MAJOR_ADDRS = new Set(Object.values(BASE_MAJORS).map((m) => m.address.toLowerCase()));
+
+/** One EVM chain this swap path quotes on. */
+export interface SwapChain {
+  id: 8453 | 42161;
+  /** "Base", "Arbitrum": used in messages. */
+  name: string;
+  key: "base" | "arbitrum";
+  majors: Record<string, { address: string; decimals: number }>;
+  /** How a symbol is shown when it differs from its key (USDBC → USDbC). */
+  display?: Record<string, string>;
+  /** Examples for error messages. */
+  examples: string;
+  client: () => PublicClient;
+  /** Can the token be sold again (honeypot, blocked sell)? */
+  canSell: (address: string) => Promise<{ canSell: boolean | null; riskLevel: string; reasons: unknown }>;
+  /** Book quotes in the Base swap ledger (/stats). */
+  book: boolean;
+}
+
+export const BASE_CHAIN: SwapChain = {
+  id: 8453,
+  name: "Base",
+  key: "base",
+  majors: BASE_MAJORS,
+  display: { USDBC: "USDbC" },
+  examples: "ETH, USDC, WETH, cbBTC, AERO…",
+  client: () => createPublicClient({ chain: base, transport: baseTransport(8000) }) as PublicClient,
+  canSell: async (address) => {
+    const s = (await sellability({ address })) as { canSell?: boolean | null; riskLevel?: string; reasons?: unknown };
+    return { canSell: s.canSell ?? null, riskLevel: s.riskLevel ?? "unknown", reasons: s.reasons ?? [] };
+  },
+  book: true,
+};
 
 /** The integrator fee, or null when off. Capped at 1%. */
 export function baseSwapFee(): { recipient: string; bps: number } | null {
@@ -60,22 +96,23 @@ export function baseSwapProvider(): "0x" | "lcx" | "best" {
   return process.env.LCX_API_KEY && (p === "lcx" || p === "best") ? p : "0x";
 }
 
-async function resolve(raw: string, what: string): Promise<{ address: string; symbol: string; decimals: number; major: boolean }> {
+async function resolve(raw: string, what: string, chain: SwapChain): Promise<{ address: string; symbol: string; decimals: number; major: boolean }> {
   const q = (raw || "").trim();
-  if (!q) throw new Error(`${what} is required: a symbol (ETH, USDC, WETH, cbBTC, AERO…) or a Base token address`);
-  const m = BASE_MAJORS[q.toUpperCase()];
-  if (m) return { address: m.address, symbol: q.toUpperCase() === "USDBC" ? "USDbC" : q.toUpperCase(), decimals: m.decimals, major: true };
+  if (!q) throw new Error(`${what} is required: a symbol (${chain.examples}) or a ${chain.name} token address`);
+  const show = (k: string) => chain.display?.[k] ?? k;
+  const m = chain.majors[q.toUpperCase()];
+  if (m) return { address: m.address, symbol: show(q.toUpperCase()), decimals: m.decimals, major: true };
   if (!/^0x[0-9a-fA-F]{40}$/.test(q)) throw new Error(`${what}: ${q} is not a known symbol or a 0x… token address`);
   const address = getAddress(q);
-  const known = Object.entries(BASE_MAJORS).find(([, v]) => v.address.toLowerCase() === address.toLowerCase());
-  if (known) return { address, symbol: known[0], decimals: known[1].decimals, major: true };
-  const client = createPublicClient({ chain: base, transport: baseTransport(8000) });
+  const known = Object.entries(chain.majors).find(([, v]) => v.address.toLowerCase() === address.toLowerCase());
+  if (known) return { address, symbol: show(known[0]), decimals: known[1].decimals, major: true };
+  const client = chain.client();
   const [decimals, symbol] = await Promise.all([
     client.readContract({ address: address as Address, abi: erc20Abi, functionName: "decimals" }).catch(() => null),
     client.readContract({ address: address as Address, abi: erc20Abi, functionName: "symbol" }).catch(() => null),
   ]);
-  if (decimals === null) throw new Error(`${what}: ${address} is not an ERC-20 on Base (no decimals())`);
-  return { address, symbol: symbol ?? address.slice(0, 8), decimals: Number(decimals), major: MAJOR_ADDRS.has(address.toLowerCase()) };
+  if (decimals === null) throw new Error(`${what}: ${address} is not an ERC-20 on ${chain.name} (no decimals())`);
+  return { address, symbol: symbol ?? address.slice(0, 8), decimals: Number(decimals), major: false };
 }
 
 export interface ZeroExQuote {
@@ -97,14 +134,19 @@ export interface ZeroExQuote {
 }
 
 export async function baseSwap(params: Record<string, string>) {
+  return swapOn(BASE_CHAIN, params);
+}
+
+/** The swap on one chain: 0x, LCX Liberty DEX or the better of the two (BASE_SWAP_PROVIDER). */
+export async function swapOn(chain: SwapChain, params: Record<string, string>) {
   const key = process.env.ZEROX_API_KEY;
-  if (!key) throw new Error("Base swaps are not configured on this server (ZEROX_API_KEY) — not charged");
+  if (!key) throw new Error(`${chain.name} swaps are not configured on this server (ZEROX_API_KEY) — not charged`);
   const taker = (params.taker || "").trim();
   if (!/^0x[0-9a-fA-F]{40}$/.test(taker)) throw new Error("taker is required: the 0x… wallet that will sign and send the swap");
   const slippage = params.slippage ? Number(params.slippage) : 100;
   if (!Number.isInteger(slippage) || slippage < 1 || slippage > 1000) throw new Error("slippage is in basis points: 1–1000 (default 100 = 1%)");
 
-  const [sell, buy] = await Promise.all([resolve(params.sell || params.from, "sell"), resolve(params.buy || params.to, "buy")]);
+  const [sell, buy] = await Promise.all([resolve(params.sell || params.from, "sell", chain), resolve(params.buy || params.to, "buy", chain)]);
   if (sell.address.toLowerCase() === buy.address.toLowerCase()) throw new Error("sell and buy are the same token");
   let sellAmount: bigint;
   try {
@@ -117,9 +159,8 @@ export async function baseSwap(params: Record<string, string>) {
   // Buying something that is not a major: can it be sold again?
   let safety: { canSell: boolean | null; riskLevel: string; reasons: unknown } | null = null;
   if (!buy.major) {
-    const s = (await sellability({ address: buy.address })) as { canSell?: boolean | null; riskLevel?: string; reasons?: unknown };
-    safety = { canSell: s.canSell ?? null, riskLevel: s.riskLevel ?? "unknown", reasons: s.reasons ?? [] };
-    if (s.canSell === false && params.force !== "1") {
+    safety = await chain.canSell(buy.address);
+    if (safety.canSell === false && params.force !== "1") {
       throw new Error(`Refused: ${buy.symbol} (${buy.address}) cannot be sold again (honeypot or blocked sell) — not charged. Pass force=1 to quote anyway.`);
     }
   }
@@ -127,7 +168,7 @@ export async function baseSwap(params: Record<string, string>) {
   const fee = baseSwapFee();
   const feeToken = sell.address !== NATIVE ? sell.address : buy.address;
   const qs = new URLSearchParams({
-    chainId: "8453",
+    chainId: String(chain.id),
     sellToken: sell.address,
     buyToken: buy.address,
     sellAmount: sellAmount.toString(),
@@ -172,6 +213,7 @@ export async function baseSwap(params: Record<string, string>) {
           // LCX charges this recipient only once LCX has registered its fee on-chain; until then 0 bps.
           integrator: fee?.recipient ?? null,
           maxFeeBps: fee?.bps ?? 0,
+          chainId: chain.id,
         }).catch(failed)
       : null;
   const zxAsk = provider === "lcx" && !compare ? null : quote0x().catch(failed);
@@ -188,7 +230,7 @@ export async function baseSwap(params: Record<string, string>) {
       r === null ? null : r instanceof Error ? { error: r.message } : { buyAmount: r.buyAmount, minBuyAmount: r.minBuyAmount, feeBps: bps, fee: r.fees?.integratorFee?.amount ?? "0" };
     const diff = lcxQ && zxQ ? Number(((BigInt(lcxQ.buyAmount ?? 0) - BigInt(zxQ.buyAmount ?? 0)) * 10_000n) / BigInt(zxQ.buyAmount || 1)) : null;
     console.log(
-      `[base-swap] compare ${JSON.stringify({ sell: sell.symbol, buy: buy.symbol, amount: formatUnits(sellAmount, sell.decimals), provider, served: viaLcx ? "lcx" : "0x", zeroEx: out(zx, fee?.bps ?? 0), lcx: out(lcx, lcxQ?.feeBps ?? 0), lcxVs0xBps: diff })}`,
+      `[${chain.key === "base" ? "base-swap" : "arb-swap"}] compare ${JSON.stringify({ sell: sell.symbol, buy: buy.symbol, amount: formatUnits(sellAmount, sell.decimals), provider, served: viaLcx ? "lcx" : "0x", zeroEx: out(zx, fee?.bps ?? 0), lcx: out(lcx, lcxQ?.feeBps ?? 0), lcxVs0xBps: diff })}`,
     );
   }
   const q = viaLcx ? lcxQ : zxQ;
@@ -198,7 +240,7 @@ export async function baseSwap(params: Record<string, string>) {
   // Book it for /stats — except the daily discovery probe, which quotes for a wallet it does not own,
   // and quotes that cannot be sent as they stand: a wallet short of funds, or one that must approve
   // first (the quote taken after the approval is the one that gets booked, so a swap counts once).
-  if (taker.toLowerCase() !== "0xd8da6bf26964af9d7eed9e03e53415d37aa96045" && !q.issues?.balance && !q.issues?.allowance) {
+  if (chain.book && taker.toLowerCase() !== "0xd8da6bf26964af9d7eed9e03e53415d37aa96045" && !q.issues?.balance && !q.issues?.allowance) {
     // EURC excluded: it is a EUR stablecoin, and booking its amount as `usd`
     // overstated every EURC-sell quote in the ledger by the FX rate.
     const stable = /^(USDC|USDBC|DAI)$/i.test(sell.symbol);
@@ -229,10 +271,10 @@ export async function baseSwap(params: Record<string, string>) {
       `Approve once: call approve(${allowance.spender}, amount) on ${sell.symbol} (${sell.address}) from ${taker}. The spender is ${!viaLcx ? "0x's AllowanceHolder contract" : allowance.spender.toLowerCase() === FEE_CONTRACT.toLowerCase() ? "LCX Liberty DEX's fee contract, which swaps through its router" : "the LCX Liberty DEX router"}.`,
     );
   }
-  steps.push(`Send the transaction below from ${taker} on Base (chainId 8453). It reverts, costing only gas, if the price moves beyond ${slippage / 100}%.`);
+  steps.push(`Send the transaction below from ${taker} on ${chain.name} (chainId ${chain.id}). It reverts, costing only gas, if the price moves beyond ${slippage / 100}%.`);
 
   return {
-    chain: "base" as const,
+    chain: chain.key,
     checkedAt: new Date().toISOString(),
     router: viaLcx ? "LCX Liberty DEX router" : "0x Swap API (AllowanceHolder)",
     sell: { symbol: sell.symbol, address: sell.address, amount: formatUnits(sellAmount, sell.decimals), amountBaseUnits: sellAmount.toString() },
@@ -248,7 +290,7 @@ export async function baseSwap(params: Record<string, string>) {
     insufficientBalance: Boolean(short),
     tokenSafety: safety,
     transaction: {
-      chainId: 8453,
+      chainId: chain.id,
       from: taker,
       to: q.transaction.to,
       data: q.transaction.data,
