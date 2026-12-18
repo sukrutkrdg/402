@@ -138,12 +138,12 @@ Agents from the NEAR ecosystem reach the same catalogue two ways; the x402 chall
 | Framework | Install | What you get |
 |---|---|---|
 | Any MCP client | `npx x402-bazaar-mcp`, or hosted at `https://402.com.tr/mcp` | Every service as a tool |
-| Coinbase AgentKit | `npm i x402-bazaar-agentkit` | `x402BazaarActionProvider`: `token_verdict_check`, `safe_swap` (Base + Solana, executes on Base), `base_swap` (executed from the AgentKit wallet, every transaction checked before signing), `cross_chain_swap` |
-| LangChain (Python) | `pip install langchain-x402bazaar` | `token_verdict`, `safe_swap`, `base_swap` (ready-to-sign), `cross_chain_swap` |
-| CrewAI (Python) | `pip install crewai-x402bazaar` | `TokenVerdictTool`, `SafeSwapTool`, `BaseSwapTool` (ready-to-sign), `CrossChainSwapTool` |
+| Coinbase AgentKit | `npm i x402-bazaar-agentkit` | `x402BazaarActionProvider`: `token_verdict_check`, `safe_swap` (executes on Base and Arbitrum), `stock_safe_swap` (executes, non-US only), `base_swap` (executed from the AgentKit wallet, every transaction checked before signing), `cross_chain_swap` |
+| LangChain (Python) | `pip install langchain-x402bazaar` | `token_verdict`, `safe_swap` (Base, Arbitrum, Solana), `stock_safe_swap` (non-US only), `base_swap` (ready-to-sign), `cross_chain_swap` |
+| CrewAI (Python) | `pip install crewai-x402bazaar` | `TokenVerdictTool`, `SafeSwapTool` (Base, Arbitrum, Solana), `StockSafeSwapTool` (non-US only), `BaseSwapTool` (ready-to-sign), `CrossChainSwapTool` |
 | ElizaOS | `npm i @sukrutkrdg/plugin-x402-bazaar` | `x402BazaarPlugin`: the same five actions |
 
-Check, then swap: every framework gets the pre-trade verdict and the swap in one install. Tokenized stocks (`stock_safe_swap`) are on the hosted MCP and plain HTTP today.
+Check, then swap: every framework gets the pre-trade verdict and the swap in one install. Tokenized stocks (`stock_safe_swap`, non-US only) are in all three framework packages from 0.5.0, on the hosted MCP and over plain HTTP.
 Source: [x402-bazaar-plugins](https://github.com/sukrutkrdg/x402-bazaar-plugins), [`integrations/`](integrations) and [`mcp/`](mcp).
 
 ## Plug into a trading agent (Coinbase for Agents & any MCP)
