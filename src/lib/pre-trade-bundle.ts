@@ -38,6 +38,7 @@ import { dumpRiskCore, usdStablecoin, EXIT_TRAP_MIN_DAYS } from "./dump-risk";
 import { findStock } from "./tokenized-stocks";
 import { ESTABLISHED_LIQUIDITY_USD } from "./established";
 import { clankerTokenAudit } from "./clanker-audit";
+import { knownIssuer, type KnownIssuer } from "./known-issuers";
 import { goPlusSecurity, dexTokenPairs } from "./upstream-cache";
 import { baseSwap } from "./base-swap";
 
@@ -128,7 +129,19 @@ function stockNotApplicable(b20R: PromiseSettledResult<B20GateOut>, sym: string,
     : { status: "unverified", decision: null, saw: { tokenizedStock: sym }, reason: `${sym} is on the stock roster but b20-gate did not confirm its regulated issuer` };
 }
 
-export function viewOwner(o: OwnerPowersOut, established = false, ownerlessOnChain = false): CheckView {
+/**
+ * A known issuer's own critical powers are context, not a STOP — only when every
+ * power read is either one listed for that exact address or medium severity, the
+ * list is complete (not cut at the top-threats limit), and pre-trade-gate came
+ * back clean on the same call. Any other high or critical power keeps the STOP.
+ */
+export function issuerPowersOnly(o: OwnerPowersOut, issuer: KnownIssuer | null, gateClean: boolean): boolean {
+  if (!issuer || !gateClean || o.verdict !== "owner_controlled_danger") return false;
+  if (o.powers.length !== o.powerCount) return false;
+  return o.powers.every((p) => p.severity === "medium" || issuer.expectedPowers.includes(p.flag));
+}
+
+export function viewOwner(o: OwnerPowersOut, established = false, ownerlessOnChain = false, issuer: KnownIssuer | null = null, gateClean = false): CheckView {
   const saw = {
     verdict: o.verdict,
     ownerAddress: o.ownerAddress,
@@ -138,6 +151,14 @@ export function viewOwner(o: OwnerPowersOut, established = false, ownerlessOnCha
     severity: o.severity,
     powers: o.powers.map((p) => `${p.flag} (${p.severity})`),
   };
+  if (issuer && issuerPowersOnly(o, issuer, gateClean)) {
+    return {
+      status: "clean",
+      decision: o.verdict,
+      saw: { ...saw, knownIssuer: { issuer: issuer.issuer, basis: issuer.basis } },
+      reason: `known issuer (${issuer.issuer}), canonical contract: its own controls are reported as context: ${o.powers.map((p) => p.flag).join(", ")}`,
+    };
+  }
   if (o.verdict === "owner_controlled_danger") {
     return { status: "stop", decision: o.verdict, saw, reason: `owner holds a critical power: ${o.powers.filter((p) => p.severity === "critical").map((p) => p.flag).join(", ")}` };
   }
@@ -304,13 +325,14 @@ export async function preTradeBundle(params: Record<string, string>) {
     reason: `check failed to run: ${errText(r)}`,
   });
 
+  const gateView = viewGate(gateR.value);
   const checks: Record<"preTradeGate" | "b20Gate" | "ownerPowers" | "dumpRisk", CheckView> = {
-    preTradeGate: viewGate(gateR.value),
+    preTradeGate: gateView,
     b20Gate: b20R.status === "fulfilled" ? viewB20(b20R.value) : failed(b20R),
     ownerPowers: stock
       ? stockNotApplicable(b20R, stock.sym, "owner-powers is a GoPlus read of an ERC-20 owner; a B20 stock has none — its issuer's powers are listed by b20-gate (issuerControls)")
       : ownerR.status === "fulfilled" && ownerR.value
-        ? viewOwner(ownerR.value, gateR.value.established === true, gateR.value.ownerless === true)
+        ? viewOwner(ownerR.value, gateR.value.established === true, gateR.value.ownerless === true, knownIssuer(address), gateView.status === "clean")
         : failed(ownerR),
     dumpRisk: stock
       ? stockNotApplicable(b20R, stock.sym, "holders of a tokenized stock are pools, lenders and Coinbase's authorised participants; exit depth and premium are checked by pre-trade-gate's stock path")
