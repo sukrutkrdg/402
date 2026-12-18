@@ -36,6 +36,8 @@ export function paramsFrom(request: Request, service: ServiceDef) {
       params[p.name] = v.slice(0, wide ? 45000 : 2000);
     }
   }
+  // Set after the query is read, so a query parameter of the same name cannot fake it.
+  if (service.requestCountry) params.requestCountry = request.headers.get("x-vercel-ip-country") ?? "";
   return params;
 }
 

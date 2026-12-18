@@ -70,14 +70,8 @@ async function lifiQuote(token: string, amountUsd: number): Promise<{ tool: stri
   };
 }
 
-export async function stockQuoteCheck(params: Record<string, string>) {
-  const symbol = (params.symbol || params.token || params.address || "").trim();
-  if (!symbol) throw new Error("Provide symbol= (NVDA, NVDAc or the token address)");
-  const amountUsd = params.amountUsd ? Number(params.amountUsd) : 100;
-  if (!(amountUsd >= 1 && amountUsd <= 100_000)) throw new Error("amountUsd is the USDC you would spend: 1–100000 (default 100)");
-  const given = params.quoteOut !== undefined && params.quoteOut !== "" ? Number(params.quoteOut) : null;
-  if (given !== null && !(given > 0)) throw new Error("quoteOut is the number of shares (tokens) your route says you get; a positive number");
-
+/** The stock's reference price: Chainlink, else Coinbase NAV, else the listed share's last price times the multiplier. */
+export async function stockReference(symbol: string) {
   // Reference and market state first: it also proves the address is a Coinbase stock.
   const fair = await stockFairValue({ symbol });
   // No Chainlink feed or NAV (common for thinly traded stocks): fall back to the
@@ -87,6 +81,18 @@ export async function stockQuoteCheck(params: Record<string, string>) {
     const last = await realStockPrice(fair.ticker);
     if (last) reference = { source: "market_last_price", price: last * (fair.multiplier ?? 1) };
   }
+  return { fair, reference };
+}
+
+export async function stockQuoteCheck(params: Record<string, string>) {
+  const symbol = (params.symbol || params.token || params.address || "").trim();
+  if (!symbol) throw new Error("Provide symbol= (NVDA, NVDAc or the token address)");
+  const amountUsd = params.amountUsd ? Number(params.amountUsd) : 100;
+  if (!(amountUsd >= 1 && amountUsd <= 100_000)) throw new Error("amountUsd is the USDC you would spend: 1–100000 (default 100)");
+  const given = params.quoteOut !== undefined && params.quoteOut !== "" ? Number(params.quoteOut) : null;
+  if (given !== null && !(given > 0)) throw new Error("quoteOut is the number of shares (tokens) your route says you get; a positive number");
+
+  const { fair, reference } = await stockReference(symbol);
   const ref = reference?.price ?? null;
   if (!ref) throw new Error(`${fair.symbol} has no reference price right now (no Chainlink feed, NAV or market price) — not charged`);
 

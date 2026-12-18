@@ -8,6 +8,7 @@ import { fundingRadar } from "../funding-radar";
 import { tokenizedStockPrice } from "../tokenized-stock-price";
 import { stockFairValue } from "../stock-fair-value";
 import { stockQuoteCheck } from "../stock-quote-check";
+import { stockSafeSwap } from "../stock-safe-swap";
 import { marketPulse } from "../market-pulse";
 import { multiChainGas } from "../multi-chain-gas";
 import { exitLiquidity } from "../liquidity";
@@ -96,6 +97,27 @@ export const MARKETS_SERVICES: ServiceDef[] = [
         { name: "quoteOut", label: "Shares your route quotes (optional; else LiFi)", placeholder: "" },
       ],
       handler: stockQuoteCheck,
+    },
+  {
+      id: "stock-safe-swap",
+      name: "Stock Safe Swap",
+      tagline: "Buy or sell a Coinbase tokenized stock with every check first, then a guarded transaction",
+      description:
+        "Check, then trade a Coinbase tokenized stock (NVDAc, AAPLc…) on Base in one call. Needs notUsPerson=1 (not offered to US persons; US requests refused). Stock checks must be GO, the route's price must sit within 1% of the reference (Chainlink/NAV) and its minimum inside the stop band, and the transaction is guarded: LiFi Diamond, payout to you, exact amount. GO = ready-to-sign tx; STOP = the failed rule. We never hold funds. Not financial advice.",
+      price: "$0.05",
+      icon: "📈",
+      category: "Markets",
+      requestCountry: true,
+      params: [
+        { name: "sell", label: "Token you sell (USDC, or the stock to sell)", placeholder: "USDC", required: true },
+        { name: "buy", label: "Token you buy (the stock, or USDC)", placeholder: "NVDA", required: true },
+        { name: "amount", label: "Amount you sell", placeholder: "100", required: true },
+        { name: "taker", label: "Your wallet (signs the swap)", placeholder: "0x…", required: true },
+        { name: "notUsPerson", label: "1 = I am not a US person (required)", placeholder: "1", required: true },
+        { name: "maxTradeUsd", label: "Largest trade in USD (optional)", placeholder: "500" },
+        { name: "slippage", label: "Slippage in bps (optional, default 50, max 300)", placeholder: "50" },
+      ],
+      handler: stockSafeSwap,
     },
   {
       id: "market-pulse",

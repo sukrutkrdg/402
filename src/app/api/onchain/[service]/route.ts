@@ -41,6 +41,7 @@ function paramsFrom(req: NextRequest, service: NonNullable<ReturnType<typeof get
     const v = url.searchParams.get(p.name);
     if (v) params[p.name] = v.slice(0, 2000);
   }
+  if (service.requestCountry) params.requestCountry = req.headers.get("x-vercel-ip-country") ?? "";
   return params;
 }
 
