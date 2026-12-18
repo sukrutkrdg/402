@@ -17,7 +17,8 @@ import { Check, ChevronDown, ExternalLink, RefreshCw, ShieldCheck, TriangleAlert
 const BASE_ID = 8453;
 const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" as const;
 const DIAMOND = "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae";
-const POPULAR = ["NVDA", "AAPL", "TSLA", "MSFT", "AMZN", "GOOGL", "META", "COIN", "PLTR"];
+/** The stocks with real Base liquidity (DexScreener, 2026-12-18: each over $25k, most over $150k). Others may have no pool and get STOP. */
+const POPULAR = ["NVDA", "GOOGL", "META", "AAPL", "MSFT", "ORCL", "MCD", "TSLA", "AMZN"];
 
 interface CheckRow { rule: string; ok: boolean; detail: string }
 interface StockAnswer {
