@@ -78,6 +78,45 @@ One Next.js app plays all three roles in the x402 flow:
 - **Alerts**: price and rug (liquidity-pull) monitors checked every 30 minutes; webhook deliveries
   are HMAC-signed and retried.
 
+## Trade: check, then swap (verified on-chain)
+
+Agents and people can trade through us end to end. Funds never pass through us: the
+answer is a transaction the caller's own wallet signs, and only after every check passed.
+
+| Endpoint | Price | What it does |
+|---|---|---|
+| [`safe-swap`](https://402.com.tr/api/x402/safe-swap) | $0.04 | Base. token-verdict on the token you buy, a refusal if its owner can still block selling (raisable tax, pause, blacklist), your rules (`minVerdict`, `maxTradeUsd`, `maxSlippageBps`, `allowTokens`), then the better of **0x** and **[LCX Liberty DEX](https://www.lcx.com)** with the transaction guarded: known router, exact sell amount, payout to your own wallet, no stray ETH. GO carries a ready-to-sign transaction, STOP names the failed rule. Ed25519-signed. |
+| [`sol-safe-swap`](https://402.com.tr/api/x402/sol-safe-swap) | $0.04 | Solana. The same check, a Jupiter route, the transaction decoded and checked. |
+| [`stock-safe-swap`](https://402.com.tr/api/x402/stock-safe-swap) | $0.05 | Base. Buy or sell a **Coinbase tokenized stock** (NVDA, AAPL, GOOGL…). Requires `notUsPerson=1`, refuses requests from the US, then: stock checks GO (real Coinbase issuance, transfers open, your wallet may hold it), price within 1% of the reference (Chainlink, else NAV), the route's guaranteed minimum inside the stop band, and a LiFi transaction that only goes to the LiFi Diamond and pays only you. |
+| [`stock-quote-check`](https://402.com.tr/api/x402/stock-quote-check) | $0.03 | Any route's stock quote against the reference price: OK / CAUTION / STOP. |
+| [`stablecoin-accept-check`](https://402.com.tr/api/x402/stablecoin-accept-check) | $0.03 | Before counting a stablecoin payment as received: is it the real token, on peg, and not frozen. |
+
+**Proven with real money, by an agent's own wallet:**
+
+- 17 Dec 2026 — first agent swap: 1 USDC → ETH on Base, 8/8 transaction checks, routed via LCX Liberty DEX
+  ([tx](https://basescan.org/tx/0xf444f1dfe70df38dfb440d8ac44e52cc86ab61faf6d5279d404d51be5481d77a)).
+  A honeypot in the same run got STOP, with nothing to sign.
+- 18 Dec 2026 — first agent stock trade: 2 USDC → 0.0149084 NVDA on Base, 14/14 checks, +0.38% vs Chainlink
+  ([approve](https://basescan.org/tx/0xaed866ae2fa7ca75e90acfc95b2e5d1fb51f3826c603bec59a44ebaf97bfa624),
+  [trade](https://basescan.org/tx/0x3b3d18c025bde7a263e4aab66d34b133aac78c8cbb0f61b527a592e8e0ee8426)).
+  Stocks without a live Base pool (AEO, AMC) got STOP.
+- 249 of 250 paid services answered a real x402 payment in the 17 Dec 2026 sweep (`scripts/paid-sweep.mjs`); the one miss was an upstream indexer (NearBlocks) outage.
+
+Reproduce them: `node scripts/agent-swap-test.mjs` and `node scripts/agent-stock-test.mjs` (dry run by default;
+`--send` signs with your own `BUYER_PRIVATE_KEY`).
+
+**In a browser:** [402.com.tr/swap](https://402.com.tr/swap) — Base swaps, a **Stocks** tab
+([/swap?tab=stocks](https://402.com.tr/swap?tab=stocks), non-US only) and cross-chain swaps. Same checks,
+your own wallet signs.
+
+**Tokenized stocks today:** Coinbase has issued 178 on Base and every one is recognised, but only the ones
+with a live DEX pool can be traded: on 18 Dec, 15 had over $50k of liquidity (NVDA, GOOGL, META, AAPL,
+MSFT, ORCL, MCD…) and 13 between $5k and $50k (TSLA, AMZN…). The rest get STOP until a pool exists,
+and are tradeable the day one opens, with no change on our side. Not offered to US persons. Not financial advice.
+
+**For agent owners:** bind `swapPolicy` to a fleet credit token and that agent trades only through
+safe-swap with your rules merged in (the stricter side wins); it cannot loosen them.
+
 ## Agents on NEAR
 
 Agents from the NEAR ecosystem reach the same catalogue two ways; the x402 challenge itself stays Base-only.
@@ -98,12 +137,12 @@ Agents from the NEAR ecosystem reach the same catalogue two ways; the x402 chall
 | Framework | Install | What you get |
 |---|---|---|
 | Any MCP client | `npx x402-bazaar-mcp`, or hosted at `https://402.com.tr/mcp` | Every service as a tool |
-| Coinbase AgentKit | `npm i x402-bazaar-agentkit` | `x402BazaarActionProvider`: `token_verdict_check`, `base_swap` (executed from the AgentKit wallet, every transaction checked before signing), `cross_chain_swap` |
-| LangChain (Python) | `pip install langchain-x402bazaar` | `token_verdict`, `base_swap` (ready-to-sign), `cross_chain_swap` |
-| CrewAI (Python) | `pip install crewai-x402bazaar` | `TokenVerdictTool`, `BaseSwapTool` (ready-to-sign), `CrossChainSwapTool` |
+| Coinbase AgentKit | `npm i x402-bazaar-agentkit` | `x402BazaarActionProvider`: `token_verdict_check`, `safe_swap` (Base + Solana, executes on Base), `base_swap` (executed from the AgentKit wallet, every transaction checked before signing), `cross_chain_swap` |
+| LangChain (Python) | `pip install langchain-x402bazaar` | `token_verdict`, `safe_swap`, `base_swap` (ready-to-sign), `cross_chain_swap` |
+| CrewAI (Python) | `pip install crewai-x402bazaar` | `TokenVerdictTool`, `SafeSwapTool`, `BaseSwapTool` (ready-to-sign), `CrossChainSwapTool` |
 | ElizaOS | `npm i @sukrutkrdg/plugin-x402-bazaar` | `x402BazaarPlugin`: the same five actions |
 
-Check, then swap: every framework gets the pre-trade verdict and the swap in one install.
+Check, then swap: every framework gets the pre-trade verdict and the swap in one install. Tokenized stocks (`stock_safe_swap`) are on the hosted MCP and plain HTTP today.
 Source: [x402-bazaar-plugins](https://github.com/sukrutkrdg/x402-bazaar-plugins), [`integrations/`](integrations) and [`mcp/`](mcp).
 
 ## Plug into a trading agent (Coinbase for Agents & any MCP)
