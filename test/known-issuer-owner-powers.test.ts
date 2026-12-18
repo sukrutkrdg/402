@@ -66,3 +66,16 @@ describe("known issuer owner powers", () => {
     expect(viewOwner(out(aavePowers)).status).toBe("stop");
   });
 });
+
+describe("known issuer token-risk context", () => {
+  it("moves a listed hidden_owner to context for the exact address only", async () => {
+    const { issuerContextRiskFlags } = await import("@/lib/known-issuers");
+    expect(issuerContextRiskFlags("0x0b3e328455c4059eeb9e3f84b5543f74e24e7e1b", ["hidden_owner", "mintable"])).toEqual(["hidden_owner"]);
+    expect(issuerContextRiskFlags(COPY, ["hidden_owner", "mintable"])).toEqual([]);
+  });
+
+  it("never moves a flag that is not listed, nor one that is absent", async () => {
+    const { issuerContextRiskFlags } = await import("@/lib/known-issuers");
+    expect(issuerContextRiskFlags(AAVE, ["transfer_pausable", "has_blacklist", "honeypot"])).toEqual([]);
+  });
+});

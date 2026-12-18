@@ -49,3 +49,16 @@ const KNOWN_ISSUERS: Record<string, KnownIssuer> = {
 export function knownIssuer(address: string): KnownIssuer | null {
   return KNOWN_ISSUERS[address.trim().toLowerCase()] ?? null;
 }
+
+/** Risk flags (token-risk names) that a known issuer's listed powers explain. */
+const POWER_TO_RISK_FLAG: Record<string, string> = { hidden_owner: "hidden_owner" };
+
+/**
+ * The token-risk flags to report as context instead of scoring, for this exact
+ * address. Empty for every other token. Only flags present and listed move.
+ */
+export function issuerContextRiskFlags(address: string, flags: readonly string[]): string[] {
+  const issuer = knownIssuer(address);
+  if (!issuer) return [];
+  return issuer.expectedPowers.map((p) => POWER_TO_RISK_FLAG[p]).filter((f): f is string => !!f && flags.includes(f));
+}
