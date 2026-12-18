@@ -20,6 +20,7 @@ import { baseTransport } from "./base-transport";
 import { classifyCode } from "./primitives";
 import { ADMIN_FLAGS, establishedContext, type EstablishedContext } from "./established";
 import { labelHolder } from "./known-addresses";
+import { issuerContextRiskFlags } from "./known-issuers";
 
 const DEAD = new Set([
   "0x0000000000000000000000000000000000000000",
@@ -299,13 +300,23 @@ export async function tokenRisk(params: Record<string, string>) {
   let establishedCtx: EstablishedContext | null = null;
   let contextFlags: string[] = [];
   if (gp && !rpcBlind) {
+    // A known issuer's canonical contract (exact address, see known-issuers.ts):
+    // a hidden_owner listed for it is how the issuer runs it, so it is context
+    // and does not rule out the established reading. Nothing else changes.
+    const RISK_POINTS: Record<string, number> = { hidden_owner: 20 };
+    for (const f of issuerContextRiskFlags(address, flags)) {
+      flags.splice(flags.indexOf(f), 1);
+      score -= RISK_POINTS[f] ?? 0;
+      contextFlags.push(f);
+    }
     const disqualified = flags.filter((f) => ["honeypot", "airdrop_scam", "cannot_sell_all", "hidden_owner", "can_take_back_ownership"].includes(f));
     const holders = gp.holder_count !== undefined ? Number(gp.holder_count) : null;
     establishedCtx = await establishedContext(address, Number.isFinite(holders) ? holders : null, disqualified);
     if (establishedCtx.established) {
-      contextFlags = flags.filter((f) => (ADMIN_FLAGS as readonly string[]).includes(f));
-      for (const f of contextFlags) score -= ADMIN_POINTS[f as (typeof ADMIN_FLAGS)[number]];
-      for (const f of contextFlags) flags.splice(flags.indexOf(f), 1);
+      const admin = flags.filter((f) => (ADMIN_FLAGS as readonly string[]).includes(f));
+      for (const f of admin) score -= ADMIN_POINTS[f as (typeof ADMIN_FLAGS)[number]];
+      for (const f of admin) flags.splice(flags.indexOf(f), 1);
+      contextFlags.push(...admin);
       score = Math.max(score, 0);
     }
   }
