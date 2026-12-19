@@ -14,7 +14,7 @@ const POINTS = [
   { icon: Route, title: "Best route on Base", text: "Every quote is split across Base DEXes for the most output at your size. You see the route and every fee before you sign." },
   { icon: ShieldCheck, title: "Honeypots refused", text: "Here you trade Base majors. Through the API any other token is checked first, and one that cannot be sold again is refused before a quote." },
   { icon: Wallet, title: "Your wallet, your keys", text: "Funds never pass through us. You approve the exact amount and sign the swap yourself." },
-  { icon: LineChart, title: "Tokenized stocks, checked", text: "Buy or sell Coinbase stocks (NVDA, AAPL…) on Base: the stock, its price against Chainlink and the transaction are checked before you sign. Non-US only." },
+  { icon: LineChart, title: "Tokenized stocks & ETFs, checked", text: "Buy or sell Coinbase stocks and iShares ETFs (NVDA, IVV, IQQ…) on Base: the stock, its price against Chainlink and the transaction are checked before you sign. Non-US only." },
   { icon: Globe2, title: "Across chains too", text: "NEAR, Ethereum, Solana, Bitcoin and more through NEAR Intents, usually within a minute." },
 ];
 

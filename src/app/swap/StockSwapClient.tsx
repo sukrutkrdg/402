@@ -19,6 +19,13 @@ const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" as const;
 const DIAMOND = "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae";
 /** The stocks with real Base liquidity (DexScreener, 2026-12-18: each over $25k, most over $150k). Others may have no pool and get STOP. */
 const POPULAR = ["NVDA", "GOOGL", "META", "AAPL", "MSFT", "ORCL", "MCD", "TSLA", "AMZN"];
+/** Coinbase's iShares ETF tokens with a real Base pool (DexScreener, 2026-12-19: IQQc ~$540k, IVVc ~$359k, SOXXc ~$207k on Aerodrome). The other eight have under $500 and get STOP. */
+const ETFS = [
+  { t: "IVV", label: "S&P 500" },
+  { t: "IQQ", label: "Nasdaq 100" },
+  { t: "SOXX", label: "Semiconductors" },
+];
+const ALL_CHIPS = [...POPULAR, ...ETFS.map((e) => e.t)];
 
 interface CheckRow { rule: string; ok: boolean; detail: string }
 interface StockAnswer {
@@ -235,7 +242,7 @@ export default function StockSwapClient() {
             </button>
           ))}
         </div>
-        <span className="text-xs text-[color:var(--muted)]">Coinbase tokenized stocks</span>
+        <span className="text-xs text-[color:var(--muted)]">Coinbase tokenized stocks &amp; iShares ETFs</span>
       </div>
 
       <div className="swap-box">
@@ -251,9 +258,17 @@ export default function StockSwapClient() {
             style={{ width: "6.5rem" }}
             aria-label="Other ticker"
             placeholder="Other…"
-            value={POPULAR.includes(ticker.toUpperCase()) ? "" : ticker}
+            value={ALL_CHIPS.includes(ticker.toUpperCase()) ? "" : ticker}
             onChange={(e) => setTicker(e.target.value.toUpperCase().replace(/[^A-Z0-9.]/g, "").slice(0, 10))}
           />
+        </div>
+        <div className="swap-box-top mt-2"><span>iShares ETFs</span></div>
+        <div className="flex flex-wrap gap-1">
+          {ETFS.map((e) => (
+            <button key={e.t} type="button" title={e.label} className={`swap-pill ${ticker.toUpperCase() === e.t ? "is-on" : ""}`} onClick={() => setTicker(e.t)}>
+              {e.t} <span className="text-[color:var(--muted)]">{e.label}</span>
+            </button>
+          ))}
         </div>
       </div>
 

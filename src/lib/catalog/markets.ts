@@ -103,7 +103,7 @@ export const MARKETS_SERVICES: ServiceDef[] = [
       name: "Stock Safe Swap",
       tagline: "Buy or sell a Coinbase tokenized stock with every check first, then a guarded transaction",
       description:
-        "Check, then trade a Coinbase tokenized stock (NVDAc, AAPLc…) on Base in one call. Needs notUsPerson=1 (not offered to US persons; US requests refused). Stock checks must be GO, the route's price must sit within 1% of the reference (Chainlink/NAV) and its minimum inside the stop band, and the transaction is guarded: LiFi Diamond, payout to you, exact amount. GO = ready-to-sign tx; STOP = the failed rule. We never hold funds. Not financial advice.",
+        "Check, then trade a Coinbase tokenized stock or iShares ETF (NVDAc, IVVc…) on Base in one call. Needs notUsPerson=1 (not offered to US persons; US requests refused). Stock checks must be GO, the route's price must sit within 1% of the reference (Chainlink/NAV) and its minimum inside the stop band, and the transaction is guarded: LiFi Diamond, payout to you, exact amount. GO = ready-to-sign tx; STOP = the failed rule. We never hold funds. Not financial advice.",
       price: "$0.05",
       icon: "📈",
       category: "Markets",
