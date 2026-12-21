@@ -191,16 +191,30 @@ describe("baseSwap with LCX Liberty DEX", () => {
     expect(JSON.parse((await kvLRange("base:swap:recent", 0, 0))[0])).toMatchObject({ sell: "ETH", buy: "USDC", feeBps: 0, provider: "lcx" });
   });
 
-  it("serves a floor below output × (1 − slippage): a maker leg lifts the headline, not the floor", async () => {
+  it("refuses a floor below output × (1 − slippage), even when a maker leg lifted the headline, and serves 0x", async () => {
     lcxOn();
-    const floor = 2_500_000_000_000_000n; // ~19% under the 0.0031 ETH headline, at 1% slippage
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const floor = 2_800_000_000_000_000n; // ~9.7% under the 0.0031 ETH headline, at 1% slippage
     const a = lcxAnswer();
     a.data.quote.output.minimumAmount = String(floor);
     a.data.transaction.data = swapSplit({ minAmountOut: floor });
     a.data.transaction.minAmountOut = String(floor);
     stub({ lcx: a });
     const r = await baseSwap({ sell: "USDC", buy: "ETH", amount: "10", taker: TAKER });
-    expect(r).toMatchObject({ router: "LCX Liberty DEX router", buy: { amount: "0.0031", minAmount: "0.0025" } });
+    expect(r.router).toBe("0x Swap API (AllowanceHolder)");
+    expect(String(err.mock.calls[0]?.[0])).toMatch(/minimum out is below output × \(1 − 100 bps\)/);
+  });
+
+  it("the band follows the slippage asked: the same floor passes at 10%", async () => {
+    lcxOn();
+    const floor = 2_800_000_000_000_000n;
+    const a = lcxAnswer();
+    a.data.quote.output.minimumAmount = String(floor);
+    a.data.transaction.data = swapSplit({ minAmountOut: floor });
+    a.data.transaction.minAmountOut = String(floor);
+    stub({ lcx: a });
+    const r = await baseSwap({ sell: "USDC", buy: "ETH", amount: "10", taker: TAKER, slippage: "1000" });
+    expect(r).toMatchObject({ router: "LCX Liberty DEX router", buy: { amount: "0.0031", minAmount: "0.0028" } });
   });
 
   it("a wallet short of the amount is told to top up", async () => {
@@ -307,14 +321,32 @@ describe("baseSwap with LCX Liberty DEX", () => {
     await expect(baseSwap({ sell: "USDC", buy: "ETH", amount: "10", taker: TAKER })).rejects.toThrow(/No route.*not charged/);
   });
 
-  it("best asks both at once and serves the larger output", async () => {
+  it("best asks both at once and serves the larger guaranteed minimum", async () => {
     lcxOn("best");
     let calls = stub();
     expect((await baseSwap({ sell: "USDC", buy: "ETH", amount: "10", taker: TAKER })).router).toBe("LCX Liberty DEX router");
     expect(hits(calls, ZX)).toHaveLength(1);
-    calls = stub({ zeroEx: { ...QUOTE_0X, buyAmount: "3200000000000000" } });
+    calls = stub({ zeroEx: { ...QUOTE_0X, buyAmount: "3200000000000000", minBuyAmount: "3168000000000000" } });
     expect((await baseSwap({ sell: "USDC", buy: "ETH", amount: "10", taker: TAKER })).router).toBe("0x Swap API (AllowanceHolder)");
     expect(hits(calls, LCX_SWAP)).toHaveLength(1);
+  });
+
+  it("best picks the higher minimum, not the higher headline", async () => {
+    lcxOn("best");
+    // 0x's headline beats LCX's 0.0031 ETH, but its floor (0.003) is under LCX's 0.003069.
+    stub({ zeroEx: { ...QUOTE_0X, buyAmount: "3200000000000000", minBuyAmount: "3000000000000000" } });
+    expect((await baseSwap({ sell: "USDC", buy: "ETH", amount: "10", taker: TAKER })).router).toBe("LCX Liberty DEX router");
+    // LCX's headline is higher, but 0x guarantees more.
+    stub({ zeroEx: { ...QUOTE_0X, buyAmount: "3090000000000000", minBuyAmount: "3080000000000000" } });
+    expect((await baseSwap({ sell: "USDC", buy: "ETH", amount: "10", taker: TAKER })).router).toBe("0x Swap API (AllowanceHolder)");
+  });
+
+  it("best on equal minimums: the higher headline, then 0x", async () => {
+    lcxOn("best");
+    stub({ zeroEx: { ...QUOTE_0X, buyAmount: "3080000000000000", minBuyAmount: "3069000000000000" } });
+    expect((await baseSwap({ sell: "USDC", buy: "ETH", amount: "10", taker: TAKER })).router).toBe("LCX Liberty DEX router");
+    stub({ zeroEx: { ...QUOTE_0X, buyAmount: "3100000000000000", minBuyAmount: "3069000000000000" } });
+    expect((await baseSwap({ sell: "USDC", buy: "ETH", amount: "10", taker: TAKER })).router).toBe("0x Swap API (AllowanceHolder)");
   });
 
   it("compare logs both quotes and keeps serving 0x", async () => {
@@ -334,6 +366,7 @@ describe("baseSwap with LCX Liberty DEX", () => {
       zeroEx: { buyAmount: "3000000000000000", feeBps: 0 },
       lcx: { buyAmount: "3100000000000000", minBuyAmount: "3069000000000000", feeBps: 0, fee: "0" },
       lcxVs0xBps: 333,
+      lcxVs0xMinBps: 333,
     });
   });
 });
