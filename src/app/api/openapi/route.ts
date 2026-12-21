@@ -18,7 +18,7 @@ export function GET() {
         tags: [s.category || "Utility"],
         operationId: s.id.replace(/-/g, "_"),
         summary: s.name,
-        description: `${s.description} Paid via x402: ${s.price} in USDC on Base (eip155:8453) to ${cfg.payTo}. Returns 402 with payment requirements; pay and retry.`,
+        description: `${s.tagline || s.description} (${s.price} USDC on Base via x402)`,
         "x-openai-isConsequential": s.id === "buy-credits",
         parameters: s.params.map((p) => ({
           name: p.name,
@@ -223,6 +223,6 @@ export function GET() {
       servers: [{ url: site }],
       paths,
     },
-    { headers: { "cache-control": "public, max-age=300" } },
+    { headers: { "cache-control": "public, max-age=300", "access-control-allow-origin": "*" } },
   );
 }

@@ -27,7 +27,12 @@ export function GET() {
   // surface Smithery scores: its publish log reads
   // `Using .well-known/mcp/server-card.json: (137 tools)`. It never calls
   // tools/list, so a correct hosted endpoint bought us nothing here.
-  const tools = mcpToolList();
+  // Keep outputSchema, inputSchema and annotations verbatim (Smithery scores
+  // them), but trim verbose tool descriptions so the card stays under 256 KB.
+  const tools = mcpToolList().map((t) => ({
+    ...t,
+    description: t.description.length > 180 ? `${t.description.slice(0, 177).trimEnd()}…` : t.description,
+  }));
 
   return Response.json(
     {
