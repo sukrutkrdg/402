@@ -44,7 +44,7 @@ import { paramsFrom, effectivePriceFor, COUPON_PRICE } from "@/lib/effective-pri
 import { recordExternalRevenue, isOwnPayer } from "@/lib/keepalive-economics";
 import { withPaymentTerms } from "@/lib/challenge-terms";
 import { challengeInputFor, paymentPayloadHint } from "@/lib/challenge-input";
-import { payerFromHeaders, networkFromHeaders } from "@/lib/payer";
+import { payerFromHeaders, networkFromHeaders, paymentReplayId, rawPaymentHeader } from "@/lib/payer";
 import { getBuyerAddress } from "@/lib/x402-client";
 import { indexFreshKey, INDEX_FRESH_SECONDS, indexSeededKey, INDEX_SEEDED_SECONDS } from "@/lib/index-freshness";
 import { tagsFor } from "@/lib/tags";
@@ -586,15 +586,19 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
   // The coupon this call claimed, given back if the payment does not settle.
   const couponHeld: { key: string | null } = { key: null };
   const mint: { pending: { token: string; payer: string | null | undefined; tier: string } | null } = { pending: null };
+  // The price this request's payment requirement was built with — the amount the
+  // facilitator verified and will settle. Set once below, before withX402 runs
+  // the handler, so the handler never re-derives it from KV.
+  const charged: { price: string | null } = { price: null };
   const handler = async (request: NextRequest) => {
+    // The price the payment was verified against, NOT a fresh KV read. Re-reading
+    // let concurrent coupon-priced calls slip through: the first claimed the
+    // coupon, the rest re-read "no coupon", took the full-price branch, ran the
+    // report and settled at $0.05 while the books recorded full price.
+    const settledPrice = charged.price ?? (await effectivePriceFor(service, request));
     // A payment signed at the coupon price is only good while the coupon is
     // unused: concurrent copies find it gone and are refused before settlement.
-    // Capture the effective price BEFORE claimCoupon() deletes the coupon key,
-    // so revenue booking records the actual discounted price ($0.05) instead of
-    // re-reading full price ($0.12) after the coupon is gone.
-    let settledPrice = service.price;
-    if (service.id === "ai-token-report" && (await effectivePriceFor(service, request)) === COUPON_PRICE) {
-      settledPrice = COUPON_PRICE;
+    if (service.id === "ai-token-report" && settledPrice === COUPON_PRICE) {
       const coupon = await claimCoupon(request, service);
       if (coupon.claimed) couponHeld.key = coupon.key;
       else {
@@ -603,8 +607,6 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
           { status: 409 },
         );
       }
-    } else {
-      settledPrice = await effectivePriceFor(service, request);
     }
     let data: unknown;
     try {
@@ -769,6 +771,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
   // Tier packs, mode pricing and coupon discounts all live in one place now, so
   // the challenge and the credit debit cannot disagree. See effectivePriceFor.
   const effectivePrice = await effectivePriceFor(service, req);
+  charged.price = effectivePrice;
 
   // Advertise a Solana accepts entry ONLY when the live facilitator supported-map
   // confirms (exact, SOLANA_NETWORK). False unless the flag is on AND CDP lists it,
@@ -827,10 +830,14 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
     // an honest retry after a failure still works.
     // buy-credits fails closed on KV error (cannot mint without durable storage);
     // other services never block a paying customer on a transient KV outage.
-    const rawPayHeader = req.headers.get("payment-signature") || req.headers.get("x-payment") || "";
+    // Keyed on what the payment IS (payer + nonce, or the Solana transaction),
+    // not on the header's bytes: a re-serialised copy or the other header name
+    // is the same payment. An undecodable header keeps the raw-bytes key.
+    const rawPayHeader = rawPaymentHeader(req.headers);
+    const replayId = paymentReplayId(req.headers) ?? (rawPayHeader ? `raw:${rawPayHeader}` : "");
     const candidateReplayKey =
-      hasPayment && rawPayHeader
-        ? `x402:auth:${createHash("sha256").update(rawPayHeader).digest("hex").slice(0, 32)}`
+      hasPayment && replayId
+        ? `x402:auth:${createHash("sha256").update(replayId).digest("hex").slice(0, 32)}`
         : null;
     let replayKey: string | null = null;
     if (candidateReplayKey) {
