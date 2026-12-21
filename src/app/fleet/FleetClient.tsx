@@ -70,9 +70,11 @@ export default function FleetClient({ serviceIds }: { serviceIds: string[] }) {
     setBusy("create");
     setError(null);
     try {
-      const body: Record<string, unknown> = { label: label.trim(), dailyCapUsd: Number(cap) };
-      if (hourCap.trim()) body.hourlyCapUsd = Number(hourCap);
-      if (perCall.trim()) body.perCallMaxUsd = Number(perCall);
+      // Send what was typed: the server rejects "0,5" with a 400. Number("0,5") is NaN,
+      // which JSON turns into null = "no limit", silently dropping the cap.
+      const body: Record<string, unknown> = { label: label.trim(), dailyCapUsd: cap.trim() };
+      if (hourCap.trim()) body.hourlyCapUsd = hourCap.trim();
+      if (perCall.trim()) body.perCallMaxUsd = perCall.trim();
       const ids = allow.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
       if (ids.length) body.allow = ids;
       const j = (await api("/api/credits/fleet", { method: "POST", body })) as { childToken: string; child: Child };
@@ -117,9 +119,9 @@ export default function FleetClient({ serviceIds }: { serviceIds: string[] }) {
       await api(`/api/credits/fleet/${c.id}`, {
         method: "PATCH",
         body: {
-          dailyCapUsd: Number(daily),
-          hourlyCapUsd: hourly.trim() ? Number(hourly) : null,
-          perCallMaxUsd: perCallMax.trim() ? Number(perCallMax) : null,
+          dailyCapUsd: daily.trim(),
+          hourlyCapUsd: hourly.trim() ? hourly.trim() : null,
+          perCallMaxUsd: perCallMax.trim() ? perCallMax.trim() : null,
         },
       });
       await load();

@@ -54,6 +54,9 @@ export interface ChallengeInput {
  * `examples` is the same example input the bazaar extension advertises (see
  * exampleInputFor), so the two can never name different parameters.
  */
+/** Parameters that switch a safety check off or widen a policy: listed, never pre-filled. */
+const OPT_OUT = /^allow/i;
+
 export function challengeInputFor(
   service: ChallengeInputService,
   site: string,
@@ -69,14 +72,15 @@ export function challengeInputFor(
       name: p.name,
       required: Boolean(p.required),
       description: p.label,
-      ...(example ? { example } : {}),
+      ...(example && !OPT_OUT.test(p.name) ? { example } : {}),
     };
   });
   const runnable = params.every((p) => !p.required || p.example);
   let exampleUrl: string | undefined;
   if (runnable) {
     const qs = new URLSearchParams();
-    for (const p of params) if (p.example) qs.set(p.name, p.example);
+    // Never put a safety opt-out (allowMutableSellControls…) in a URL agents copy as-is.
+    for (const p of params) if (p.example && !OPT_OUT.test(p.name)) qs.set(p.name, p.example);
     const q = qs.toString();
     exampleUrl = q ? `${base}?${q}` : base;
   }
@@ -89,7 +93,7 @@ export function challengeInputFor(
       (required.length > 0
         ? `Send ${required.join(" and ")} in the query string (exact name${required.length > 1 ? "s" : ""}). `
         : "All parameters are optional. ") +
-      "A call rejected as bad input answers 400 and is not charged (settlement happens only on a success). POST with the same names in a JSON body also works.",
+      "A call rejected as bad input answers with a 4xx status and is not charged (settlement happens only on a success). POST with the same names in a JSON body also works.",
   };
 }
 
@@ -123,7 +127,8 @@ export function paymentPayloadHint(rawHeader: string | null | undefined): string
   for (const f of ["value", "validAfter", "validBefore"] as const) {
     const v = auth[f];
     if (v === undefined) continue;
-    if (typeof v !== "string") problems.push(`${f} is a ${typeof v}, send it as a string ("${String(v)}")`);
+    if (typeof v === "number") problems.push(`${f} is a number, send it as a string ("${String(v)}")`);
+    else if (typeof v !== "string") problems.push(`${f} must be a decimal integer string`);
     else if (!/^\d+$/.test(v)) problems.push(`${f} must be a decimal integer string`);
   }
   const n = auth.nonce;

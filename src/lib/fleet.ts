@@ -119,8 +119,10 @@ export interface ChildInput {
 const blank = (v: unknown) => v === undefined || v === null || v === "";
 
 /** dailyCapUsd → mills. Required, 0.001 to MAX_DAILY_CAP_MILLS. */
+const numeric = (v: unknown) => typeof v === "number" || (typeof v === "string" && /^\s*\d*\.?\d+\s*$/.test(v));
+
 function parseDailyCap(v: unknown): number {
-  const cap = Number(v);
+  const cap = numeric(v) ? Number(v) : NaN;
   const capMills = Math.round(cap * 1000);
   if (blank(v) || !Number.isFinite(cap) || capMills < 1 || capMills > MAX_DAILY_CAP_MILLS) {
     throw new FleetError(`dailyCapUsd is required: a number from 0.001 to ${MAX_DAILY_CAP_MILLS / 1000}.`, 400);
@@ -131,7 +133,7 @@ function parseDailyCap(v: unknown): number {
 /** An optional USD limit → mills, 0 when absent. */
 function parseOptionalMills(v: unknown, name: string): number {
   if (blank(v)) return 0;
-  const n = Number(v);
+  const n = numeric(v) ? Number(v) : NaN;
   const mills = Math.round(n * 1000);
   if (!Number.isFinite(n) || mills < 1) throw new FleetError(`${name} must be at least 0.001 (or left out for no limit).`, 400);
   return mills;
@@ -269,8 +271,13 @@ export async function setChildStatus(parentHandle: string, childId: string, stat
 }
 
 /** KEYS: record. ARGV: parent, cap, hcap, max. Writes only if the record is still this parent's. */
+// Compare-and-set: ARGV[5..7] are the limits read before validation. If another
+// PATCH changed them in between, return 2 so the caller retries instead of
+// silently overwriting that change.
 const LIMITS_LUA = `
-if redis.call('HGET', KEYS[1], 'parent') ~= ARGV[1] then return 0 end
+local h = redis.call('HMGET', KEYS[1], 'parent', 'cap', 'hcap', 'max')
+if h[1] ~= ARGV[1] then return 0 end
+if (h[2] or '0') ~= ARGV[5] or (h[3] or '0') ~= ARGV[6] or (h[4] or '0') ~= ARGV[7] then return 2 end
 redis.call('HSET', KEYS[1], 'cap', ARGV[2], 'hcap', ARGV[3], 'max', ARGV[4])
 return 1
 `;
@@ -309,8 +316,9 @@ export async function setChildLimits(parentHandle: string, childId: string, patc
   const maxMills = "perCallMaxUsd" in patch ? parseOptionalMills(patch.perCallMaxUsd, "perCallMaxUsd") : Number(cur[2]);
   checkNesting(capMills, hcapMills, maxMills);
 
-  const r = await kvEval<number>(LIMITS_LUA, [recordKey(childId)], [parentHandle, capMills, hcapMills, maxMills]);
+  const r = await kvEval<number>(LIMITS_LUA, [recordKey(childId)], [parentHandle, capMills, hcapMills, maxMills, cur[0], cur[1], cur[2]]);
   if (r === null) throw new FleetError("Fleet unavailable: storage did not confirm the change — retry.", 503);
+  if (Number(r) === 2) throw new FleetError("The child's limits changed while this request was applied; nothing was written. Read them again and retry.", 409);
   if (Number(r) !== 1) throw new FleetError("No such child.", 404);
   return {
     dailyCapUsd: usd(capMills),
@@ -527,12 +535,10 @@ export async function setChildSwapPolicy(parentHandle: string, childId: string, 
 export async function childSwapPolicy(token: string): Promise<SwapPolicy | null> {
   const t = (token || "").trim();
   if (!isCreditTokenShape(t)) return null;
-  const r = await kvEval<string | null>("return redis.call('HGET', KEYS[1], 'swap')", [recordKey(creditHandle(t))], []);
-  if (r === null) {
-    // Distinguish missing field vs KV outage by checking whether the storage call threw or returned null;
-    // when kvEval returns null, callers should fail closed only if storage is configured and unreachable.
-    return null;
-  }
+  // `or ''` makes "no policy" an empty string, so null can only mean the read failed.
+  // Fail closed: a bound child must never run without its owner's limits.
+  const r = await kvEval<string | null>("return redis.call('HGET', KEYS[1], 'swap') or ''", [recordKey(creditHandle(t))], []);
+  if (r === null) throw new FleetError("Fleet unavailable: could not read the swap policy, retry shortly. Nothing was charged.", 503);
   if (typeof r !== "string" || !r) return null;
   try {
     return JSON.parse(r) as SwapPolicy;

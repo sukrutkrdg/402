@@ -31,6 +31,9 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     body = {};
   }
   if (body && "swapPolicy" in body) {
+    if (hasLimitsPatch(body as Record<string, unknown>) || "status" in body) {
+      return NextResponse.json({ error: "Send swapPolicy on its own; change limits or status in a separate request." }, { status: 400 });
+    }
     try {
       const policy = parseSwapPolicy(body.swapPolicy);
       await setChildSwapPolicy(g.parent, id, policy);
