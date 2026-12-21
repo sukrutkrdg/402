@@ -42,6 +42,7 @@ import { priceMills } from "@/lib/price";
 import { paramsFrom, effectivePriceFor, COUPON_PRICE } from "@/lib/effective-price";
 import { recordExternalRevenue, isOwnPayer } from "@/lib/keepalive-economics";
 import { withPaymentTerms } from "@/lib/challenge-terms";
+import { challengeInputFor, paymentPayloadHint } from "@/lib/challenge-input";
 import { payerFromHeaders, networkFromHeaders } from "@/lib/payer";
 import { getBuyerAddress } from "@/lib/x402-client";
 import { indexFreshKey, INDEX_FRESH_SECONDS, indexSeededKey, INDEX_SEEDED_SECONDS } from "@/lib/index-freshness";
@@ -845,7 +846,24 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
       if (hasPayment) {
         const raw = await res.clone().text();
         console.error(`[x402 verify-fail] ${service.id}: ${raw.slice(0, 500)}`);
-        return res;
+        // A hand-built payload with numeric authorization fields fails here with
+        // a schema error that names a JSON path, not the fix. Say the fix — but
+        // only when the payload really has that shape; any other failure keeps
+        // the facilitator's own words untouched. See src/lib/challenge-input.ts.
+        const hint = paymentPayloadHint(rawPayHeader);
+        if (!hint) return res;
+        try {
+          const parsed: unknown = raw.trim() ? JSON.parse(raw) : {};
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return res;
+          const failBody = parsed as Record<string, unknown>;
+          if (failBody.hint === undefined) failBody.hint = hint;
+          const failHeaders = new Headers(res.headers);
+          failHeaders.delete("content-length");
+          failHeaders.set("content-type", "application/json");
+          return NextResponse.json(failBody, { status: res.status, headers: failHeaders });
+        } catch {
+          return res; // never trade the facilitator's answer for ours
+        }
       }
       // Make the challenge sell, not just charge: show a preview of a real recent
       // response (cached at serve time — never computed here, an unpaid handler
@@ -856,6 +874,9 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
         // The terms belong in the body too — see src/lib/challenge-terms.ts for
         // why, and for why it is not the demand fix it looks like.
         withPaymentTerms(body, res.headers);
+        // What to send, in plain sight. The names were only inside the bazaar
+        // extension, the catalog and llms.txt — see src/lib/challenge-input.ts.
+        if (body.input === undefined) body.input = challengeInputFor(service, getSiteUrl(), exampleInput);
         const sample = (await loadSample(service.id)) ?? staticOutputExample(service.id);
         if (sample) {
           body.sample = {
