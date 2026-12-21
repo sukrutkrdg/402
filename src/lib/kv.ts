@@ -302,12 +302,8 @@ export type KvReadResult<T> = { ok: true; value: T } | { ok: false };
 /** Like kvGet, but distinguishes a genuine miss (value: null) from a KV outage/error (ok: false). */
 export async function kvGetResult(key: string): Promise<KvReadResult<string | null>> {
   if (kvConfigured()) {
-    try {
-      const value = await cmdRead<string>(["GET", key]);
-      return { ok: true, value: value ?? null };
-    } catch {
-      return { ok: false };
-    }
+    const r = await cmdOnce<string>(["GET", key]);
+    return r.ok ? { ok: true, value: r.result ?? null } : { ok: false };
   }
   return { ok: true, value: memValid(key)?.value ?? null };
 }
@@ -325,13 +321,9 @@ export async function kvGetMany(keys: string[]): Promise<(string | null)[]> {
 export async function kvGetManyResult(keys: string[]): Promise<KvReadResult<(string | null)[]>> {
   if (keys.length === 0) return { ok: true, value: [] };
   if (kvConfigured()) {
-    try {
-      const values = await cmdRead<(string | null)[]>(["MGET", ...keys]);
-      if (!Array.isArray(values)) return { ok: false };
-      return { ok: true, value: values };
-    } catch {
-      return { ok: false };
-    }
+    const r = await cmdOnce<(string | null)[]>(["MGET", ...keys]);
+    if (!r.ok || !Array.isArray(r.result)) return { ok: false };
+    return { ok: true, value: r.result };
   }
   return { ok: true, value: keys.map((key) => memValid(key)?.value ?? null) };
 }
@@ -488,15 +480,22 @@ export async function kvIncrByOnce(
   return r === SENTINEL ? ALREADY : Number(r);
 }
 
-export async function kvSetNx(key: string, ttlSeconds: number): Promise<boolean> {
+export type SetNxResult = "acquired" | "held" | "error";
+
+/** Like kvSetNx, but distinguishes "held" (already reserved) from "error" (KV outage). */
+export async function kvSetNxResult(key: string, ttlSeconds: number): Promise<SetNxResult> {
   if (kvConfigured()) {
-    const r = await cmd<string>(["SET", key, "1", "NX", "EX", ttlSeconds]);
-    return r === "OK";
+    const r = await cmdOnce<string>(["SET", key, "1", "NX", "EX", ttlSeconds]);
+    if (!r.ok) return "error";
+    return r.result === "OK" ? "acquired" : "held";
   }
-  // In-memory fallback (single instance): emulate NX honoring TTL.
-  if (memValid(key)) return false;
+  if (memValid(key)) return "held";
   mem.set(key, { value: "1", expireAt: Date.now() + ttlSeconds * 1000 });
-  return true;
+  return "acquired";
+}
+
+export async function kvSetNx(key: string, ttlSeconds: number): Promise<boolean> {
+  return (await kvSetNxResult(key, ttlSeconds)) === "acquired";
 }
 
 /** Push to the head of a list (capped via LTRIM). */

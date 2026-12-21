@@ -22,7 +22,7 @@ import { consumeFree } from "@/lib/free-tier";
 import { toPreview } from "@/lib/preview";
 import { clientIp, rateLimitKv } from "@/lib/rate-limit";
 import { logUsage, srcHash } from "@/lib/usage";
-import { kvGet, kvSet, kvDel, kvIncrBy, kvSetNx, kvEval, kvConfigured } from "@/lib/kv";
+import { kvGet, kvSet, kvDel, kvIncrBy, kvSetNx, kvSetNxResult, kvEval, kvConfigured } from "@/lib/kv";
 import { tierPrice, linkCreditOwner, isCreditTokenShape, creditHandle, bookCreditSale, voidCredits, parseTier, InvalidTierError } from "@/lib/credits";
 import { chargeCreditToken, childRefusalMessage, childSwapPolicy, applySwapPolicy, type SwapPolicy } from "@/lib/fleet";
 
@@ -793,16 +793,22 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
     // (and any upstream LLM/RPC spend or mint) N times while only one settles.
     // Held for the duration of the call and kept only if the payment settled, so
     // an honest retry after a failure still works.
-    // Note: buy-credits fails closed without KV; other services only lock when KV is up.
+    // buy-credits fails closed on KV error (cannot mint without durable storage);
+    // other services never block a paying customer on a transient KV outage.
     const rawPayHeader = req.headers.get("payment-signature") || req.headers.get("x-payment") || "";
-    const replayKey =
+    const candidateReplayKey =
       hasPayment && rawPayHeader
         ? `x402:auth:${createHash("sha256").update(rawPayHeader).digest("hex").slice(0, 32)}`
         : null;
-    if (replayKey) {
-      const locked = await kvSetNx(replayKey, 900);
-      if (!locked && (service.id === "buy-credits" || kvConfigured())) {
+    let replayKey: string | null = null;
+    if (candidateReplayKey) {
+      const lock = await kvSetNxResult(candidateReplayKey, 900);
+      if (lock === "acquired") {
+        replayKey = candidateReplayKey;
+      } else if (lock === "held") {
         return NextResponse.json({ error: "This payment is already being processed or was already used." }, { status: 409 });
+      } else if (service.id === "buy-credits") {
+        return NextResponse.json({ error: "Payment storage temporarily unavailable — retry shortly (not charged)." }, { status: 503 });
       }
     }
     let res: Response;
