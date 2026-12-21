@@ -102,13 +102,12 @@ export function GET() {
     resources: SERVICES.filter((s) => !s.hidden).map((s) => ({
       url: `${SITE_URL}/api/x402/${s.id}`,
       method: "GET",
-      description: s.tagline || s.name,
       price: s.price,
     })),
     services: SERVICES.filter((s) => !s.hidden).map((s) => ({
       id: s.id,
       name: s.name,
-      description: s.description,
+      description: s.tagline || s.description,
       category: s.category,
       tags: tagsFor(s),
       requiresAI: s.category === "AI",
@@ -175,6 +174,11 @@ export function GET() {
       },
     ],
     },
-    { headers: { "cache-control": "public, max-age=300" } },
+    {
+      headers: {
+        "cache-control": "public, max-age=300",
+        "access-control-allow-origin": "*",
+      },
+    },
   );
 }
