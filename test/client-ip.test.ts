@@ -61,6 +61,39 @@ describe("clientIp behind Cloudflare", () => {
   });
 
   /**
+   * The deployment also answers on its Vercel hostname, which Cloudflare never
+   * proxies — there `cf-connecting-ip` is whatever the caller typed, and a new
+   * value per call was a new free call, a new rate-limit bucket, and a way round
+   * the bad-token block.
+   */
+  it("ignores a spoofed cf-connecting-ip on the vercel.app host", () => {
+    const direct = (fake: string) =>
+      clientIp(
+        new Request("https://402-eight.vercel.app/api/x402/gas-oracle", {
+          headers: { host: "402-eight.vercel.app", "cf-connecting-ip": fake, "x-vercel-forwarded-for": "198.51.100.9", "x-real-ip": "198.51.100.9" },
+        }),
+      );
+    expect(direct("1.2.3.4")).toBe("198.51.100.9");
+    expect(new Set(["1.1.1.1", "2.2.2.2", "3.3.3.3"].map(direct)).size).toBe(1);
+    // Same with only the URL to go on (no Host header).
+    expect(
+      clientIp(new Request("https://402-eight.vercel.app/x", { headers: { "cf-connecting-ip": "1.2.3.4", "x-real-ip": "198.51.100.22" } })),
+    ).toBe("198.51.100.22");
+  });
+
+  it("honours cf-connecting-ip on 402.com.tr and www.402.com.tr", () => {
+    for (const host of ["402.com.tr", "www.402.com.tr", "402.com.tr:443", "402.COM.TR"]) {
+      expect(
+        clientIp(
+          new Request("https://402.com.tr/api/x402/gas-oracle", {
+            headers: { host, "cf-connecting-ip": "203.0.113.7", "x-vercel-forwarded-for": "172.71.10.1" },
+          }),
+        ),
+      ).toBe("203.0.113.7");
+    }
+  });
+
+  /**
    * Everything metered per caller resolves through here, so a regression is
    * never limited to the thing someone happens to be testing.
    */

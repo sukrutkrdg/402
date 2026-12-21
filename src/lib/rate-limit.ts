@@ -87,6 +87,25 @@ function signedForwardedIp(req: Request): string | null {
   return want.length === got.length && timingSafeEqual(want, got) ? ip.trim() : null;
 }
 
+/** Hostnames served through the Cloudflare proxy (the public domain). */
+const CLOUDFLARE_PROXIED_HOSTS = new Set(["402.com.tr", "www.402.com.tr"]);
+
+function requestHost(req: Request): string {
+  let host = req.headers.get("host") || "";
+  if (!host) {
+    try {
+      host = new URL(req.url).host;
+    } catch {
+      return "";
+    }
+  }
+  return host.trim().toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
+}
+
+export function isCloudflareProxiedHost(req: Request): boolean {
+  return CLOUDFLARE_PROXIED_HOSTS.has(requestHost(req));
+}
+
 export function clientIp(req: Request): string {
   const forwarded = signedForwardedIp(req);
   if (forwarded) return forwarded;
@@ -111,13 +130,16 @@ export function clientIp(req: Request): string {
    * bucketing by edge connection, which is close to no limit at all. Both read
    * this function.
    *
-   * `cf-connecting-ip` is safe to trust here specifically because Cloudflare
-   * overwrites it on every proxied request; a caller cannot forge it while
-   * coming through the proxy, and the proxy is the only path to this hostname.
-   * The Vercel header stays as the fallback for any deployment not behind
-   * Cloudflare.
+   * `cf-connecting-ip` is safe to trust only on a hostname Cloudflare proxies:
+   * Cloudflare overwrites it on every proxied request, so a caller cannot forge
+   * it while coming through the proxy. The same deployment also answers on
+   * Vercel hosts (402-eight.vercel.app, preview URLs) that Cloudflare never sees,
+   * and there the header is whatever the caller typed — a fresh value per call
+   * was a fresh free call, a fresh 60/min bucket and a way round the bad-token
+   * block. So off the proxied hosts it is ignored and Vercel's own headers,
+   * which Vercel sets from the real connection, decide.
    */
-  const cf = req.headers.get("cf-connecting-ip");
+  const cf = isCloudflareProxiedHost(req) ? req.headers.get("cf-connecting-ip") : null;
   if (cf) return cf.trim();
   const vercel = req.headers.get("x-vercel-forwarded-for");
   if (vercel) return vercel.split(",")[0].trim();

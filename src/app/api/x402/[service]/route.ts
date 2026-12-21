@@ -39,6 +39,7 @@ import { saveSample, loadSample } from "@/lib/sample-cache";
 import { exampleInputFor, staticOutputExample } from "@/lib/discovery-examples";
 import { discoveryOutputFor } from "@/lib/morpho-health-output-contract";
 import { priceMills } from "@/lib/price";
+import { runCreditHandler, CREDIT_HANDLER_DEADLINE_MS } from "@/lib/credit-deadline";
 import { paramsFrom, effectivePriceFor, COUPON_PRICE } from "@/lib/effective-price";
 import { recordExternalRevenue, isOwnPayer } from "@/lib/keepalive-economics";
 import { withPaymentTerms } from "@/lib/challenge-terms";
@@ -408,15 +409,33 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
         { status: 402 },
       );
     }
-    let data: unknown;
-    try {
-      const p = boundPolicy ? { ...applySwapPolicy(paramsFrom(req, service), boundPolicy), policyBoundBy: "fleet" } : paramsFrom(req, service);
-      data = withBaseReceipt(await timed(service.id, () => service.handler(p)), service.id, p);
-    } catch (err) {
-      await debit.refund(); // charged but never delivered → give it back (to the parent, for a child)
+    // Charged but never delivered → give it back (to the parent, for a child).
+    // The deadline sits below maxDuration so a handler that hangs fails here,
+    // with the refund, instead of being killed by the platform after the debit.
+    const outcome = await runCreditHandler(
+      async () => {
+        const p = boundPolicy ? { ...applySwapPolicy(paramsFrom(req, service), boundPolicy), policyBoundBy: "fleet" } : paramsFrom(req, service);
+        return withBaseReceipt(await timed(service.id, () => service.handler(p)), service.id, p);
+      },
+      () => debit.refund(),
+    );
+    if (!outcome.ok) {
       if (coupon?.claimed) await kvSet(coupon.key, "1", 3600).catch(() => {}); // and the discount with it
-      return handlerErrorResponse(err, service.id);
+      if (outcome.timedOut) {
+        console.error(`[x402 handler-timeout] ${service.id}: credit call exceeded ${CREDIT_HANDLER_DEADLINE_MS / 1000}s, refunded`);
+        return NextResponse.json(
+          {
+            error: `${service.id} did not finish within ${CREDIT_HANDLER_DEADLINE_MS / 1000}s — not charged (credits refunded). Retry shortly.`,
+            reason: "timeout",
+            service: service.id,
+            charged: false,
+          },
+          { status: 504 },
+        );
+      }
+      return handlerErrorResponse(outcome.error, service.id);
     }
+    const data: unknown = outcome.data;
     await saveSample(service.id, data);
     const ip = clientIp(req);
     await attachRetention(service.id, data, srcHash(ip));

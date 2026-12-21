@@ -598,8 +598,9 @@ describe("HTTP endpoints", () => {
     const src = readFileSync("src/app/api/x402/[service]/route.ts", "utf8").replace(/\/\/.*$/gm, "");
     expect(src).not.toMatch(/refundCreditMills\(/);
     expect(src).not.toMatch(/debitCreditMills\(/);
-    // Both refund paths: handler failure and an unbilled refusal.
-    expect(src.match(/await debit\.refund\(\)/g)).toHaveLength(2);
+    // Both refund paths: handler failure or timeout (via runCreditHandler) and an unbilled refusal.
+    expect(src.match(/\(\) => debit\.refund\(\)/g)).toHaveLength(1);
+    expect(src.match(/await debit\.refund\(\)/g)).toHaveLength(1);
   });
 
   it("the balance endpoint tells a child its limits, not the parent's balance", async () => {
