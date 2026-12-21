@@ -107,3 +107,20 @@ describe("clientIp behind Cloudflare", () => {
     );
   });
 });
+
+describe("clientCountry host rule", () => {
+  it("ignores a typed cf-ipcountry off the proxied host and uses Vercel geo", async () => {
+    const { clientCountry } = await import("@/lib/rate-limit");
+    const r = new Request("https://402-eight.vercel.app/api/x", {
+      headers: { host: "402-eight.vercel.app", "cf-ipcountry": "TR", "x-vercel-ip-country": "US" },
+    });
+    expect(clientCountry(r)).toBe("US");
+  });
+  it("honours cf-ipcountry on 402.com.tr", async () => {
+    const { clientCountry } = await import("@/lib/rate-limit");
+    const r = new Request("https://402.com.tr/api/x", {
+      headers: { host: "402.com.tr", "cf-ipcountry": "TR", "x-vercel-ip-country": "US" },
+    });
+    expect(clientCountry(r)).toBe("TR");
+  });
+});

@@ -156,6 +156,10 @@ export function clientIp(req: Request): string {
  * Cloudflare PoP behind the proxy). Unknown markers ("XX", "T1") return "".
  */
 export function clientCountry(req: Request): string {
-  const raw = (req.headers.get("cf-ipcountry") || req.headers.get("x-vercel-ip-country") || "").trim().toUpperCase();
+  // Same rule as clientIp: cf-ipcountry is only Cloudflare's on the proxied hosts.
+  // Elsewhere (402-eight.vercel.app) a US caller could type "TR" past the
+  // stock-swap US block, so Vercel's own geo header decides there.
+  const cf = isCloudflareProxiedHost(req) ? req.headers.get("cf-ipcountry") : null;
+  const raw = (cf || req.headers.get("x-vercel-ip-country") || "").trim().toUpperCase();
   return /^[A-Z]{2}$/.test(raw) && raw !== "XX" ? raw : "";
 }
