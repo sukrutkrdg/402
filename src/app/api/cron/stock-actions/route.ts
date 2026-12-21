@@ -139,7 +139,7 @@ function schedFingerprint(sm: ScheduledMultiplier): string {
 async function scheduleWatch(
   schedules: Map<string, ScheduledMultiplier>,
   multBySym: Map<string, string>,
-): Promise<{ newly: string[]; cancelled: string[]; seeded: number; unread: number }> {
+): Promise<{ newly: string[]; cancelled: string[]; seeded: number; unread: number; pendingWrites: Array<[string, string]> }> {
   const newly: string[] = [];
   const cancelled: string[] = [];
   let seeded = 0;
@@ -232,7 +232,7 @@ const POLICY_KEY = (sym: string) => `stock:policy:${sym}`;
  * as a baseline (unknown is not unchanged), and first sight seeds silently
  * rather than alerting thirteen times on first deploy.
  */
-async function policyWatch(policies: Map<string, TransferPolicyRead>, roster: readonly TokenizedStock[]): Promise<{ changes: string[]; seeded: number; unread: number }> {
+async function policyWatch(policies: Map<string, TransferPolicyRead>, roster: readonly TokenizedStock[]): Promise<{ changes: string[]; seeded: number; unread: number; pendingWrites: Array<[string, string]> }> {
   const changes: string[] = [];
   let seeded = 0;
   let unread = 0;
@@ -291,7 +291,8 @@ async function rosterDrift(roster: readonly TokenizedStock[]): Promise<string | 
   );
   if (!rows) return null; // query failed — say nothing rather than guess
   const known = new Set<string>(roster.map((s) => s.token));
-  const seen = new Set((await kvGet(ROSTER_KEY))?.split(",").filter(Boolean) ?? []);
+  const seenRes = await kvGetResult(ROSTER_KEY);
+  const seen = new Set((seenRes.ok ? seenRes.value : null)?.split(",").filter(Boolean) ?? []);
   const candidates = rows
     .map((r) => String(r.tok ?? "").toLowerCase())
     .filter((a) => /^0x[0-9a-f]{40}$/.test(a) && !known.has(a) && !seen.has(a));
