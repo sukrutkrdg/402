@@ -303,6 +303,7 @@ const OVERRIDES: Record<string, Record<string, string>> = {
   "position-health": { address: DEGEN, size: "1000", entryPrice: "0.0012" },
   "commerce-escrow": { payer: WALLET, receiver: WALLET2, operator: WALLET },
   "commerce-operator-audit": { operator: WALLET },
+  "stablecoin-accept-check": { from: WALLET, token: "USDC" },
   "morpho-vault": { vault: VAULT },
   "morpho-health": { wallet: WALLET, market: "0x9103c3b4e834476c9a62ea009ba2c884ee42e94e6e314a26f04d312434191836" },
   "morpho-liquidatable": { market: "0x9103c3b4e834476c9a62ea009ba2c884ee42e94e6e314a26f04d312434191836", maxHealth: "1.1" },
