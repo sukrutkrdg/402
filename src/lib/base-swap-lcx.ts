@@ -11,7 +11,8 @@
  * /v1/allowance's spender must all be the same one of the two LCX contracts
  * pinned below, on Base, and the calldata must decode to a sale of exactly this
  * amount of these tokens, to the taker, with a floor no lower than the quote's
- * and a live deadline. Any mismatch throws, and base-swap serves 0x.
+ * and a live deadline. The quote's floor itself must be within the caller's
+ * slippage of its output. Any mismatch throws, and base-swap serves 0x.
  *
  * Integrator fee: LCX does not take a rate per request. LCX registers a rate
  * on-chain for an integrator address (at most 100 bps). When base-swap's fee is
@@ -98,6 +99,16 @@ export const LCX_ROUTER_ABI = [
     { ...LEGS, name: "fallbackLegs" } ],
     outputs: [{ name: "amountOut", type: "uint256" }] },
 ] as const;
+
+/**
+ * The lowest minimum-out accepted for a quoted output at a slippage: output × (1 − slippageBps/10 000),
+ * less a rounding allowance of 1 bp of the output plus 1 base unit (providers round their floors).
+ */
+export function slippageFloor(output: bigint, slippageBps: number): bigint {
+  const bps = BigInt(Math.max(0, Math.min(10_000, Math.floor(slippageBps))));
+  const floor = (output * (10_000n - bps)) / 10_000n - output / 10_000n - 1n;
+  return floor > 0n ? floor : 0n;
+}
 
 /** What the calldata must do. Tokens as LCX names them (native = zero address). */
 interface Want {
@@ -236,10 +247,12 @@ export async function lcxBaseQuote(p: {
   const viaFeeContract = Boolean(p.integrator) && eq(tx.to, FEE_CONTRACT);
   if (!(eq(tx.to, ROUTER) || viaFeeContract) || !eq(q.spender, tx.to) || !eq(spender, tx.to)) refuse("transaction or spender is not the LCX router");
   if (q.input.amount !== amountIn || !eq(q.input.token, tokenIn) || !eq(q.output.token, tokenOut)) refuse("quote is for a different trade");
-  // No local slippage floor (output.amount × (1 − slippage)) on purpose: LCX sets minimumAmount from the
-  // route without its market-maker legs, so when a maker improves the headline the floor sits below that
-  // figure, and a maker that does not fill never reverts the swap. Sanity-check it, then hold the calldata to it.
   if (BigInt(q.output.minimumAmount) === 0n || BigInt(q.output.minimumAmount) > BigInt(q.output.amount)) refuse("minimum out is outside 0 < min <= output");
+  // The floor must be within the slippage the caller asked for. LCX sets minimumAmount from the route
+  // without its market-maker legs, so a maker-lifted headline can leave the floor far below
+  // output × (1 − slippage); such a quote is refused (0x serves) rather than signing a looser floor
+  // than the caller agreed to.
+  if (BigInt(q.output.minimumAmount) < slippageFloor(BigInt(q.output.amount), p.slippageBps)) refuse(`minimum out is below output × (1 − ${p.slippageBps} bps)`);
   if (!int(tx.minAmountOut) || BigInt(tx.minAmountOut) < BigInt(q.output.minimumAmount)) refuse("no minimum out at the quoted floor");
   if (BigInt(tx.value ?? "0") !== (tokenIn === ZERO ? p.sellAmount : 0n)) refuse("transaction value does not match the sale");
   const fee = q.fee;

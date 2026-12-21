@@ -7,31 +7,132 @@
  *    from the verdict is enforced too.
  * 3. Only when every rule passes: the best-route swap (base-swap), then a guard
  *    over the transaction itself (target contract, approval spender, ETH value,
- *    amount sold) so the caller signs only what it asked for.
+ *    and the decoded calldata: token and amount sold, token bought, recipient,
+ *    minimum out within the slippage asked) so the caller signs only what it
+ *    asked for. Calldata that does not decode is a STOP.
  *
  * The answer is GO with a ready-to-sign transaction, or STOP with the rule that
  * failed and no transaction. Paid responses are Ed25519-signed by the route, so
  * the caller can later prove the check ran before it traded.
  */
 
-import { BASE_CHAIN, baseSwap, type SwapChain } from "./base-swap";
+import { decodeFunctionData, type Hex } from "viem";
+import { BASE_CHAIN, baseSwap, baseSwapFee, type SwapChain } from "./base-swap";
+import { lcxCalldataProblem, slippageFloor } from "./base-swap-lcx";
 import { tokenVerdict } from "./token-verdict";
 
 type Verdict = "SAFE" | "CAUTION" | "AVOID" | "UNKNOWN";
 const RANK: Record<Verdict, number> = { SAFE: 3, CAUTION: 2, UNKNOWN: 1, AVOID: 0 };
 
+/** 0x's AllowanceHolder (Cancun deployment; the same address on Base and Arbitrum). */
+export const ALLOWANCE_HOLDER = "0x0000000000001ff3684f28c67538d4d072c22734";
 /** Contracts a Base or Arbitrum swap may target (same addresses on both): 0x's AllowanceHolder, LCX Liberty DEX's router and fee contract. */
 export const SWAP_TARGETS = new Set([
-  "0x0000000000001ff3684f28c67538d4d072c22734",
+  ALLOWANCE_HOLDER,
   "0x0000000000b1ae06c96ab73ff4360d7aeaab56f0",
   "0xa21cc8129ac9ed88435c67b889f66c0279bf63ce",
 ]);
 const NATIVE = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+const ZERO = "0x0000000000000000000000000000000000000000";
+
+/**
+ * AllowanceHolder.exec (selector 0x2213bc0b): AllowanceHolder lets `operator` spend `amount` of
+ * `token` from the caller for the length of one call to `target` with `data`, forwarding msg.value.
+ */
+export const ALLOWANCE_HOLDER_ABI = [
+  { name: "exec", type: "function", stateMutability: "payable", inputs: [
+    { name: "operator", type: "address" }, { name: "token", type: "address" },
+    { name: "amount", type: "uint256" }, { name: "target", type: "address" }, { name: "data", type: "bytes" } ],
+    outputs: [{ name: "result", type: "bytes" }] },
+] as const;
+/**
+ * 0x Settler's taker-submitted entrypoint, execute(AllowedSlippage, bytes[] actions, bytes32 zid)
+ * (selector 0x1fff991f), with AllowedSlippage = (recipient, buyToken, minAmountOut). Settler checks
+ * after the actions that `recipient` received at least `minAmountOut` of `buyToken` (0xEeee… = ETH).
+ */
+export const SETTLER_ABI = [
+  { name: "execute", type: "function", stateMutability: "payable", inputs: [
+    { name: "slippage", type: "tuple", components: [
+      { name: "recipient", type: "address" }, { name: "buyToken", type: "address" }, { name: "minAmountOut", type: "uint256" } ] },
+    { name: "actions", type: "bytes[]" }, { name: "zid", type: "bytes32" } ],
+    outputs: [{ name: "", type: "bool" }] },
+] as const;
+
+const lc = (s: string | null | undefined) => (s || "").toLowerCase();
+const uint = (v: unknown): bigint | null => (typeof v === "string" && /^\d+$/.test(v) ? BigInt(v) : null);
+
+/** What a swap's calldata was decoded to, or why it could not be. */
+export type DecodedSwap =
+  | { ok: true; provider: "0x" | "lcx"; recipient: string; minOut: bigint; detail: string }
+  | { ok: false; problem: string };
+
+/**
+ * Decode the calldata of a 0x (AllowanceHolder → Settler) or LCX transaction and hold it to the quote:
+ * the token and amount sold, the token bought and the recipient. Anything that does not decode, or
+ * that decodes to something else, is a problem — never a pass.
+ *
+ * 0x: the Settler address is not pinned (0x redeploys it and publishes the current one in its
+ * on-chain registry, which a synchronous guard does not read). What bounds a hostile target is
+ * AllowanceHolder itself: it lets `operator` pull only `amount` of `token`, for one call to
+ * `target`, so operator must equal target and token/amount must be exactly the sale.
+ * Native ETH sold through AllowanceHolder is accepted with token 0xEeee… and amount = the value sent;
+ * any other shape (a transaction straight to Settler, the zero address) is not a known target or fails here.
+ */
+export function decodeSwap(q: Quote, taker: string): DecodedSwap {
+  const to = lc(q.transaction.to);
+  const sellAmount = uint(q.sell.amountBaseUnits);
+  if (sellAmount === null) return { ok: false, problem: "the quote's sell amount is not in base units" };
+
+  if (to === ALLOWANCE_HOLDER) {
+    let exec;
+    try {
+      exec = decodeFunctionData({ abi: ALLOWANCE_HOLDER_ABI, data: q.transaction.data as Hex });
+    } catch {
+      return { ok: false, problem: "calldata is not an AllowanceHolder exec call" };
+    }
+    const [operator, token, amount, target, inner] = exec.args;
+    if (lc(operator) !== lc(target)) return { ok: false, problem: `operator ${operator} is not the call target ${target}` };
+    if (lc(target) === ZERO || SWAP_TARGETS.has(lc(target))) return { ok: false, problem: `exec target ${target} is not a Settler` };
+    if (lc(token) !== lc(q.sell.address)) return { ok: false, problem: `exec lets ${token} be spent, not the token sold (${q.sell.address})` };
+    if (amount !== sellAmount) return { ok: false, problem: `exec lets ${amount} be spent, not the ${sellAmount} sold` };
+    let settle;
+    try {
+      settle = decodeFunctionData({ abi: SETTLER_ABI, data: inner });
+    } catch {
+      return { ok: false, problem: "the inner call is not a 0x Settler execute" };
+    }
+    const [{ recipient, buyToken, minAmountOut }] = settle.args;
+    if (lc(buyToken) !== lc(q.buy.address)) return { ok: false, problem: `Settler checks ${buyToken} received, not the token bought (${q.buy.address})` };
+    return { ok: true, provider: "0x", recipient, minOut: minAmountOut, detail: `AllowanceHolder → Settler ${target}` };
+  }
+
+  if (SWAP_TARGETS.has(to)) {
+    // LCX router or fee contract: the same decoder base-swap-lcx ran before serving it.
+    const minOut = uint(q.buy.minAmountBaseUnits);
+    if (minOut === null) return { ok: false, problem: "the quote has no minimum out in base units" };
+    const toLcx = (t: string) => (lc(t) === NATIVE ? ZERO : t);
+    const problem = lcxCalldataProblem(q.transaction.data, {
+      tokenIn: toLcx(q.sell.address),
+      tokenOut: toLcx(q.buy.address),
+      amountIn: sellAmount,
+      recipient: taker,
+      minOut,
+      integrator: baseSwapFee()?.recipient ?? null,
+      viaFeeContract: to !== "0x0000000000b1ae06c96ab73ff4360d7aeaab56f0",
+    });
+    if (problem) return { ok: false, problem };
+    // lcxCalldataProblem passed: the calldata pays the taker and its floor is at least minOut.
+    return { ok: true, provider: "lcx", recipient: taker, minOut, detail: "LCX Liberty DEX" };
+  }
+  return { ok: false, problem: `${q.transaction.to} is not a known swap contract` };
+}
 
 export interface Quote {
   router: string;
   sell: { symbol: string; address: string; amount: string; amountBaseUnits: string };
-  buy: { symbol: string; address: string; amount: string | null; minAmount: string | null };
+  buy: { symbol: string; address: string; amount: string | null; minAmount: string | null; amountBaseUnits?: string | null; minAmountBaseUnits?: string | null };
+  /** The slippage the quote was asked at (bps); swapOn sets it. */
+  slippageBps?: number;
   needsApproval: { token: string; spender: string } | null;
   insufficientBalance: boolean;
   transaction: { chainId: number; from: string; to: string; data: string; value: string; gas: string | null };
@@ -93,22 +194,50 @@ function positive(v: string | undefined, what: string): number | null {
   return n;
 }
 
-/** Check a quote's transaction before anyone signs it. chain: 8453 (Base, the default) or 42161 (Arbitrum). */
-export function guardTransaction(q: Quote, requestedAmount: string, taker: string, chain: { id: number; name: string } = { id: 8453, name: "Base" }): Check[] {
-  const to = q.transaction.to.toLowerCase();
-  const value = BigInt(q.transaction.value || "0");
-  const sellingEth = q.sell.address.toLowerCase() === NATIVE;
+/**
+ * Check a quote's transaction before anyone signs it. chain: 8453 (Base, the default) or 42161 (Arbitrum).
+ * slippageBps: what the caller asked for; the calldata's minimum out must be within it of the quoted output.
+ * The calldata is decoded (decodeSwap): one that does not decode fails every rule that depends on it.
+ */
+export function guardTransaction(
+  q: Quote,
+  requestedAmount: string,
+  taker: string,
+  chain: { id: number; name: string } = { id: 8453, name: "Base" },
+  slippageBps: number = q.slippageBps ?? 100,
+): Check[] {
+  const to = lc(q.transaction.to);
+  const value = uint(q.transaction.value || "0");
+  const sellingEth = lc(q.sell.address) === NATIVE;
   const x = Number(q.sell.amount);
   const y = Number(requestedAmount);
+  const d = decodeSwap(q, taker);
+  const quoted = uint(q.buy.amountBaseUnits);
+  const quotedMin = uint(q.buy.minAmountBaseUnits);
+  const floor = quoted === null ? null : slippageFloor(quoted, slippageBps);
   return [
     { rule: "known swap contract", ok: SWAP_TARGETS.has(to), detail: `transaction targets ${q.transaction.to}` },
     { rule: `${chain.name} mainnet`, ok: Number(q.transaction.chainId) === chain.id, detail: `chainId ${q.transaction.chainId}` },
-    { rule: "sent from your wallet", ok: q.transaction.from.toLowerCase() === taker.toLowerCase(), detail: `from ${q.transaction.from}` },
+    { rule: "sent from your wallet", ok: lc(q.transaction.from) === lc(taker), detail: `from ${q.transaction.from}` },
     {
-      // The router pays the output to the recipient written into the calldata; it must be the taker.
+      rule: "calldata is the swap asked for",
+      ok: d.ok,
+      detail: d.ok ? `${d.detail}: sells exactly ${q.sell.amountBaseUnits} of ${q.sell.address} for ${q.buy.address}` : d.problem,
+    },
+    {
+      // The decoded recipient: Settler's slippage recipient, or the LCX swap's recipient.
       rule: "pays out to your wallet",
-      ok: q.transaction.data.toLowerCase().includes(taker.slice(2).toLowerCase()),
-      detail: q.transaction.data.toLowerCase().includes(taker.slice(2).toLowerCase()) ? "your address is the recipient in the calldata" : "your address is not in the calldata",
+      ok: d.ok && lc(d.recipient) === lc(taker),
+      detail: d.ok ? (lc(d.recipient) === lc(taker) ? "your address is the recipient in the calldata" : `the calldata pays ${d.recipient}`) : "calldata not decoded",
+    },
+    {
+      rule: `minimum out within ${slippageBps} bps of the quote`,
+      ok: d.ok && d.minOut > 0n && floor !== null && d.minOut >= floor && (quotedMin === null || d.minOut >= quotedMin),
+      detail: !d.ok
+        ? "calldata not decoded"
+        : floor === null
+          ? "the quote has no output in base units"
+          : `calldata minimum ${d.minOut} vs quoted ${quoted} (floor ${floor}${quotedMin === null ? "" : `, quoted minimum ${quotedMin}`})`,
     },
     {
       rule: "approval only for the swap contract and the token sold",
@@ -117,8 +246,8 @@ export function guardTransaction(q: Quote, requestedAmount: string, taker: strin
     },
     {
       rule: "ETH sent only when selling ETH",
-      ok: sellingEth ? value === BigInt(q.sell.amountBaseUnits) : value === 0n,
-      detail: `value ${value.toString()} wei`,
+      ok: value !== null && (sellingEth ? value === uint(q.sell.amountBaseUnits) : value === 0n),
+      detail: `value ${q.transaction.value || "0"} wei`,
     },
     {
       rule: "sells exactly the amount asked",
@@ -262,7 +391,7 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
 
   // 3. The swap, then a guard over its transaction. force is never passed: a honeypot stays refused.
   const quote = (await cfg.swap({ sell, buy, amount, taker, slippage: String(slippage) })) as unknown as Quote;
-  const guard = guardTransaction(quote, amount, taker, chain);
+  const guard = guardTransaction(quote, amount, taker, chain, slippage);
   checks.push(...guard);
   const bad = guard.filter((c) => !c.ok);
   if (bad.length) {

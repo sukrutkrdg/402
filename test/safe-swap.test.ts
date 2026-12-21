@@ -9,7 +9,9 @@ vi.mock("@/lib/base-swap", async () => {
   return { ...real, baseSwap: (p: Record<string, string>) => swapMock(p) };
 });
 
-import { safeSwap } from "@/lib/safe-swap";
+import { encodeFunctionData } from "viem";
+import { safeSwap, SETTLER_ABI } from "@/lib/safe-swap";
+import { zeroExCalldata } from "./fixtures/zero-ex-calldata";
 
 const OWNER_CLEAN = { detail: { checks: { ownerPowers: { status: "clean", reason: "ownership renounced" } } } };
 const TAKER = "0x973a31858f4d2125f48c880542da11a2796f12d6";
@@ -17,15 +19,24 @@ const AH = "0x0000000000001ff3684f28c67538d4d072c22734";
 const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 const TOKEN = "0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed";
 
-const quote = (over: Record<string, unknown> = {}) => ({
-  router: "0x Swap API (AllowanceHolder)",
-  sell: { symbol: "USDC", address: USDC, amount: "100", amountBaseUnits: "100000000" },
-  buy: { symbol: "X", address: TOKEN, amount: "5", minAmount: "4.9" },
-  needsApproval: null,
-  insufficientBalance: false,
-  transaction: { chainId: 8453, from: TAKER, to: AH, data: `0x2213bc0b${"0".repeat(24)}${TAKER.slice(2)}`, value: "0", gas: null },
-  ...over,
-});
+interface Sides {
+  sell: { address: string; amountBaseUnits: string };
+  buy: { address: string; minAmountBaseUnits: string };
+}
+/** A 0x quote whose calldata (AllowanceHolder.exec → Settler.execute) matches its sell and buy sides. */
+const quote = (over: Record<string, unknown> = {}) => {
+  const q = {
+    router: "0x Swap API (AllowanceHolder)",
+    sell: { symbol: "USDC", address: USDC, amount: "100", amountBaseUnits: "100000000" },
+    buy: { symbol: "X", address: TOKEN, amount: "5", minAmount: "4.95", amountBaseUnits: "5000000000000000000", minAmountBaseUnits: "4950000000000000000" },
+    needsApproval: null,
+    insufficientBalance: false,
+    slippageBps: 100,
+    ...over,
+  } as Record<string, unknown> & Sides;
+  const data = zeroExCalldata({ sellToken: q.sell.address, sellAmount: BigInt(q.sell.amountBaseUnits), buyToken: q.buy.address, recipient: TAKER, minOut: BigInt(q.buy.minAmountBaseUnits) });
+  return { transaction: { chainId: 8453, from: TAKER, to: AH, data, value: "0", gas: null }, ...q };
+};
 
 beforeEach(() => {
   verdictMock.mockReset();
@@ -72,7 +83,11 @@ describe("safe-swap", () => {
   });
 
   it("a Base major skips token-verdict", async () => {
-    swapMock.mockResolvedValue(quote({ buy: { symbol: "ETH", address: "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE", amount: "0.03", minAmount: "0.029" } }));
+    swapMock.mockResolvedValue(
+      quote({
+        buy: { symbol: "ETH", address: "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE", amount: "0.03", minAmount: "0.0297", amountBaseUnits: "30000000000000000", minAmountBaseUnits: "29700000000000000" },
+      }),
+    );
     const r = await safeSwap({ sell: "USDC", buy: "ETH", amount: "100", taker: TAKER });
     expect(verdictMock).not.toHaveBeenCalled();
     expect(r.decision).toBe("GO");
@@ -114,12 +129,18 @@ describe("safe-swap", () => {
 describe("safe-swap payout guard", () => {
   it("STOP: calldata that pays someone else is refused", async () => {
     verdictMock.mockResolvedValue({ ...OWNER_CLEAN, verdict: "SAFE", confidence: "high", reasons: [], recommendedMaxSizeUsd: null });
-    swapMock.mockResolvedValueOnce(
-      quote({ transaction: { chainId: 8453, from: TAKER, to: AH, data: `0x2213bc0b${"0".repeat(24)}${"ab".repeat(20)}`, value: "0", gas: null } }),
-    );
-    const r = await safeSwap({ sell: "USDC", buy: TOKEN, amount: "10", taker: TAKER });
+    // The taker's address still appears in the calldata (as the zid), but Settler pays someone else.
+    const inner = encodeFunctionData({
+      abi: SETTLER_ABI,
+      functionName: "execute",
+      args: [{ recipient: `0x${"ab".repeat(20)}`, buyToken: TOKEN, minAmountOut: 4_950_000_000_000_000_000n }, [], `0x${"0".repeat(24)}${TAKER.slice(2)}`],
+    });
+    const data = zeroExCalldata({ sellToken: USDC, sellAmount: 100_000_000n, buyToken: TOKEN, recipient: TAKER, minOut: 0n, inner });
+    expect(data.toLowerCase()).toContain(TAKER.slice(2));
+    swapMock.mockResolvedValueOnce(quote({ transaction: { chainId: 8453, from: TAKER, to: AH, data, value: "0", gas: null } }));
+    const r = await safeSwap({ sell: "USDC", buy: TOKEN, amount: "100", taker: TAKER });
     expect(r.decision).toBe("STOP");
-    expect(r.reason).toMatch(/pays out to your wallet/);
+    expect(r.reason).toMatch(/pays out to your wallet \(the calldata pays 0xabab/i);
   });
 });
 

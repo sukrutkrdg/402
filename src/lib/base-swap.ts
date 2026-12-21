@@ -13,7 +13,8 @@
  * LCX Liberty DEX (optional, LCX_API_KEY — key at dex.lcx.com/dashboard) is a
  * second quote source beside 0x, in base-swap-lcx.ts. BASE_SWAP_PROVIDER=lcx
  * serves it and falls back to 0x on any failure; =best asks both at once and
- * serves the larger output net of each one's fee; BASE_SWAP_COMPARE=1 asks both
+ * serves the larger guaranteed minimum out net of each one's fee (ties: the
+ * larger headline, then 0x); BASE_SWAP_COMPARE=1 asks both
  * and logs both while the chosen provider keeps serving. Unset: 0x only. LCX
  * charges the fee rate it registered for the fee recipient, read from its quote.
  *
@@ -223,17 +224,24 @@ export async function swapOn(chain: SwapChain, params: Record<string, string>) {
   const zx = (await zxAsk) ?? (lcx instanceof Error ? await quote0x().catch(failed) : null);
   const lcxQ = lcx instanceof Error ? null : lcx;
   const zxQ = zx instanceof Error ? null : zx;
-  // Both buyAmounts are what the taker receives, after that provider's own fee.
-  const viaLcx =
-    lcxQ !== null && (provider === "lcx" || (provider === "best" && (zxQ === null || BigInt(lcxQ.buyAmount ?? 0) > BigInt(zxQ.buyAmount ?? 0))));
+  // "best" compares what each provider guarantees: the minimum out its calldata enforces (0x
+  // minBuyAmount, LCX's floor), net of that provider's fee. A headline buyAmount is not promised, so a
+  // high headline over a loose floor does not win. Equal floors: the higher headline, then 0x.
+  const big = (v: string | undefined) => (v && /^\d+$/.test(v) ? BigInt(v) : 0n);
+  const lcxBeats0x = (l: ZeroExQuote, z: ZeroExQuote) => {
+    const [lm, zm] = [big(l.minBuyAmount), big(z.minBuyAmount)];
+    return lm !== zm ? lm > zm : big(l.buyAmount) > big(z.buyAmount);
+  };
+  const viaLcx = lcxQ !== null && (provider === "lcx" || (provider === "best" && (zxQ === null || lcxBeats0x(lcxQ, zxQ))));
   const feeBps = viaLcx ? (lcxQ?.feeBps ?? 0) : (fee?.bps ?? 0);
   if (compare) {
     const out = (r: ZeroExQuote | Error | null, bps: number) =>
       r === null ? null : r instanceof Error ? { error: r.message } : { buyAmount: r.buyAmount, minBuyAmount: r.minBuyAmount, feeBps: bps, fee: r.fees?.integratorFee?.amount ?? "0" };
-    const zxDenom = zxQ ? BigInt(zxQ.buyAmount ?? 0) : 0n;
-    const diff = lcxQ && zxQ && zxDenom > 0n ? Number(((BigInt(lcxQ.buyAmount ?? 0) - zxDenom) * 10_000n) / zxDenom) : null;
+    const vsBps = (a: bigint, b: bigint) => (lcxQ && zxQ && b > 0n ? Number(((a - b) * 10_000n) / b) : null);
+    const diff = vsBps(big(lcxQ?.buyAmount), big(zxQ?.buyAmount));
+    const minDiff = vsBps(big(lcxQ?.minBuyAmount), big(zxQ?.minBuyAmount));
     console.log(
-      `[${chain.key === "base" ? "base-swap" : "arb-swap"}] compare ${JSON.stringify({ sell: sell.symbol, buy: buy.symbol, amount: formatUnits(sellAmount, sell.decimals), provider, served: viaLcx ? "lcx" : "0x", zeroEx: out(zx, fee?.bps ?? 0), lcx: out(lcx, lcxQ?.feeBps ?? 0), lcxVs0xBps: diff })}`,
+      `[${chain.key === "base" ? "base-swap" : "arb-swap"}] compare ${JSON.stringify({ sell: sell.symbol, buy: buy.symbol, amount: formatUnits(sellAmount, sell.decimals), provider, served: viaLcx ? "lcx" : "0x", zeroEx: out(zx, fee?.bps ?? 0), lcx: out(lcx, lcxQ?.feeBps ?? 0), lcxVs0xBps: diff, lcxVs0xMinBps: minDiff })}`,
     );
   }
   const q = viaLcx ? lcxQ : zxQ;
@@ -281,7 +289,16 @@ export async function swapOn(chain: SwapChain, params: Record<string, string>) {
     checkedAt: new Date().toISOString(),
     router: viaLcx ? "LCX Liberty DEX router" : "0x Swap API (AllowanceHolder)",
     sell: { symbol: sell.symbol, address: sell.address, amount: formatUnits(sellAmount, sell.decimals), amountBaseUnits: sellAmount.toString() },
-    buy: { symbol: buy.symbol, address: buy.address, amount: fmt(q.buyAmount, buy.decimals), minAmount: fmt(q.minBuyAmount, buy.decimals) },
+    buy: {
+      symbol: buy.symbol,
+      address: buy.address,
+      amount: fmt(q.buyAmount, buy.decimals),
+      minAmount: fmt(q.minBuyAmount, buy.decimals),
+      // Base units, for safe-swap's guard to hold the calldata's floor to the quote and the slippage.
+      amountBaseUnits: q.buyAmount ?? null,
+      minAmountBaseUnits: q.minBuyAmount ?? null,
+    },
+    slippageBps: slippage,
     route: (q.route?.fills ?? []).map((f) => ({ source: f.source, sharePct: Number(f.proportionBps) / 100 })),
     fees: {
       integratorFeeBps: feeBps,
