@@ -21,6 +21,8 @@
  * same scheme nests it differently and a missed payer is silent.
  */
 
+import { createHash } from "node:crypto";
+
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
 /** Depth-first search for the first address-shaped value under a payer-ish key. */
@@ -95,4 +97,72 @@ export function networkFromHeaders(headers: { get(name: string): string | null }
     }
   }
   return "";
+}
+
+/** The payment header withX402 acts on (v2 name first), then the v1 name. */
+export function rawPaymentHeader(headers: { get(name: string): string | null }): string {
+  return headers.get("payment-signature") || headers.get("x-payment") || "";
+}
+
+/**
+ * What makes a signed payment THIS payment, independent of how its JSON was
+ * written out — or null when the header cannot be read.
+ *
+ * The replay lock used to hash the raw header bytes. The same signed
+ * authorization re-serialised (other whitespace, other key order) or sent under
+ * the other header name hashed differently, so one payment ran the handler — and
+ * its upstream spend — once per copy while only one copy could settle. What the
+ * chain enforces once is what the lock has to key on:
+ *
+ *   - EVM EIP-3009: (from, nonce) — the token contract burns that pair.
+ *   - EVM Permit2: (from, nonce) — Permit2's nonce bitmap does the same.
+ *   - Solana: the transaction itself. Its bytes are hashed after base64 decoding,
+ *     so a re-encoded string of the same transaction is the same id.
+ *
+ * The network is part of the id: one wallet may use the same nonce on two chains.
+ * Never throws.
+ */
+export function paymentReplayId(headers: { get(name: string): string | null }): string | null {
+  const raw = rawPaymentHeader(headers);
+  if (!raw) return null;
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(Buffer.from(raw.trim(), "base64").toString("utf8"));
+  } catch {
+    return null;
+  }
+  if (!decoded || typeof decoded !== "object") return null;
+  const d = decoded as Record<string, unknown>;
+  const accepted = (d.accepted && typeof d.accepted === "object" ? d.accepted : {}) as Record<string, unknown>;
+  const network = String(accepted.network ?? d.network ?? "").trim().toLowerCase();
+  const p = (d.payload && typeof d.payload === "object" ? d.payload : null) as Record<string, unknown> | null;
+  if (!p) return null;
+
+  const evm = (auth: unknown, nonceOf: (n: string) => string): string | null => {
+    if (!auth || typeof auth !== "object") return null;
+    const a = auth as Record<string, unknown>;
+    const from = typeof a.from === "string" ? a.from.trim().toLowerCase() : "";
+    const nonce = typeof a.nonce === "string" || typeof a.nonce === "number" ? nonceOf(String(a.nonce).trim()) : "";
+    if (!ADDRESS.test(from) || !nonce) return null;
+    return `evm:${network}:${from}:${nonce}`;
+  };
+  // EIP-3009 nonces are bytes32 hex; Permit2 nonces are uint256, sent in decimal.
+  const asUint = (n: string): string => {
+    try {
+      return BigInt(n).toString(10);
+    } catch {
+      return n.toLowerCase();
+    }
+  };
+  const viaEip3009 = evm(p.authorization, (n) => n.toLowerCase());
+  if (viaEip3009) return viaEip3009;
+  const viaPermit2 = evm(p.permit2Authorization, asUint);
+  if (viaPermit2) return viaPermit2;
+
+  if (typeof p.transaction === "string" && p.transaction.trim()) {
+    const bytes = Buffer.from(p.transaction.trim(), "base64");
+    if (bytes.length === 0) return null;
+    return `svm:${network}:${createHash("sha256").update(bytes).digest("hex")}`;
+  }
+  return null;
 }
