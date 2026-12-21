@@ -630,25 +630,33 @@ async function fracOf(token: string): Promise<number> {
 // the arithmetic a parent is.
 
 /**
- * KEYS: parent balance, parent remainder, child record, child day-spend.
- * ARGV: mills, parent handle, service id, spend TTL seconds.
- * → [code, parent balance cents, parent remainder mills, spent today mills, cap mills]
+ * KEYS: parent balance, parent remainder, child record, child day-spend, child hour-spend.
+ * ARGV: mills, parent handle, service id, day-spend TTL seconds, hour-spend TTL seconds.
+ * → [code, parent balance cents, parent remainder mills, spent today mills, cap mills,
+ *    spent this hour mills, hourly cap mills (0 = none)]
  * code ≥ 0: cents taken (as DEBIT_MILLS_LUA). -1 parent underfunded, -2 parent
  * balance gone, -3 daily cap, -4 over per-call max, -5 not on allowlist,
- * -6 paused, -7 no such child (deleted, expired, or not this parent's).
+ * -6 paused, -7 no such child (deleted, expired, or not this parent's),
+ * -8 hourly cap.
+ *
+ * The hour counter is kept even when no hourly cap is set, so an owner who
+ * adds one mid-hour is enforcing against what was really spent.
  */
 export const CHILD_DEBIT_LUA = `
-local rec = redis.call('HMGET', KEYS[3], 'parent', 'status', 'allow', 'max', 'cap')
-if (not rec[1]) or rec[1] ~= ARGV[2] then return {-7, 0, 0, 0, 0} end
+local rec = redis.call('HMGET', KEYS[3], 'parent', 'status', 'allow', 'max', 'cap', 'hcap')
+if (not rec[1]) or rec[1] ~= ARGV[2] then return {-7, 0, 0, 0, 0, 0, 0} end
 local cap = tonumber(rec[5] or '0') or 0
+local hcap = tonumber(rec[6] or '0') or 0
 local spent = tonumber(redis.call('GET', KEYS[4]) or '0') or 0
-if rec[2] ~= 'active' then return {-6, 0, 0, spent, cap} end
+local hspent = tonumber(redis.call('GET', KEYS[5]) or '0') or 0
+if rec[2] ~= 'active' then return {-6, 0, 0, spent, cap, hspent, hcap} end
 local allow = rec[3] or ''
-if allow ~= '' and not string.find(allow, ',' .. ARGV[3] .. ',', 1, true) then return {-5, 0, 0, spent, cap} end
+if allow ~= '' and not string.find(allow, ',' .. ARGV[3] .. ',', 1, true) then return {-5, 0, 0, spent, cap, hspent, hcap} end
 local mills = tonumber(ARGV[1])
 local max = tonumber(rec[4] or '0') or 0
-if max > 0 and mills > max then return {-4, 0, 0, spent, cap} end
-if spent + mills > cap then return {-3, 0, 0, spent, cap} end
+if max > 0 and mills > max then return {-4, 0, 0, spent, cap, hspent, hcap} end
+if spent + mills > cap then return {-3, 0, 0, spent, cap, hspent, hcap} end
+if hcap > 0 and hspent + mills > hcap then return {-8, 0, 0, spent, cap, hspent, hcap} end
 local function debit()
 ${DEBIT_MILLS_LUA}
 end
@@ -656,15 +664,18 @@ local r = debit()
 if r[1] >= 0 then
   spent = redis.call('INCRBY', KEYS[4], mills)
   redis.call('EXPIRE', KEYS[4], tonumber(ARGV[4]))
+  hspent = redis.call('INCRBY', KEYS[5], mills)
+  redis.call('EXPIRE', KEYS[5], tonumber(ARGV[5]))
 end
-return {r[1], r[2], r[3], spent, cap}
+return {r[1], r[2], r[3], spent, cap, hspent, hcap}
 `;
 
 /**
- * KEYS: parent balance, parent remainder, guard, child day-spend. ARGV: mills.
- * → as REFUND_MILLS_LUA. The parent's money and the child's cap counter are
+ * KEYS: parent balance, parent remainder, guard, child day-spend, then
+ * optionally the child hour-spend. ARGV: mills.
+ * → as REFUND_MILLS_LUA. The parent's money and the child's cap counters are
  * restored together and under the same once-guard, so a retried refund can
- * neither pay twice nor un-count the cap twice.
+ * neither pay twice nor un-count a cap twice.
  */
 export const CHILD_REFUND_LUA = `
 local function refund()
@@ -672,21 +683,26 @@ ${REFUND_MILLS_LUA}
 end
 local r = refund()
 if r[1] ~= -9 then
-  local s = tonumber(redis.call('GET', KEYS[4]) or '0') or 0
-  local back = math.min(s, tonumber(ARGV[1]))
-  if back > 0 then redis.call('DECRBY', KEYS[4], back) end
+  for i = 4, #KEYS do
+    local s = tonumber(redis.call('GET', KEYS[i]) or '0') or 0
+    local back = math.min(s, tonumber(ARGV[1]))
+    if back > 0 then redis.call('DECRBY', KEYS[i], back) end
+  end
 end
 return r
 `;
 
-export type ChildRefusal = "paused" | "not_allowed" | "over_call_max" | "daily_cap" | "revoked" | "parent_empty" | "parent_gone";
+export type ChildRefusal = "paused" | "not_allowed" | "over_call_max" | "daily_cap" | "hourly_cap" | "revoked" | "parent_empty" | "parent_gone";
 
 export interface ChildDebit {
   ok: boolean;
-  /** What this child can still spend right now: the lower of the parent's balance and today's cap headroom. */
+  /** What this child can still spend right now: the lowest of the parent's balance, today's cap headroom and this hour's. */
   remainingMills: number;
   spentTodayMills: number;
   capMills: number;
+  spentThisHourMills: number;
+  /** 0 when the child has no hourly cap. */
+  hourlyCapMills: number;
   reason?: "no_kv" | ChildRefusal;
 }
 
@@ -698,6 +714,7 @@ const CHILD_CODES: Record<number, ChildRefusal> = {
   [-5]: "not_allowed",
   [-6]: "paused",
   [-7]: "revoked",
+  [-8]: "hourly_cap",
 };
 
 const HANDLE = /^[0-9a-f]{24}$/;
@@ -712,41 +729,47 @@ export async function debitChildMills(a: {
   parentHandle: string;
   recordKey: string;
   spendKey: string;
+  hourSpendKey: string;
   serviceId: string;
   mills: number;
   spendTtlSeconds: number;
+  hourSpendTtlSeconds: number;
 }): Promise<ChildDebit> {
-  const none = { ok: false, remainingMills: 0, spentTodayMills: 0, capMills: 0, reason: "no_kv" as const };
+  const none = { ok: false, remainingMills: 0, spentTodayMills: 0, capMills: 0, spentThisHourMills: 0, hourlyCapMills: 0, reason: "no_kv" as const };
   if (!kvConfigured() || !HANDLE.test(a.parentHandle)) return none;
   const bal = `credit:${a.parentHandle}`;
   const r = await kvEval<number[]>(
     CHILD_DEBIT_LUA,
-    [bal, `${bal}:mills`, a.recordKey, a.spendKey],
-    [a.mills, a.parentHandle, a.serviceId, a.spendTtlSeconds],
+    [bal, `${bal}:mills`, a.recordKey, a.spendKey, a.hourSpendKey],
+    [a.mills, a.parentHandle, a.serviceId, a.spendTtlSeconds, a.hourSpendTtlSeconds],
   );
   if (!Array.isArray(r)) return none;
-  const [code, cents, rest, spent, cap] = r.map(Number);
+  const [code, cents, rest, spent, cap, hspent = 0, hcap = 0] = r.map(Number);
   if (code < 0) {
-    return { ok: false, remainingMills: 0, spentTodayMills: spent, capMills: cap, reason: CHILD_CODES[code] ?? "revoked" };
+    return { ok: false, remainingMills: 0, spentTodayMills: spent, capMills: cap, spentThisHourMills: hspent, hourlyCapMills: hcap, reason: CHILD_CODES[code] ?? "revoked" };
   }
   await Promise.all([kvIncrBy(LEDGER.spentCents, code), kvIncrBy(LEDGER.spentCalls, 1)]).catch(() => {
     /* the debit above is the money; this is only the books */
   });
+  const headroom = Math.min(cents * 10 - rest, cap - spent, hcap > 0 ? hcap - hspent : Infinity);
   return {
     ok: true,
-    remainingMills: Math.max(0, Math.min(cents * 10 - rest, cap - spent)),
+    remainingMills: Math.max(0, headroom),
     spentTodayMills: spent,
     capMills: cap,
+    spentThisHourMills: hspent,
+    hourlyCapMills: hcap,
   };
 }
 
-/** Undo a debitChildMills exactly once: money back to the parent, the spend back off the child's day. */
-export async function refundChildMills(a: { parentHandle: string; spendKey: string; mills: number }): Promise<void> {
+/** Undo a debitChildMills exactly once: money back to the parent, the spend back off the child's day and hour. */
+export async function refundChildMills(a: { parentHandle: string; spendKey: string; hourSpendKey?: string; mills: number }): Promise<void> {
   if (!kvConfigured() || !HANDLE.test(a.parentHandle)) return;
   const bal = `credit:${a.parentHandle}`;
   const guard = `refund:${crypto.randomUUID()}`;
+  const keys = [bal, `${bal}:mills`, guard, a.spendKey, ...(a.hourSpendKey ? [a.hourSpendKey] : [])];
   for (let attempt = 0; attempt < 3; attempt++) {
-    const r = await kvEval<number[]>(CHILD_REFUND_LUA, [bal, `${bal}:mills`, guard, a.spendKey], [a.mills]).catch(() => null);
+    const r = await kvEval<number[]>(CHILD_REFUND_LUA, keys, [a.mills]).catch(() => null);
     if (Array.isArray(r)) {
       const cents = Number(r[0]);
       if (cents >= 0) await Promise.all([kvIncrBy(LEDGER.spentCents, -cents), kvIncrBy(LEDGER.spentCalls, -1)]).catch(() => {});
@@ -756,7 +779,7 @@ export async function refundChildMills(a: { parentHandle: string; spendKey: stri
   }
   console.error(`[credits] child refund of ${a.mills} mills could not be confirmed for ${bal}`);
   try {
-    await kvLPush("credits:refunds:stuck", JSON.stringify({ token: bal, cents: a.mills / 10, mills: a.mills, child: a.spendKey, at: new Date().toISOString() }), 500);
+    await kvLPush("credits:refunds:stuck", JSON.stringify({ token: bal, cents: a.mills / 10, mills: a.mills, child: a.spendKey, childHour: a.hourSpendKey ?? null, at: new Date().toISOString() }), 500);
   } catch {
     /* nothing left to try */
   }

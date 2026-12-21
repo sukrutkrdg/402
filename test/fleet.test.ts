@@ -26,6 +26,9 @@ import {
   chargeCreditToken,
   childSummary,
   spendKey,
+  hourSpendKey,
+  setChildLimits,
+  childRefusalMessage,
   FleetError,
   MAX_CHILDREN,
   parseSwapPolicy,
@@ -86,7 +89,7 @@ describe("a child spends from its parent", () => {
     const after = await creditsLedger();
     expect(after!.spentUsd).toBe(0.01);
     expect(after!.outstandingUsd).toBe(0.99);
-    if (c.ok) expect(c.fleet).toEqual({ spentTodayMills: 10, capMills: 50 });
+    if (c.ok) expect(c.fleet).toEqual({ spentTodayMills: 10, capMills: 50, spentThisHourMills: 10, hourlyCapMills: 0 });
   });
 
   it("sub-cent calls share the parent's remainder", async () => {
@@ -157,6 +160,150 @@ describe("daily cap", () => {
     expect(ttl).toBeGreaterThan(24 * 3600);
     expect(ttl).toBeLessThanOrEqual(48 * 3600);
     expect(spendKey(a.child.id)).toMatch(new RegExp(`:${new Date().toISOString().slice(0, 10)}$`));
+  });
+});
+
+describe("hourly cap", () => {
+  it("refuses the call that would cross this hour's cap, uncharged, while the daily cap still has room", async () => {
+    const p = await parent(100);
+    const { childToken } = await child(p, { dailyCapUsd: 0.5, hourlyCapUsd: 0.025 });
+    expect((await chargeCreditToken(childToken, "secure-token", 10)).ok).toBe(true);
+    expect((await chargeCreditToken(childToken, "secure-token", 10)).ok).toBe(true);
+    const refused = await chargeCreditToken(childToken, "secure-token", 10);
+    expect(refused).toMatchObject({ ok: false, reason: "hourly_cap", spentTodayMills: 20, capMills: 500, spentThisHourMills: 20, hourlyCapMills: 25 });
+    expect(bal(p)).toBe(98);
+    // A smaller call that fits the hour is still allowed.
+    expect((await chargeCreditToken(childToken, "hash", 2)).ok).toBe(true);
+    expect(store.getNum(hourSpendKey(creditHandle(childToken)))).toBe(22);
+  });
+
+  it("a stuck loop is stopped by the hour, not after the whole day is gone", async () => {
+    const p = await parent(1000);
+    const { childToken } = await child(p, { dailyCapUsd: 5, hourlyCapUsd: 0.1 });
+    const results = await Promise.all(Array.from({ length: 200 }, () => chargeCreditToken(childToken, "secure-token", 10)));
+    expect(results.filter((r) => r.ok)).toHaveLength(10);
+    expect(results.filter((r) => !r.ok).every((r) => !r.ok && r.reason === "hourly_cap")).toBe(true);
+    expect(bal(p)).toBe(990); // $0.10 spent, not $5
+  });
+
+  it("the next clock hour starts from zero", async () => {
+    const p = await parent(100);
+    const { childToken, child: c } = await child(p, { dailyCapUsd: 0.5, hourlyCapUsd: 0.01 });
+    expect((await chargeCreditToken(childToken, "secure-token", 10)).ok).toBe(true);
+    expect(await chargeCreditToken(childToken, "secure-token", 10)).toMatchObject({ ok: false, reason: "hourly_cap" });
+    // Simulate the hour rolling over: this hour's counter is gone, today's is not.
+    store.command(["DEL", hourSpendKey(c.id)]);
+    expect((await chargeCreditToken(childToken, "secure-token", 10)).ok).toBe(true);
+    expect(store.getNum(spendKey(c.id))).toBe(20);
+  });
+
+  it("the hour counter is keyed by UTC clock hour and expires", async () => {
+    const p = await parent(100);
+    const { childToken, child: c } = await child(p);
+    await chargeCreditToken(childToken, "hash", 2);
+    expect(hourSpendKey(c.id)).toMatch(new RegExp(`:h:${new Date().toISOString().slice(0, 13)}$`));
+    const ttl = store.command(["TTL", hourSpendKey(c.id)]) as number;
+    expect(ttl).toBeGreaterThan(3600);
+    expect(ttl).toBeLessThanOrEqual(7200);
+  });
+
+  it("is counted even with no hourly cap, so one added mid-hour sees the real spend", async () => {
+    const p = await parent(100);
+    const { childToken, child: c } = await child(p, { dailyCapUsd: 0.5 });
+    expect((await chargeCreditToken(childToken, "secure-token", 10)).ok).toBe(true);
+    expect((await chargeCreditToken(childToken, "secure-token", 10)).ok).toBe(true);
+    await setChildLimits(await authenticateParent(p), c.id, { hourlyCapUsd: 0.025 });
+    expect(await chargeCreditToken(childToken, "secure-token", 10)).toMatchObject({ ok: false, reason: "hourly_cap" });
+  });
+
+  it("a refund gives back the hour's headroom too", async () => {
+    const p = await parent(100);
+    const { childToken, child: c } = await child(p, { dailyCapUsd: 0.5, hourlyCapUsd: 0.01 });
+    const charged = await chargeCreditToken(childToken, "secure-token", 10);
+    expect(await chargeCreditToken(childToken, "secure-token", 10)).toMatchObject({ ok: false, reason: "hourly_cap" });
+    if (charged.ok) await charged.refund();
+    expect(store.getNum(hourSpendKey(c.id))).toBe(0);
+    expect(store.getNum(spendKey(c.id))).toBe(0);
+    expect(bal(p)).toBe(100);
+    expect((await chargeCreditToken(childToken, "secure-token", 10)).ok).toBe(true);
+  });
+
+  it("reports the lowest headroom as what the child may still spend", async () => {
+    const p = await parent(500);
+    const { childToken } = await child(p, { dailyCapUsd: 1, hourlyCapUsd: 0.03 });
+    const c = await chargeCreditToken(childToken, "secure-token", 10);
+    expect(c.ok && c.remainingMills).toBe(20);
+  });
+
+  it("limits must nest: per-call ≤ hourly ≤ daily", async () => {
+    const p = await parent(100);
+    await expect(child(p, { dailyCapUsd: 0.05, hourlyCapUsd: 0.06 })).rejects.toThrow(/hourlyCapUsd/);
+    await expect(child(p, { dailyCapUsd: 0.05, hourlyCapUsd: 0.01, perCallMaxUsd: 0.02 })).rejects.toThrow(/perCallMaxUsd/);
+    await expect(child(p, { hourlyCapUsd: 0 })).rejects.toThrow(/hourlyCapUsd/);
+    await expect(child(p, { hourlyCapUsd: "soon" })).rejects.toThrow(/hourlyCapUsd/);
+    expect(await listChildren(await authenticateParent(p))).toEqual([]);
+  });
+
+  it("tells the agent why, and when it resets", () => {
+    const m = childRefusalMessage("hourly_cap", 40, 500, { spentThisHourMills: 20, hourlyCapMills: 25 });
+    expect(m.status).toBe(403);
+    expect(m.error).toMatch(/Hourly cap reached: \$0\.02 of \$0\.025/);
+    expect(m.error).toMatch(/Nothing was charged/);
+  });
+});
+
+describe("changing limits in place", () => {
+  it("keeps the token and today's spend, and applies on the next call", async () => {
+    const p = await parent(100);
+    const { childToken, child: c } = await child(p, { dailyCapUsd: 0.02 });
+    const ph = await authenticateParent(p);
+    expect((await chargeCreditToken(childToken, "secure-token", 10)).ok).toBe(true);
+    expect((await chargeCreditToken(childToken, "secure-token", 10)).ok).toBe(true);
+    expect(await chargeCreditToken(childToken, "secure-token", 10)).toMatchObject({ ok: false, reason: "daily_cap" });
+
+    expect(await setChildLimits(ph, c.id, { dailyCapUsd: 0.05, hourlyCapUsd: 0.04 })).toEqual({ dailyCapUsd: 0.05, hourlyCapUsd: 0.04, perCallMaxUsd: null });
+    expect((await chargeCreditToken(childToken, "secure-token", 10)).ok).toBe(true);
+    const [row] = await listChildren(ph);
+    expect(row).toMatchObject({ id: c.id, dailyCapUsd: 0.05, hourlyCapUsd: 0.04, spentTodayUsd: 0.03, spentThisHourUsd: 0.03 });
+  });
+
+  it("a field left out is kept; null removes an optional limit", async () => {
+    const p = await parent(100);
+    const { child: c } = await child(p, { dailyCapUsd: 0.05, hourlyCapUsd: 0.02, perCallMaxUsd: 0.01 });
+    const ph = await authenticateParent(p);
+    expect(await setChildLimits(ph, c.id, { perCallMaxUsd: null })).toEqual({ dailyCapUsd: 0.05, hourlyCapUsd: 0.02, perCallMaxUsd: null });
+    expect(await setChildLimits(ph, c.id, { hourlyCapUsd: null })).toEqual({ dailyCapUsd: 0.05, hourlyCapUsd: null, perCallMaxUsd: null });
+  });
+
+  it("lowering a cap below today's spend refuses the next call and takes nothing back", async () => {
+    const p = await parent(100);
+    const { childToken, child: c } = await child(p, { dailyCapUsd: 0.05 });
+    await chargeCreditToken(childToken, "secure-token", 10);
+    await chargeCreditToken(childToken, "secure-token", 10);
+    await setChildLimits(await authenticateParent(p), c.id, { dailyCapUsd: 0.01 });
+    expect(await chargeCreditToken(childToken, "hash", 2)).toMatchObject({ ok: false, reason: "daily_cap" });
+    expect(bal(p)).toBe(98);
+  });
+
+  it("rejects limits that do not nest, and cannot remove the daily cap", async () => {
+    const p = await parent(100);
+    const { child: c } = await child(p, { dailyCapUsd: 0.05, perCallMaxUsd: 0.02 });
+    const ph = await authenticateParent(p);
+    await expect(setChildLimits(ph, c.id, { hourlyCapUsd: 0.01 })).rejects.toThrow(/perCallMaxUsd/);
+    await expect(setChildLimits(ph, c.id, { dailyCapUsd: 0.01 })).rejects.toThrow(/perCallMaxUsd/);
+    await expect(setChildLimits(ph, c.id, { dailyCapUsd: null })).rejects.toMatchObject({ status: 400 });
+    await expect(setChildLimits(ph, c.id, { dailyCapUsd: 5000 })).rejects.toThrow(/dailyCapUsd/);
+    // Nothing changed.
+    expect((await listChildren(ph))[0]).toMatchObject({ dailyCapUsd: 0.05, hourlyCapUsd: null, perCallMaxUsd: 0.02 });
+  });
+
+  it("another parent cannot change someone else's limits", async () => {
+    const p1 = await parent(100);
+    const p2 = await parent(100);
+    const { child: c } = await child(p1);
+    await expect(setChildLimits(await authenticateParent(p2), c.id, { dailyCapUsd: 1 })).rejects.toMatchObject({ status: 404 });
+    await expect(setChildLimits(await authenticateParent(p2), "zzz", { dailyCapUsd: 1 })).rejects.toMatchObject({ status: 404 });
+    expect((await listChildren(await authenticateParent(p1)))[0].dailyCapUsd).toBe(0.05);
   });
 });
 
@@ -297,10 +444,12 @@ describe("who may manage a fleet", () => {
         label: "agent-1",
         status: "active",
         dailyCapUsd: 0.05,
+        hourlyCapUsd: null,
         perCallMaxUsd: 0.002,
         allow: ["hash", "ping"],
         createdAt: c.createdAt,
         spentTodayUsd: 0.002,
+        spentThisHourUsd: 0.002,
       },
     ]);
     expect(JSON.stringify(list)).not.toContain(childToken);
@@ -369,6 +518,25 @@ describe("HTTP endpoints", () => {
     expect((await patchRoute(req(`/api/credits/fleet/zzz`, { method: "PATCH", token: p, body: { status: "paused" } }), ctx("zzz"))).status).toBe(404);
   });
 
+  it("PATCH changes limits in place, and can pause in the same request", async () => {
+    const p = await parent(100);
+    const { childToken, child: c } = await child(p, { dailyCapUsd: 0.05 });
+    const r = await patchRoute(req(`/api/credits/fleet/${c.id}`, { method: "PATCH", token: p, body: { hourlyCapUsd: 0.01, perCallMaxUsd: 0.01 } }), ctx(c.id));
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ id: c.id, dailyCapUsd: 0.05, hourlyCapUsd: 0.01, perCallMaxUsd: 0.01 });
+
+    const bad = await patchRoute(req(`/api/credits/fleet/${c.id}`, { method: "PATCH", token: p, body: { hourlyCapUsd: 1 } }), ctx(c.id));
+    expect(bad.status).toBe(400);
+
+    const both = await patchRoute(req(`/api/credits/fleet/${c.id}`, { method: "PATCH", token: p, body: { hourlyCapUsd: 0.02, status: "paused" } }), ctx(c.id));
+    expect(both.status).toBe(200);
+    expect(await chargeCreditToken(childToken, "hash", 2)).toMatchObject({ ok: false, reason: "paused" });
+
+    // A child cannot raise its own limits.
+    const self = await patchRoute(req(`/api/credits/fleet/${c.id}`, { method: "PATCH", token: childToken, body: { dailyCapUsd: 1000 } }), ctx(c.id));
+    expect(self.status).toBe(403);
+  });
+
   it("is rate limited per IP, before the token is even looked at", async () => {
     const statuses: number[] = [];
     for (let i = 0; i < 32; i++) statuses.push((await listRoute(req("/api/credits/fleet", { ip: "10.8.8.8", token: `ck_${"3".repeat(36)}` }))).status);
@@ -409,6 +577,23 @@ describe("HTTP endpoints", () => {
     expect(bal(p)).toBe(98);
   });
 
+  it("the paid gateway refuses a child over its hourly cap uncharged and shows the hour", async () => {
+    const p = await parent(100);
+    const { childToken } = await child(p, { dailyCapUsd: 1, hourlyCapUsd: 0.01, allow: ["secure-token"] });
+    const call = () => paidGET(req(`/api/x402/secure-token?count=1`, { token: childToken }), { params: Promise.resolve({ service: "secure-token" }) });
+
+    const ok = await call();
+    expect(ok.status).toBe(200);
+    expect((await ok.json()).fleet).toEqual({ spentTodayUsd: 0.01, dailyCapUsd: 1, spentThisHourUsd: 0.01, hourlyCapUsd: 0.01 });
+
+    const capped = await call();
+    expect(capped.status).toBe(403);
+    const body = await capped.json();
+    expect(body).toMatchObject({ reason: "hourly_cap", charged: false, fleet: { spentThisHourUsd: 0.01, hourlyCapUsd: 0.01 } });
+    expect(body.error).toMatch(/Hourly cap reached/);
+    expect(bal(p)).toBe(99);
+  });
+
   it("the gateway refunds through the charge it made, so a child's refund reaches its parent", () => {
     const src = readFileSync("src/app/api/x402/[service]/route.ts", "utf8").replace(/\/\/.*$/gm, "");
     expect(src).not.toMatch(/refundCreditMills\(/);
@@ -423,7 +608,7 @@ describe("HTTP endpoints", () => {
     await chargeCreditToken(childToken, "secure-token", 10);
     const res = await balanceRoute(req("/api/credits/balance", { token: childToken }));
     const j = await res.json();
-    expect(j.fleetChild).toMatchObject({ label: "agent-1", dailyCapUsd: 0.05, spentTodayUsd: 0.01, capLeftTodayUsd: 0.04, status: "active" });
+    expect(j.fleetChild).toMatchObject({ label: "agent-1", dailyCapUsd: 0.05, spentTodayUsd: 0.01, capLeftTodayUsd: 0.04, status: "active", hourlyCapUsd: null, spentThisHourUsd: 0.01, capLeftThisHourUsd: null });
     expect(JSON.stringify(j)).not.toMatch(/19\.99|1999/);
     expect(await childSummary(p)).toBeNull();
   });

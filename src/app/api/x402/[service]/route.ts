@@ -24,7 +24,7 @@ import { clientIp, rateLimitKv } from "@/lib/rate-limit";
 import { logUsage, srcHash } from "@/lib/usage";
 import { kvGet, kvSet, kvDel, kvIncrBy, kvSetNx, kvSetNxResult, kvEval, kvConfigured } from "@/lib/kv";
 import { tierPrice, linkCreditOwner, isCreditTokenShape, creditHandle, bookCreditSale, voidCredits, parseTier, InvalidTierError } from "@/lib/credits";
-import { chargeCreditToken, childRefusalMessage, childSwapPolicy, applySwapPolicy, type SwapPolicy } from "@/lib/fleet";
+import { chargeCreditToken, childRefusalMessage, childSwapPolicy, applySwapPolicy, type SwapPolicy, type FleetSpend } from "@/lib/fleet";
 
 /**
  * Calls a minute a single prepaid token may make. Ten a second — comfortably
@@ -49,7 +49,19 @@ import { tagsFor } from "@/lib/tags";
 import { returningCallerNote } from "@/lib/repeat-caller";
 import { loadPreview, savePreview } from "@/lib/preview-cache";
 
-
+/**
+ * What a fleet child is told about its own limits on every response. The hourly
+ * fields appear only when its owner set an hourly cap. `refundedMills` is taken
+ * back off both counters when the call was refunded.
+ */
+function fleetView(f: FleetSpend, refundedMills: number) {
+  const usd3 = (m: number) => +(m / 1000).toFixed(3);
+  return {
+    spentTodayUsd: usd3(f.spentTodayMills - refundedMills),
+    dailyCapUsd: usd3(f.capMills),
+    ...(f.hourlyCapMills > 0 ? { spentThisHourUsd: usd3(f.spentThisHourMills - refundedMills), hourlyCapUsd: usd3(f.hourlyCapMills) } : {}),
+  };
+}
 
 /** Static input→output pairs served inside the 402 challenge for the
  * text-transform AI services (the biggest probe magnets). Never computed —
@@ -371,7 +383,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
         // A fleet child refused by its owner's policy. Never charged, and never told
         // to "buy more": the limit is the point, and a 402 would invite an agent to
         // route around it by paying another way.
-        const m = childRefusalMessage(debit.reason, debit.spentTodayMills, debit.capMills);
+        const m = childRefusalMessage(debit.reason, debit.spentTodayMills, debit.capMills, debit);
         return NextResponse.json(
           {
             error: m.error,
@@ -379,7 +391,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
             service: service.id,
             priceUsd: +(mills / 1000).toFixed(3),
             charged: false,
-            fleet: { spentTodayUsd: +(debit.spentTodayMills / 1000).toFixed(3), dailyCapUsd: +(debit.capMills / 1000).toFixed(3) },
+            fleet: fleetView(debit, 0),
           },
           { status: m.status },
         );
@@ -428,7 +440,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
         // A child sees what it may still spend (the lower of the parent's balance
         // and today's cap headroom), never the parent's whole balance.
         ...(debit.fleet
-          ? { fleet: { spentTodayUsd: +((debit.fleet.spentTodayMills - (refunded ? mills : 0)) / 1000).toFixed(3), dailyCapUsd: +(debit.fleet.capMills / 1000).toFixed(3) } }
+          ? { fleet: fleetView(debit.fleet, refunded ? mills : 0) }
           : {}),
         ...(refunded ? { refunded: true, refundReason: "Refusal (core data feed unavailable) — not billed per this check's refundRule." } : {}),
       }, service.id),

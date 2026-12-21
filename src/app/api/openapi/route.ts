@@ -153,6 +153,7 @@ export function GET() {
               properties: {
                 label: { type: "string" },
                 dailyCapUsd: { type: "number" },
+                hourlyCapUsd: { type: "number", description: "Optional cap per UTC clock hour; stops a stuck loop" },
                 perCallMaxUsd: { type: "number" },
                 allow: { type: "array", items: { type: "string" }, description: "Service ids this child may call" },
               },
@@ -166,9 +167,24 @@ export function GET() {
   paths["/api/credits/fleet/{id}"] = {
     patch: {
       operationId: "fleet_set_status",
-      summary: "Pause or resume a child token (takes effect on its next call)",
+      summary: "Pause or resume a child token, or change its limits in place (takes effect on its next call)",
       parameters: [creditHeader, { name: "id", in: "path", required: true, schema: { type: "string" } }],
-      requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["status"], properties: { status: { type: "string", enum: ["paused", "active"] } } } } } },
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: {
+              type: "object",
+              properties: {
+                status: { type: "string", enum: ["paused", "active"] },
+                dailyCapUsd: { type: "number" },
+                hourlyCapUsd: { type: ["number", "null"], description: "null removes the hourly cap" },
+                perCallMaxUsd: { type: ["number", "null"], description: "null removes the per-call maximum" },
+              },
+            },
+          },
+        },
+      },
       responses: { "200": { description: "Updated" }, "404": { description: "No such child for this parent" } },
     },
     delete: {
