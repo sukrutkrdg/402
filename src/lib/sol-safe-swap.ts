@@ -223,6 +223,7 @@ export async function solSafeSwap(params: Record<string, string>) {
   checks.push(
     { rule: "sells exactly the amount asked", ok: quote.inAmount === inAmount.toString(), detail: `route sells ${fmt(quote.inAmount, sellDecimals)}` },
     { rule: "between the tokens asked", ok: quote.inputMint === sell.mint && quote.outputMint === buy.mint, detail: `${quote.inputMint} → ${quote.outputMint}` },
+    { rule: "transaction simulation succeeds", ok: !swap.simulationError, detail: swap.simulationError ? JSON.stringify(swap.simulationError).slice(0, 160) : "ok" },
     ...guardSolanaTransaction(swap.swapTransaction, taker, await Promise.all([ataOf(taker, buy.mint), ataOf(taker, buy.mint, TOKEN_2022)])),
   );
   const bad = checks.filter((c) => !c.ok);

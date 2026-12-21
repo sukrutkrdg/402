@@ -49,23 +49,37 @@ const toPct = (v: unknown): number | null => {
 const ZERO = "0x0000000000000000000000000000000000000000";
 
 /** GoPlus token_security on Arbitrum. Secondary — null on any failure (not fatal). */
+const inflight = new Map<string, Promise<ArbSecurity | null>>();
+
 export async function arbTokenSecurity(addr: string): Promise<ArbSecurity | null> {
+  const key = addr.toLowerCase();
+  const pending = inflight.get(key);
+  if (pending) return pending;
+  const p = fetchArbTokenSecurity(addr).finally(() => {
+    inflight.delete(key);
+  });
+  inflight.set(key, p);
+  return p;
+}
+
+async function fetchArbTokenSecurity(addr: string): Promise<ArbSecurity | null> {
   const url = `https://api.gopluslabs.io/api/v1/token_security/${ARBITRUM_CHAIN_ID}?contract_addresses=${addr}`;
   try {
     const headers = await goPlusHeaders();
     let r = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
     if (!r.ok && headers.authorization) r = await fetch(url, { signal: AbortSignal.timeout(8000) });
     if (!r.ok) return null;
-    const j = (await r.json()) as { result?: Record<string, Record<string, unknown>> };
+    const j = (await r.json()) as { code?: number; result?: Record<string, Record<string, unknown>> };
+    if (j.code === 3) return null;
     // GoPlus keys the result by the lowercased address.
     const s = j.result?.[addr.toLowerCase()] ?? Object.values(j.result ?? {})[0];
-    if (!s) return null;
+    if (!s || s.is_honeypot === undefined) return null;
 
     const lp = Array.isArray(s.lp_holders) ? (s.lp_holders as Array<{ is_locked?: number; percent?: string }>) : [];
     const lpLocked = lp.filter((h) => h.is_locked === 1).reduce((n, h) => n + (Number(h.percent) || 0), 0) * 100;
     const holders = Array.isArray(s.holders) ? (s.holders as Array<{ percent?: string }>) : [];
     const top10 = holders.slice(0, 10).reduce((n, h) => n + (Number(h.percent) || 0), 0) * 100;
-    const owner = typeof s.owner_address === "string" ? s.owner_address : "";
+    const owner = typeof s.owner_address === "string" ? s.owner_address.trim() : "";
 
     return {
       tokenName: typeof s.token_name === "string" ? s.token_name : null,
@@ -75,7 +89,7 @@ export async function arbTokenSecurity(addr: string): Promise<ArbSecurity | null
       buyTaxPct: toPct(s.buy_tax),
       sellTaxPct: toPct(s.sell_tax),
       isMintable: bool(s.is_mintable),
-      ownerRenounced: owner === "" || owner.toLowerCase() === ZERO,
+      ownerRenounced: owner.toLowerCase() === ZERO,
       canTakeBackOwnership: bool(s.can_take_back_ownership),
       hiddenOwner: bool(s.hidden_owner),
       transferPausable: bool(s.transfer_pausable),

@@ -127,3 +127,13 @@ export function clientIp(req: Request): string {
   if (xff) return xff.split(",")[0].trim();
   return "unknown";
 }
+
+/**
+ * Caller ISO-3166 alpha-2 country code. Cloudflare overwrites `cf-ipcountry` on
+ * every proxied request, so check it before Vercel's header (which sees the
+ * Cloudflare PoP behind the proxy). Unknown markers ("XX", "T1") return "".
+ */
+export function clientCountry(req: Request): string {
+  const raw = (req.headers.get("cf-ipcountry") || req.headers.get("x-vercel-ip-country") || "").trim().toUpperCase();
+  return /^[A-Z]{2}$/.test(raw) && raw !== "XX" ? raw : "";
+}

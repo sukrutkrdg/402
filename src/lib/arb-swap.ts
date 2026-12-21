@@ -83,8 +83,9 @@ const SELL_SWITCH: [keyof ArbSecurity, string][] = [
 export function arbOwnerView(s: ArbSecurity | null): OwnerView | null {
   if (!s) return { status: "unverified", reason: "GoPlus could not be read for this token" };
   const powers = SELL_SWITCH.filter(([k]) => s[k] === true).map(([, name]) => name);
-  // A renounced owner can no longer use the powers its code has, unless it can take ownership back or hides one.
-  if (s.ownerRenounced && !s.hiddenOwner && !s.canTakeBackOwnership && !s.cannotSellAll) {
+  // A renounced owner (explicit 0x0) can no longer use the powers its code has,
+  // unless it is a proxy (separate admin), can take ownership back, hides one, or blocks selling all.
+  if (s.ownerRenounced && !s.isProxy && !s.hiddenOwner && !s.canTakeBackOwnership && !s.cannotSellAll) {
     return { status: "clean", reason: powers.length ? `ownership renounced, so ${powers.join(", ")} cannot be used` : "ownership renounced" };
   }
   if (!powers.length) return { status: "clean", reason: "no owner power that can block a sell (GoPlus)" };

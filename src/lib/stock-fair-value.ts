@@ -64,7 +64,8 @@ export function feedsFromDirectory(rows: readonly RddFeed[]): Record<string, Add
   const out: Record<string, Address> = {};
   for (const f of rows) {
     const m = f.name?.match(/^Coinbase ([A-Z][A-Z0-9.]*)$/);
-    if (!m || f.docs?.assetClass !== "Equity" || !/^0x[0-9a-fA-F]{40}$/.test(f.proxyAddress ?? "")) continue;
+    const ac = f.docs?.assetClass;
+    if (!m || (ac !== "Equity" && ac !== "ETF") || !/^0x[0-9a-fA-F]{40}$/.test(f.proxyAddress ?? "")) continue;
     out[m[1]] = f.proxyAddress as Address;
   }
   return out;

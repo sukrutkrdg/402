@@ -11,7 +11,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { stockSafeSwap } from "@/lib/stock-safe-swap";
-import { clientIp, rateLimitKv } from "@/lib/rate-limit";
+import { clientCountry, clientIp, rateLimitKv } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
     const v = p.get(k);
     if (v) params[k] = v.slice(0, 100);
   }
-  params.requestCountry = req.headers.get("x-vercel-ip-country") ?? "";
+  params.requestCountry = clientCountry(req);
   try {
     return NextResponse.json(await stockSafeSwap(params));
   } catch (e) {

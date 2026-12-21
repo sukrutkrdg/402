@@ -27,16 +27,14 @@ desktop assistants and custom agents).
 (NEAR tokens), `b20_gate` (Base-native B20 tokens), `sign_guard` (before signing
 a tx).
 
-**Then act — swap at the best price, after the check:**
+**Then act — check, then swap at the best price:**
 
-- `base_swap` — on Base, routed by 0x across Uniswap, Aerodrome, Balancer, Curve
-  and more. Returns the route, minimum out, every fee, and a ready-to-sign
-  transaction for your agent's own wallet. Buying an unknown token runs a
-  sellability check first and refuses a honeypot.
-- `near_swap` — across chains (NEAR, Base, Ethereum, Solana, Bitcoin…) through
-  NEAR Intents. Returns a one-time deposit address; the output goes to your
-  recipient or is refunded. Buying a NEAR token runs `near_token_safety` first.
-  Track it with `near_swap_status`.
+- `safe_swap` — **Base** check-then-swap: runs `token_verdict`, sell-switch owner checks and caller policy (`minVerdict`, `maxTradeUsd`, `maxSlippageBps`, `allowTokens`), then routes through 0x or LCX Liberty DEX and returns a guarded transaction.
+- `arb_safe_swap` — **Arbitrum** check-then-swap: runs `arb_token_verdict` + sell-switch checks + policy, routed via 0x or LCX Liberty DEX.
+- `sol_safe_swap` — **Solana** check-then-swap: runs `sol_token_verdict` (SPL/Token-2022, RugCheck, Jupiter Shield), policy and simulation/guard checks, routed via Jupiter.
+- `stock_safe_swap` — **Coinbase tokenized stocks & iShares ETFs** (`NVDA`, `AAPL`, `GOOGL`, `IVV`, `IQQ`, `SOXX`…) on Base: non-US eligibility, B20 receiver policy, Chainlink/NAV price band, and LiFi Diamond transaction guard.
+- `base_swap` — direct quote/tx on Base, routed by 0x or LCX Liberty DEX. Buying an unknown token runs a sellability check first and refuses a honeypot.
+- `near_swap` — across chains (NEAR, Base, Ethereum, Solana, Bitcoin…) through NEAR Intents. Returns a one-time deposit address; the output goes to your recipient or is refunded. Buying a NEAR token runs `near_token_safety` first. Track it with `near_swap_status`.
 
 Funds never pass through this server or ours.
 

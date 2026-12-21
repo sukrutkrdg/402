@@ -139,8 +139,11 @@ export async function baseSwap(params: Record<string, string>) {
 
 /** The swap on one chain: 0x, LCX Liberty DEX or the better of the two (BASE_SWAP_PROVIDER). */
 export async function swapOn(chain: SwapChain, params: Record<string, string>) {
-  const key = process.env.ZEROX_API_KEY;
-  if (!key) throw new Error(`${chain.name} swaps are not configured on this server (ZEROX_API_KEY) — not charged`);
+  const key = process.env.ZEROX_API_KEY || "";
+  const provider = baseSwapProvider();
+  if (!key && (provider !== "lcx" || !process.env.LCX_API_KEY?.trim())) {
+    throw new Error(`${chain.name} swaps are not configured on this server (ZEROX_API_KEY) — not charged`);
+  }
   const taker = (params.taker || "").trim();
   if (!/^0x[0-9a-fA-F]{40}$/.test(taker)) throw new Error("taker is required: the 0x… wallet that will sign and send the swap");
   const slippage = params.slippage ? Number(params.slippage) : 100;
@@ -198,7 +201,6 @@ export async function swapOn(chain: SwapChain, params: Record<string, string>) {
   // LCX Liberty DEX beside 0x. "lcx" asks 0x only if LCX fails; "best" and compare
   // ask both at once. Any LCX failure (no_route, insufficient_liquidity, a check in
   // base-swap-lcx.ts) leaves 0x serving; with 0x failing too, 0x's error stands.
-  const provider = baseSwapProvider();
   const compare = Boolean(process.env.LCX_API_KEY) && process.env.BASE_SWAP_COMPARE === "1";
   const failed = (e: unknown) => (e instanceof Error ? e : new Error(String(e)));
   const lcxAsk =
@@ -228,7 +230,8 @@ export async function swapOn(chain: SwapChain, params: Record<string, string>) {
   if (compare) {
     const out = (r: ZeroExQuote | Error | null, bps: number) =>
       r === null ? null : r instanceof Error ? { error: r.message } : { buyAmount: r.buyAmount, minBuyAmount: r.minBuyAmount, feeBps: bps, fee: r.fees?.integratorFee?.amount ?? "0" };
-    const diff = lcxQ && zxQ ? Number(((BigInt(lcxQ.buyAmount ?? 0) - BigInt(zxQ.buyAmount ?? 0)) * 10_000n) / BigInt(zxQ.buyAmount || 1)) : null;
+    const zxDenom = zxQ ? BigInt(zxQ.buyAmount ?? 0) : 0n;
+    const diff = lcxQ && zxQ && zxDenom > 0n ? Number(((BigInt(lcxQ.buyAmount ?? 0) - zxDenom) * 10_000n) / zxDenom) : null;
     console.log(
       `[${chain.key === "base" ? "base-swap" : "arb-swap"}] compare ${JSON.stringify({ sell: sell.symbol, buy: buy.symbol, amount: formatUnits(sellAmount, sell.decimals), provider, served: viaLcx ? "lcx" : "0x", zeroEx: out(zx, fee?.bps ?? 0), lcx: out(lcx, lcxQ?.feeBps ?? 0), lcxVs0xBps: diff })}`,
     );

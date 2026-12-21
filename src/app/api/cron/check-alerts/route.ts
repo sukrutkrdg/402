@@ -17,11 +17,12 @@
  */
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 import { NextRequest, NextResponse } from "next/server";
 import {
   listActiveAlerts,
-  getAlerts,
+  getAlertsResult,
   markFired,
   fetchTokenPrice,
   saveAlert,
@@ -90,7 +91,15 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   let fired = 0;
   const errors: string[] = [];
 
-  const alerts = await getAlerts(ids);
+  const alertsRes = await getAlertsResult(ids);
+  if (!alertsRes.ok) {
+    // Storage read failed — never treat active paid alerts as expired/missing.
+    return NextResponse.json(
+      { ok: false, error: "KV read failed — skipping alert sweep to avoid dropping active alerts.", checked: 0, fired: 0 },
+      { status: 503 },
+    );
+  }
+  const alerts = alertsRes.alerts;
 
   for (const [i, id] of ids.entries()) {
     checked++;

@@ -15,7 +15,7 @@ import "server-only";
 import { assertSafeWebhook } from "./alerts";
 import { deliverWebhook, MAX_DELIVERY_ATTEMPTS, newWebhookSecret } from "./webhook-delivery";
 import { dexTokenPairs } from "./upstream-cache";
-import { kvSet, kvGet, kvSAdd, kvSRem, kvSMembers, kvConfigured } from "./kv";
+import { kvSet, kvGet, kvGetResult, kvSAdd, kvSRem, kvSMembers, kvConfigured } from "./kv";
 import { recordAlertFiring } from "./live-events";
 
 const TTL = 60 * 60 * 24 * 30; // 30 days
@@ -179,7 +179,9 @@ export async function checkRugMonitors(): Promise<{ checked: number; fired: numb
   const ids = await kvSMembers("rugwatch:active");
   let fired = 0;
   for (const id of ids) {
-    const raw = await kvGet(`rugwatch:${id}`);
+    const res = await kvGetResult(`rugwatch:${id}`);
+    if (!res.ok) continue; // KV error — do NOT delete an active paid monitor
+    const raw = res.value;
     if (!raw) {
       await kvSRem("rugwatch:active", id);
       continue;

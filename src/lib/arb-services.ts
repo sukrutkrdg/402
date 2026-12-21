@@ -48,6 +48,8 @@ function assess(s: ArbSecurity) {
   else if (s.ownerRenounced) positives.push("Ownership renounced");
   if (s.transferPausable) caution.push("Transfers are pausable — the issuer can freeze trading");
   if (s.isBlacklisted) caution.push("Holders can be blacklisted — your address could be blocked from selling");
+  if (s.slippageModifiable || s.personalSlippageModifiable) caution.push("Owner can modify trading tax — sell tax can be raised after you buy");
+  if (s.ownerChangeBalance) caution.push("Owner can modify holder balances directly");
   if (s.isProxy) caution.push("Upgradeable proxy — the logic can change after you buy");
   if (s.isOpenSource === false) caution.push("Contract is NOT verified/open-source");
   if (typeof s.lpLockedPct === "number" && s.lpLockedPct < 50) caution.push(`Only ${s.lpLockedPct.toFixed(0)}% of LP is locked — rug setup`);

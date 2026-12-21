@@ -112,7 +112,8 @@ export async function swapRoute(params: Record<string, string>) {
   if (!/^0x[0-9a-fA-F]{40}$/.test(tokenOut)) {
     throw new Error("Provide a valid 0x… tokenOut (the token you want to receive)");
   }
-  const amountUsd = Math.max(0, parseFloat(params.amountUsd || params.size || "1000") || 1000);
+  const rawAmount = parseFloat(params.amountUsd || params.size || "");
+  const amountUsd = Number.isFinite(rawAmount) && rawAmount > 0 ? rawAmount : 1000;
 
   // Deepest pool drives execution. Throws (pre-settlement) if no pool exists.
   const poolsRes = (await tokenPools({ address: tokenOut })) as { pools?: Pool[] };
@@ -124,8 +125,7 @@ export async function swapRoute(params: Record<string, string>) {
   const reserveUsd = liquidityUsd / 2; // one side of a ~50/50 pool
   const cpImpact = impactPct(amountUsd, reserveUsd); // constant-product estimate
   // Prefer a real 0x quote's impact when ZEROX_API_KEY is set; else the estimate.
-  const zerox = await zeroxQuote(tokenOut, amountUsd);
-  const cdp = await cdpQuote(tokenOut, amountUsd, params.taker);
+  const [zerox, cdp] = await Promise.all([zeroxQuote(tokenOut, amountUsd), cdpQuote(tokenOut, amountUsd, params.taker)]);
   const estImpact = zerox?.impactPct ?? cpImpact;
   // Slippage tolerance = impact + a 1% buffer, clamped to a sane range.
   const suggestedSlippagePct = +Math.min(50, Math.max(0.5, estImpact + 1)).toFixed(2);
@@ -203,7 +203,9 @@ export async function swapRoute(params: Record<string, string>) {
     recommendation:
       verdict === "do_not_trade"
         ? "Don't trade — the token you'd receive fails the sellability gate."
-        : highImpact
+        : verdict === "no_route"
+          ? "No route available — CDP found no liquidity for this trade size on Base."
+          : highImpact
           ? `Price impact ~${estImpact}% at this size — split the order or reduce size to protect your fill.`
           : safety === null
             ? `Route looks fine on depth, but the destination token could NOT be safety-screened this call (honeypot/tax unknown) — re-check with token-risk before routing. Set min-out to ${suggestedMinOutPct}%.`

@@ -314,7 +314,9 @@ export function planWorkflow(body: unknown): PlanResult {
 /** Headers carried from the caller to each step: identity for rate limits and coupons, nothing that pays or bypasses. */
 const FORWARDED_HEADERS = [
   "cf-connecting-ip",
+  "cf-ipcountry",
   "x-vercel-forwarded-for",
+  "x-vercel-ip-country",
   "x-real-ip",
   "x-forwarded-for",
   "x-402-client-ip",

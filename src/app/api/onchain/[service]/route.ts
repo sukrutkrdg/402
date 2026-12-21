@@ -24,7 +24,9 @@ import { clientIp, rateLimitKv } from "@/lib/rate-limit";
 import { logUsage, srcHash } from "@/lib/usage";
 import { kvSetNx, kvDel } from "@/lib/kv";
 import { saveSample } from "@/lib/sample-cache";
-import { priceCents } from "@/lib/price";
+import { priceMills } from "@/lib/price";
+import { effectivePriceFor, paramsFrom } from "@/lib/effective-price";
+import { isRefundable } from "@/lib/envelope";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -32,23 +34,13 @@ export const maxDuration = 60;
 const TRANSFER = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
 const USDC = USDC_BASE.toLowerCase();
 
-// priceCents is shared with the x402 rail on purpose — see src/lib/price.ts.
-
-function paramsFrom(req: NextRequest, service: NonNullable<ReturnType<typeof getService>>): Record<string, string> {
-  const url = new URL(req.url);
-  const params: Record<string, string> = {};
-  for (const p of service.params) {
-    const v = url.searchParams.get(p.name);
-    if (v) params[p.name] = v.slice(0, 2000);
-  }
-  if (service.requestCountry) params.requestCountry = req.headers.get("x-vercel-ip-country") ?? "";
-  return params;
-}
+// priceMills, paramsFrom and effectivePriceFor are shared with the x402 and credit rails.
 
 /** Same honest error mapping as the x402 route: 400 bad input, 502 upstream, else 500. */
 function handlerErrorResponse(err: unknown): NextResponse {
-  const message = err instanceof Error ? err.message : "Service error";
-  const m = message.toLowerCase();
+  const raw = err instanceof Error ? err.message : "Service error";
+  const message = raw.replace(/https?:\/\/\S+/g, "[upstream]").slice(0, 300);
+  const m = raw.toLowerCase();
   const status = /provide|missing|valid|invalid|required|no .*found|no .*data|no .*available|no price/.test(m)
     ? 400
     : /unavailable|failed|responded \d|timeout|fetch/.test(m)
@@ -117,6 +109,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
 
     // Recency guard: only a freshly-broadcast payment can be redeemed, so an old
     // unrelated transfer to the seller (e.g. a prior x402 settlement) can't be reused.
+    // Fail closed if the block timestamp cannot be read.
     try {
       const block = await client.getBlock({ blockNumber: receipt.blockNumber });
       const ageSec = Math.floor(Date.now() / 1000) - Number(block.timestamp);
@@ -125,7 +118,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
         return NextResponse.json({ error: "Payment is too old to redeem — make a fresh payment and retry." }, { status: 400 });
       }
     } catch {
-      /* if the block read fails, fall through — replay is still bounded by the used-key */
+      await kvDel(usedKey);
+      return NextResponse.json({ error: "Could not verify payment timestamp right now — retry shortly (not consumed)." }, { status: 503 });
     }
 
     // Refuse an x402 settlement. This rail authorises a report by txHash alone,
@@ -151,7 +145,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
     }
 
     // Sum USDC transfers to the seller in this tx; also capture the payer (from).
-    const needMicro = BigInt(priceCents(service.price)) * 10_000n; // cents → 6-dp USDC micro
+    // Uses the same dynamic effectivePriceFor() rule as x402 and credits.
+    const requiredPrice = await effectivePriceFor(service, req);
+    const needMicro = BigInt(priceMills(requiredPrice)) * 1_000n; // mills → 6-dp USDC micro
     let paidMicro = 0n;
     let payer = "";
     for (const log of receipt.logs) {
@@ -185,6 +181,21 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
     } catch (err) {
       await kvDel(usedKey); // paid but couldn't deliver → let them retry the redemption
       return handlerErrorResponse(err);
+    }
+    if (isRefundable(data)) {
+      await kvDel(usedKey);
+      return NextResponse.json(
+        {
+          service: service.id,
+          builderCode: cfg.appBuilderCode,
+          data,
+          paidVia: "onchain",
+          refunded: true,
+          txHash,
+          refundReason: "Refusal (core data feed unavailable) — payment hash was NOT consumed; retry when the feed is back.",
+        },
+        { status: 502, headers: { "x-refunded": "true" } },
+      );
     }
 
     await saveSample(service.id, data);

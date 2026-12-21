@@ -14,7 +14,7 @@
 import { newWebhookSecret } from "./webhook-delivery";
 import "server-only";
 import { assertSafeUrl } from "./ssrf";
-import { kvSet, kvGet, kvGetMany, kvSAdd, kvSRem, kvSMembers, kvConfigured } from "@/lib/kv";
+import { kvSet, kvGet, kvGetMany, kvGetManyResult, kvSAdd, kvSRem, kvSMembers, kvConfigured } from "@/lib/kv";
 
 export async function assertSafeWebhook(raw: string): Promise<URL> {
   return assertSafeUrl(raw, "webhook");
@@ -250,17 +250,27 @@ export async function getAlert(id: string): Promise<Alert | null> {
   }
 }
 
+/** Like getAlerts, but distinguishes a KV read failure (ok: false) from missing/expired keys. */
+export async function getAlertsResult(ids: string[]): Promise<{ ok: true; alerts: (Alert | null)[] } | { ok: false }> {
+  if (ids.length === 0) return { ok: true, alerts: [] };
+  const res = await kvGetManyResult(ids.map((id) => `alert:${id}`));
+  if (!res.ok) return { ok: false };
+  return {
+    ok: true,
+    alerts: res.value.map((raw) => {
+      if (!raw) return null;
+      try {
+        return JSON.parse(raw) as Alert;
+      } catch {
+        return null;
+      }
+    }),
+  };
+}
+
 export async function getAlerts(ids: string[]): Promise<(Alert | null)[]> {
-  if (ids.length === 0) return [];
-  const raws = await kvGetMany(ids.map((id) => `alert:${id}`));
-  return raws.map((raw) => {
-    if (!raw) return null;
-    try {
-      return JSON.parse(raw) as Alert;
-    } catch {
-      return null;
-    }
-  });
+  const res = await getAlertsResult(ids);
+  return res.ok ? res.alerts : ids.map(() => null);
 }
 
 /**

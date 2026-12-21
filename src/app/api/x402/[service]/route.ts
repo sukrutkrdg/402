@@ -306,14 +306,29 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
   if (creditToken && service.id !== "buy-credits") {
     // A fleet child with a bound swap policy trades only through safe-swap, with
     // its owner's rules merged in (stricter side wins). Checked before the debit,
-    // so a refused call is never charged.
+    // so a refused call is never charged. Fails closed if the policy cannot be read.
     let boundPolicy: SwapPolicy | null = null;
-    if (service.id === "safe-swap" || service.id === "sol-safe-swap" || service.id === "arb-safe-swap" || service.id === "base-swap") {
-      boundPolicy = await childSwapPolicy(creditToken).catch(() => null);
-      if (boundPolicy && service.id === "base-swap") {
+    const isSwapService =
+      service.id === "safe-swap" ||
+      service.id === "sol-safe-swap" ||
+      service.id === "arb-safe-swap" ||
+      service.id === "base-swap" ||
+      service.id === "base-swap-validity" ||
+      service.id === "stock-safe-swap" ||
+      (service.id === "pre-trade-bundle" && Boolean(paramsFrom(req, service).taker));
+    if (isSwapService) {
+      try {
+        boundPolicy = await childSwapPolicy(creditToken);
+      } catch {
+        return NextResponse.json(
+          { error: "Fleet swap policy could not be verified — retry shortly (not charged).", reason: "swap_policy_unavailable", service: service.id, charged: false },
+          { status: 503 },
+        );
+      }
+      if (boundPolicy && (service.id === "base-swap" || service.id === "base-swap-validity" || service.id === "pre-trade-bundle" || service.id === "stock-safe-swap")) {
         return NextResponse.json(
           {
-            error: "This fleet token has a swap policy set by its owner: swap through /api/x402/safe-swap, which enforces it.",
+            error: "This fleet token has a swap policy set by its owner: swap through /api/x402/safe-swap, /api/x402/arb-safe-swap, or /api/x402/sol-safe-swap, which enforce it.",
             reason: "swap_policy",
             service: service.id,
             charged: false,
@@ -542,7 +557,12 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
   const handler = async (request: NextRequest) => {
     // A payment signed at the coupon price is only good while the coupon is
     // unused: concurrent copies find it gone and are refused before settlement.
+    // Capture the effective price BEFORE claimCoupon() deletes the coupon key,
+    // so revenue booking records the actual discounted price ($0.05) instead of
+    // re-reading full price ($0.12) after the coupon is gone.
+    let settledPrice = service.price;
     if (service.id === "ai-token-report" && (await effectivePriceFor(service, request)) === COUPON_PRICE) {
+      settledPrice = COUPON_PRICE;
       const coupon = await claimCoupon(request, service);
       if (coupon.claimed) couponHeld.key = coupon.key;
       else {
@@ -551,6 +571,8 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
           { status: 409 },
         );
       }
+    } else {
+      settledPrice = await effectivePriceFor(service, request);
     }
     let data: unknown;
     try {
@@ -626,7 +648,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
     // into a paid-but-undelivered call.
     try {
       const ourBuyer = getBuyerAddress()?.toLowerCase();
-      const mills = priceMills(await effectivePriceFor(service, request));
+      const mills = priceMills(settledPrice);
       const net = networkFromHeaders(request.headers);
       if (net === "solana") {
         // A Solana payer signs with a base58 key the EVM `payerFromHeaders`
@@ -766,17 +788,22 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
     // request clears the shared supported-kinds map mid-flight and 503s any
     // concurrent call. See src/lib/x402-server.ts.
     const guarded = withX402(handler, routeConfig, server, undefined, undefined, false);
-    // One signed authorization, one purchase. The handler runs BEFORE settlement,
-    // so the same payment sent N times in parallel would otherwise run the mint N
-    // times while only one settles. Held for the duration of the call and kept
-    // only if the payment settled, so an honest retry after a failure still works.
-    // Fails closed: without KV the mint itself cannot happen either.
+    // One signed authorization, one execution. The handler runs BEFORE settlement,
+    // so the same payment sent N times in parallel would otherwise run the handler
+    // (and any upstream LLM/RPC spend or mint) N times while only one settles.
+    // Held for the duration of the call and kept only if the payment settled, so
+    // an honest retry after a failure still works.
+    // Note: buy-credits fails closed without KV; other services only lock when KV is up.
+    const rawPayHeader = req.headers.get("payment-signature") || req.headers.get("x-payment") || "";
     const replayKey =
-      service.id === "buy-credits" && hasPayment
-        ? `x402:auth:${createHash("sha256").update(req.headers.get("payment-signature") || req.headers.get("x-payment") || "").digest("hex").slice(0, 32)}`
+      hasPayment && rawPayHeader
+        ? `x402:auth:${createHash("sha256").update(rawPayHeader).digest("hex").slice(0, 32)}`
         : null;
-    if (replayKey && !(await kvSetNx(replayKey, 900))) {
-      return NextResponse.json({ error: "This payment is already being processed or was already used." }, { status: 409 });
+    if (replayKey) {
+      const locked = await kvSetNx(replayKey, 900);
+      if (!locked && (service.id === "buy-credits" || kvConfigured())) {
+        return NextResponse.json({ error: "This payment is already being processed or was already used." }, { status: 409 });
+      }
     }
     let res: Response;
     try {

@@ -64,7 +64,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { safeEqual } from "@/lib/secure";
-import { kvGet, kvSet } from "@/lib/kv";
+import { kvGetResult, kvSet } from "@/lib/kv";
 import { alertOwner } from "@/lib/alert-owner";
 import { cdpSql } from "@/lib/covalent";
 import {
@@ -144,6 +144,7 @@ async function scheduleWatch(
   const cancelled: string[] = [];
   let seeded = 0;
   let unread = 0;
+  const pendingWrites: Array<[string, string]> = [];
 
   for (const [sym, sm] of schedules) {
     if (sm.status === "unknown") {
@@ -151,7 +152,12 @@ async function scheduleWatch(
       continue; // unknown ≠ "nothing scheduled" — leave the baseline, say nothing
     }
     const now = schedFingerprint(sm);
-    const prev = await kvGet(SCHED_KEY(sym));
+    const prevRes = await kvGetResult(SCHED_KEY(sym));
+    if (!prevRes.ok) {
+      unread++;
+      continue; // KV error ≠ "first sight" — leave baseline untouched
+    }
+    const prev = prevRes.value;
     if (prev === null) {
       await kvSet(SCHED_KEY(sym), now);
       seeded++;
@@ -166,16 +172,19 @@ async function scheduleWatch(
     if (transition === "scheduled") {
       const desc = describeScheduledMultiplier(multBySym.get(sym) ?? null, sm);
       newly.push(`${sym} ${desc ?? `has a multiplier change queued (${now})`}`);
+      pendingWrites.push([SCHED_KEY(sym), now]);
     } else if (transition === "cancelled") {
       cancelled.push(
         `${sym}: a scheduled multiplier change (${prev}) was pulled before its effective time — CANCELLED, not applied.`,
       );
+      pendingWrites.push([SCHED_KEY(sym), now]);
+    } else {
+      // "applied" / "unchanged" → silent: the multiplier watch owns an actual move.
+      await kvSet(SCHED_KEY(sym), now);
     }
-    // "applied" / "unchanged" → silent: the multiplier watch owns an actual move.
-    await kvSet(SCHED_KEY(sym), now);
   }
 
-  return { newly, cancelled, seeded, unread };
+  return { newly, cancelled, seeded, unread, pendingWrites };
 }
 
 /**
@@ -228,6 +237,7 @@ async function policyWatch(policies: Map<string, TransferPolicyRead>, roster: re
   let seeded = 0;
   let unread = 0;
 
+  const pendingWrites: Array<[string, string]> = [];
   for (const s of roster) {
     const p = policies.get(s.sym) ?? { senderPolicyId: null, receiverPolicyId: null, canaryMaySend: null, canaryMayReceive: null };
     // Any failed leg makes the whole row untrustworthy: a null canary answer
@@ -238,7 +248,12 @@ async function policyWatch(policies: Map<string, TransferPolicyRead>, roster: re
       continue;
     }
     const now = `${p.senderPolicyId}/${p.receiverPolicyId}/${p.canaryMaySend ? "send" : "-"}/${p.canaryMayReceive ? "recv" : "-"}`;
-    const prev = await kvGet(POLICY_KEY(s.sym));
+    const prevRes = await kvGetResult(POLICY_KEY(s.sym));
+    if (!prevRes.ok) {
+      unread++;
+      continue; // KV error ≠ "first sight" — leave baseline untouched
+    }
+    const prev = prevRes.value;
     if (prev === null) {
       await kvSet(POLICY_KEY(s.sym), now);
       seeded++;
@@ -253,10 +268,10 @@ async function policyWatch(policies: Map<string, TransferPolicyRead>, roster: re
           ? " — TIGHTENED: an unrelated address can no longer freely send and/or receive this token."
           : " — the policy id or the canary's authorisation moved; read the board before assuming either direction."),
     );
-    await kvSet(POLICY_KEY(s.sym), now);
+    pendingWrites.push([POLICY_KEY(s.sym), now]);
   }
 
-  return { changes, seeded, unread };
+  return { changes, seeded, unread, pendingWrites };
 }
 
 /**
@@ -352,11 +367,17 @@ export async function GET(req: NextRequest) {
   const schedules = await readSchedules(roster, curBySym);
 
   const changes: Change[] = [];
+  const pendingMultWrites: Array<[string, string]> = [];
   let seeded = 0;
 
   for (const r of reads) {
     if (r.multiplier === null) continue; // unknown ≠ unchanged; leave the baseline alone
-    const prev = await kvGet(KEY(r.sym));
+    const prevRes = await kvGetResult(KEY(r.sym));
+    if (!prevRes.ok) {
+      unreadable.push(r);
+      continue; // KV error ≠ "first sight" — leave baseline untouched
+    }
+    const prev = prevRes.value;
     if (prev === null) {
       // First sight. Record silently — alerting here would fire thirteen times
       // on the first deploy and teach the operator to ignore this cron.
@@ -375,18 +396,31 @@ export async function GET(req: NextRequest) {
     // Classify from evidence, not a guess: this move is SCHEDULED iff last run we
     // had recorded a pending ERC-8056 value equal to where it just landed.
     // Otherwise it appeared with no schedule on record — an emergency update.
-    const prevSched = await kvGet(SCHED_KEY(r.sym));
+    const prevSchedRes = await kvGetResult(SCHED_KEY(r.sym));
+    const prevSched = prevSchedRes.ok ? prevSchedRes.value : null;
     const kind: "scheduled" | "emergency" =
       prevSched && prevSched !== "none" && prevSched.split("@")[0] === r.multiplier ? "scheduled" : "emergency";
     const evidence = await findEvidence(r.token);
     changes.push({ sym: r.sym, token: r.token, from: prev, to: r.multiplier, effect, kind, ...evidence });
-    await kvSet(KEY(r.sym), r.multiplier);
+    pendingMultWrites.push([KEY(r.sym), r.multiplier]);
   }
 
-  const drift = await rosterDrift(roster).catch(() => null);
-  const policies = await readTransferPolicies(roster).catch(() => new Map());
-  const policy = await policyWatch(policies, roster).catch(() => ({ changes: [], seeded: 0, unread: 0 }));
-  const schedule = await scheduleWatch(schedules, multBySym).catch(() => ({ newly: [], cancelled: [], seeded: 0, unread: 0 }));
+  const drift = await rosterDrift(roster).catch((err) => {
+    console.error("[stock-actions] rosterDrift failed:", err);
+    return null;
+  });
+  const policies = await readTransferPolicies(roster).catch((err) => {
+    console.error("[stock-actions] readTransferPolicies failed:", err);
+    return new Map();
+  });
+  const policy = await policyWatch(policies, roster).catch((err) => {
+    console.error("[stock-actions] policyWatch failed:", err);
+    return { changes: [], seeded: 0, unread: roster.length, pendingWrites: [] as Array<[string, string]> };
+  });
+  const schedule = await scheduleWatch(schedules, multBySym).catch((err) => {
+    console.error("[stock-actions] scheduleWatch failed:", err);
+    return { newly: [], cancelled: [], seeded: 0, unread: schedules.size, pendingWrites: [] as Array<[string, string]> };
+  });
 
   if (policy.changes.length > 0) {
     await alertOwner(
@@ -396,6 +430,7 @@ export async function GET(req: NextRequest) {
         `If that has tightened, every pool, vault, lending market and agent position built on the permissive behaviour is affected, and nothing about the token address or its ABI changed to signal it. ` +
         `Check /stocks and the board JSON before telling anyone these still move freely.`,
     );
+    for (const [k, v] of policy.pendingWrites) await kvSet(k, v);
   }
 
   // Forward-looking: a split/accrual queued for a future block, caught while it
@@ -408,6 +443,7 @@ export async function GET(req: NextRequest) {
         [...schedule.newly.map((s) => `QUEUED — ${s}`), ...schedule.cancelled].join("\n\n") +
         `\n\nA multiplier is a unit change, not a price change: when it takes effect, positions are redenominated and every cached balance for these tokens goes stale at once — and every large holder is a contract. This is the pending read, so there is time to prepare before the effective block.`,
     );
+    for (const [k, v] of schedule.pendingWrites) await kvSet(k, v);
   }
 
   if (changes.length === 0) {
@@ -467,6 +503,7 @@ export async function GET(req: NextRequest) {
         ? `At least one of these is an EMERGENCY update — it landed with no ERC-8056 schedule read beforehand, so there was no window to prepare.`
         : `Each was SCHEDULED: its pending value was read before it took effect, so this is the anticipated landing of a queued change.`),
   );
+  for (const [k, v] of pendingMultWrites) await kvSet(k, v);
 
   return NextResponse.json({
     ok: false,

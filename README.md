@@ -88,7 +88,7 @@ answer is a transaction the caller's own wallet signs, and only after every chec
 | [`safe-swap`](https://402.com.tr/api/x402/safe-swap) | $0.04 | Base. token-verdict on the token you buy, a refusal if its owner can still block selling (raisable tax, pause, blacklist), your rules (`minVerdict`, `maxTradeUsd`, `maxSlippageBps`, `allowTokens`), then the better of **0x** and **[LCX Liberty DEX](https://www.lcx.com)** with the transaction guarded: known router, exact sell amount, payout to your own wallet, no stray ETH. GO carries a ready-to-sign transaction, STOP names the failed rule. Ed25519-signed. |
 | [`sol-safe-swap`](https://402.com.tr/api/x402/sol-safe-swap) | $0.04 | Solana. The same check, a Jupiter route, the transaction decoded and checked. |
 | [`arb-safe-swap`](https://402.com.tr/api/x402/arb-safe-swap) | $0.04 | Arbitrum. The same check and policy, the better of 0x and LCX Liberty DEX on chain 42161, the transaction guarded. |
-| [`stock-safe-swap`](https://402.com.tr/api/x402/stock-safe-swap) | $0.05 | Base. Buy or sell a **Coinbase tokenized stock** (NVDA, AAPL, GOOGL…). Requires `notUsPerson=1`, refuses requests from the US, then: stock checks GO (real Coinbase issuance, transfers open, your wallet may hold it), price within 1% of the reference (Chainlink, else NAV), the route's guaranteed minimum inside the stop band, and a LiFi transaction that only goes to the LiFi Diamond and pays only you. |
+| [`stock-safe-swap`](https://402.com.tr/api/x402/stock-safe-swap) | $0.05 | Base. Buy or sell a **Coinbase tokenized stock or iShares ETF** (NVDA, AAPL, GOOGL, IVV, IQQ, SOXX…). Requires `notUsPerson=1`, refuses requests from the US, then: stock checks GO (real Coinbase issuance, transfers open, your wallet may hold it), price within 1% of the reference (Chainlink, else NAV), the route's guaranteed minimum inside the stop band, and a LiFi transaction that only goes to the LiFi Diamond and pays only you. |
 | [`stock-quote-check`](https://402.com.tr/api/x402/stock-quote-check) | $0.03 | Any route's stock quote against the reference price: OK / CAUTION / STOP. |
 | [`stablecoin-accept-check`](https://402.com.tr/api/x402/stablecoin-accept-check) | $0.03 | Before counting a stablecoin payment as received: is it the real token, on peg, and not frozen. |
 
@@ -144,7 +144,7 @@ Agents from the NEAR ecosystem reach the same catalogue two ways; the x402 chall
 | ElizaOS | `npm i @sukrutkrdg/plugin-x402-bazaar` | `x402BazaarPlugin`: the same five actions |
 
 Check, then swap: every framework gets the pre-trade verdict and the swap in one install. Tokenized stocks (`stock_safe_swap`, non-US only) are in all three framework packages from 0.5.0, on the hosted MCP and over plain HTTP.
-Source: [x402-bazaar-plugins](https://github.com/sukrutkrdg/x402-bazaar-plugins), [`integrations/`](integrations) and [`mcp/`](mcp).
+Source: [x402-bazaar-plugins](https://github.com/sukrutkrdg/x402-bazaar-plugins) (0.5.0 framework packages; in-repo [`integrations/`](integrations) holds the legacy v0.1.x references) and [`mcp/`](mcp).
 
 ## Plug into a trading agent (Coinbase for Agents & any MCP)
 

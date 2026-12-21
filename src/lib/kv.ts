@@ -193,7 +193,8 @@ export async function kvPipeline(commands: (string | number)[][]): Promise<unkno
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) return null;
-    const j = (await res.json()) as Array<{ result?: unknown }>;
+    const j = (await res.json()) as Array<{ result?: unknown; error?: unknown }>;
+    if (!Array.isArray(j) || j.some((r) => r && r.error !== undefined)) return null;
     return j.map((r) => r.result ?? null);
   } catch {
     return null;
@@ -296,6 +297,21 @@ export async function kvGet(key: string): Promise<string | null> {
   return memValid(key)?.value ?? null;
 }
 
+export type KvReadResult<T> = { ok: true; value: T } | { ok: false };
+
+/** Like kvGet, but distinguishes a genuine miss (value: null) from a KV outage/error (ok: false). */
+export async function kvGetResult(key: string): Promise<KvReadResult<string | null>> {
+  if (kvConfigured()) {
+    try {
+      const value = await cmdRead<string>(["GET", key]);
+      return { ok: true, value: value ?? null };
+    } catch {
+      return { ok: false };
+    }
+  }
+  return { ok: true, value: memValid(key)?.value ?? null };
+}
+
 export async function kvGetMany(keys: string[]): Promise<(string | null)[]> {
   if (keys.length === 0) return [];
   if (kvConfigured()) {
@@ -303,6 +319,21 @@ export async function kvGetMany(keys: string[]): Promise<(string | null)[]> {
     return values ?? keys.map(() => null);
   }
   return keys.map((key) => memValid(key)?.value ?? null);
+}
+
+/** Like kvGetMany, but returns ok: false if the storage read failed (instead of masking errors as nulls). */
+export async function kvGetManyResult(keys: string[]): Promise<KvReadResult<(string | null)[]>> {
+  if (keys.length === 0) return { ok: true, value: [] };
+  if (kvConfigured()) {
+    try {
+      const values = await cmdRead<(string | null)[]>(["MGET", ...keys]);
+      if (!Array.isArray(values)) return { ok: false };
+      return { ok: true, value: values };
+    } catch {
+      return { ok: false };
+    }
+  }
+  return { ok: true, value: keys.map((key) => memValid(key)?.value ?? null) };
 }
 
 export async function kvGetNumbers(keys: string[]): Promise<number[]> {

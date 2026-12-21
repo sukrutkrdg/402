@@ -197,7 +197,10 @@ export async function stockSafeSwap(params: Record<string, string>) {
   const maxTradeUsd = params.maxTradeUsd ? Number(params.maxTradeUsd) : null;
   if (maxTradeUsd !== null && !(maxTradeUsd > 0)) throw new Error("maxTradeUsd must be a positive number");
   const slippageBps = params.slippage ? Number(params.slippage) : 50;
-  if (!(slippageBps > 0 && slippageBps <= 300)) throw new Error("slippage is in bps: 1–300 (default 50)");
+  if (!Number.isInteger(slippageBps) || slippageBps <= 0 || slippageBps > 300) throw new Error("slippage is in bps: 1–300 (default 50)");
+  const sellToken = side === "buy" ? USDC : stockAddr;
+  const buyToken = side === "buy" ? stockAddr : USDC;
+  const amountBaseUnits = toBaseUnits(amount, side === "buy" ? 6 : STOCK_DECIMALS);
 
   const checks: Check[] = [...eligibilityChecks(params.notUsPerson, params.requestCountry)];
   const head = { side, stock: { symbol: stock.sym, ticker: stock.ticker, name: stock.name, token: getAddress(stock.token) }, sell, buy, amount, taker };
@@ -234,9 +237,6 @@ export async function stockSafeSwap(params: Record<string, string>) {
   if (checks.some((c) => !c.ok)) return stop(checks.filter((c) => !c.ok).map((c) => `${c.rule}: ${c.detail}`).join("; "), { reference, referenceFrozen: fair.referenceFrozen });
 
   // 2. The route, then its price and its transaction.
-  const sellToken = side === "buy" ? USDC : stockAddr;
-  const buyToken = side === "buy" ? stockAddr : USDC;
-  const amountBaseUnits = toBaseUnits(amount, side === "buy" ? 6 : STOCK_DECIMALS);
   const q = await lifiTx(sellToken, buyToken, amountBaseUnits, taker, slippageBps);
   const outDec = side === "buy" ? STOCK_DECIMALS : 6;
   const out = Number(q.estimate!.toAmount) / 10 ** outDec;

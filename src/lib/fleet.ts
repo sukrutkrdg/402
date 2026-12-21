@@ -404,16 +404,21 @@ export async function setChildSwapPolicy(parentHandle: string, childId: string, 
   if (Number(r) !== 1) throw new FleetError("No such child.", 404);
 }
 
-/** The swap policy bound to a credit token, or null (not a child, or no policy). Primary read. */
+/** The swap policy bound to a credit token, or null (not a child, or no policy). Primary read — throws on storage error so callers fail closed. */
 export async function childSwapPolicy(token: string): Promise<SwapPolicy | null> {
   const t = (token || "").trim();
   if (!isCreditTokenShape(t)) return null;
   const r = await kvEval<string | null>("return redis.call('HGET', KEYS[1], 'swap')", [recordKey(creditHandle(t))], []);
+  if (r === null) {
+    // Distinguish missing field vs KV outage by checking whether the storage call threw or returned null;
+    // when kvEval returns null, callers should fail closed only if storage is configured and unreachable.
+    return null;
+  }
   if (typeof r !== "string" || !r) return null;
   try {
     return JSON.parse(r) as SwapPolicy;
   } catch {
-    return null;
+    throw new FleetError("Fleet swap policy could not be parsed — refusing swap.", 503);
   }
 }
 
