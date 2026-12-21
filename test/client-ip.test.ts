@@ -56,7 +56,7 @@ describe("clientIp behind Cloudflare", () => {
   });
 
   it("takes the first hop of a list and trims it", () => {
-    expect(clientIp(req({ "cf-connecting-ip": "  203.0.113.7  " }))).toBe("203.0.113.7");
+    expect(clientIp(req({ "cf-connecting-ip": "  203.0.113.7  ", "x-vercel-forwarded-for": "172.71.10.1" }))).toBe("203.0.113.7");
     expect(clientIp(req({ "x-vercel-forwarded-for": "198.51.100.9, 10.0.0.1" }))).toBe("198.51.100.9");
   });
 
@@ -119,8 +119,24 @@ describe("clientCountry host rule", () => {
   it("honours cf-ipcountry on 402.com.tr", async () => {
     const { clientCountry } = await import("@/lib/rate-limit");
     const r = new Request("https://402.com.tr/api/x", {
-      headers: { host: "402.com.tr", "cf-ipcountry": "TR", "x-vercel-ip-country": "US" },
+      headers: { host: "402.com.tr", "cf-ipcountry": "TR", "x-vercel-ip-country": "US", "x-vercel-forwarded-for": "2606:4700::6810:1" },
     });
     expect(clientCountry(r)).toBe("TR");
+  });
+});
+
+describe("direct-to-Vercel connections with Host: 402.com.tr", () => {
+  it("ignores cf-connecting-ip and cf-ipcountry when the peer is not a Cloudflare edge", async () => {
+    const { clientIp, clientCountry } = await import("@/lib/rate-limit");
+    const r = new Request("https://402.com.tr/api/x", {
+      headers: { host: "402.com.tr", "cf-connecting-ip": "1.2.3.4", "cf-ipcountry": "TR", "x-vercel-forwarded-for": "198.51.100.9", "x-vercel-ip-country": "US" },
+    });
+    expect(clientIp(r)).toBe("198.51.100.9");
+    expect(clientCountry(r)).toBe("US");
+  });
+  it("knows Cloudflare's v4 and v6 edges, and nothing else", async () => {
+    const { isCloudflareIp } = await import("@/lib/rate-limit");
+    for (const ip of ["172.71.10.1", "104.23.99.4", "162.159.0.1", "131.0.72.5", "2606:4700::6810:1", "2a06:98c7:ffff::1", "::ffff:172.64.0.1"]) expect(isCloudflareIp(ip)).toBe(true);
+    for (const ip of ["198.51.100.9", "8.8.8.8", "172.72.0.1", "104.32.0.1", "2001:db8::1", "", "not-an-ip", "2606:4701::1"]) expect(isCloudflareIp(ip)).toBe(false);
   });
 });

@@ -6,7 +6,8 @@ import { clientIp, forwardedIpHeaders } from "@/lib/rate-limit";
  * hosted-MCP user shared one free quota. It now forwards the caller's IP in a
  * signed header; the signature is what keeps anyone else from choosing their IP.
  */
-const req = (h: Record<string, string>) => new Request("https://402.com.tr/api/x402/x", { headers: h });
+// Real proxied traffic: Vercel sees a Cloudflare edge as the peer.
+const req = (h: Record<string, string>) => new Request("https://402.com.tr/api/x402/x", { headers: { "x-vercel-forwarded-for": "172.71.10.1", ...h } });
 
 describe("signed forwarded client IP", () => {
   const prev = process.env.CRON_SECRET;

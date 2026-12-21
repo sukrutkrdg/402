@@ -106,6 +106,75 @@ export function isCloudflareProxiedHost(req: Request): boolean {
   return CLOUDFLARE_PROXIED_HOSTS.has(requestHost(req));
 }
 
+/**
+ * Cloudflare's published edge ranges (https://www.cloudflare.com/ips-v4 and
+ * ips-v6, fetched 2026-12-21). A Host header alone proves nothing: anyone can
+ * connect to Vercel's edge directly with `Host: 402.com.tr` and type their own
+ * cf-connecting-ip. What Vercel records as the connecting peer cannot be typed,
+ * so the cf-* headers are trusted only when that peer is a Cloudflare edge.
+ */
+const CF_V4 = [
+  "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18",
+  "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17",
+  "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+];
+const CF_V6 = ["2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32"];
+
+function v4ToInt(ip: string): number | null {
+  const p = ip.split(".");
+  if (p.length !== 4) return null;
+  let n = 0;
+  for (const s of p) {
+    if (!/^\d{1,3}$/.test(s) || Number(s) > 255) return null;
+    n = n * 256 + Number(s);
+  }
+  return n;
+}
+
+function v6ToBig(ip: string): bigint | null {
+  if (!/^[0-9a-f:]+$/i.test(ip) || ip.split("::").length > 2) return null;
+  const [head, tail] = ip.split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail !== undefined && tail ? tail.split(":") : [];
+  const fill = ip.includes("::") ? 8 - h.length - t.length : 0;
+  const groups = [...h, ...Array(Math.max(fill, 0)).fill("0"), ...t];
+  if (groups.length !== 8 || groups.some((g) => !/^[0-9a-f]{1,4}$/i.test(g))) return null;
+  return groups.reduce((acc, g) => (acc << 16n) | BigInt(parseInt(g, 16)), 0n);
+}
+
+export function isCloudflareIp(raw: string | null | undefined): boolean {
+  const ip = (raw || "").trim().replace(/^::ffff:(?=\d+\.)/i, "");
+  if (!ip) return false;
+  const v4 = v4ToInt(ip);
+  if (v4 !== null) {
+    return CF_V4.some((c) => {
+      const [base, bits] = c.split("/");
+      const size = 2 ** (32 - Number(bits));
+      const start = v4ToInt(base)!;
+      return v4 >= start && v4 < start + size;
+    });
+  }
+  const v6 = v6ToBig(ip);
+  if (v6 === null) return false;
+  return CF_V6.some((c) => {
+    const [base, bits] = c.split("/");
+    const shift = BigInt(128 - Number(bits));
+    return v6 >> shift === v6ToBig(base)! >> shift;
+  });
+}
+
+/** The connecting peer as Vercel saw it (Vercel sets these; a caller cannot). */
+function vercelPeer(req: Request): string {
+  const v = req.headers.get("x-vercel-forwarded-for");
+  if (v) return v.split(",")[0].trim();
+  return (req.headers.get("x-real-ip") || "").trim();
+}
+
+/** True only when the request really came through our Cloudflare proxy. */
+export function viaCloudflare(req: Request): boolean {
+  return isCloudflareProxiedHost(req) && isCloudflareIp(vercelPeer(req));
+}
+
 export function clientIp(req: Request): string {
   const forwarded = signedForwardedIp(req);
   if (forwarded) return forwarded;
@@ -139,7 +208,7 @@ export function clientIp(req: Request): string {
    * block. So off the proxied hosts it is ignored and Vercel's own headers,
    * which Vercel sets from the real connection, decide.
    */
-  const cf = isCloudflareProxiedHost(req) ? req.headers.get("cf-connecting-ip") : null;
+  const cf = viaCloudflare(req) ? req.headers.get("cf-connecting-ip") : null;
   if (cf) return cf.trim();
   const vercel = req.headers.get("x-vercel-forwarded-for");
   if (vercel) return vercel.split(",")[0].trim();
@@ -159,7 +228,7 @@ export function clientCountry(req: Request): string {
   // Same rule as clientIp: cf-ipcountry is only Cloudflare's on the proxied hosts.
   // Elsewhere (402-eight.vercel.app) a US caller could type "TR" past the
   // stock-swap US block, so Vercel's own geo header decides there.
-  const cf = isCloudflareProxiedHost(req) ? req.headers.get("cf-ipcountry") : null;
+  const cf = viaCloudflare(req) ? req.headers.get("cf-ipcountry") : null;
   const raw = (cf || req.headers.get("x-vercel-ip-country") || "").trim().toUpperCase();
   return /^[A-Z]{2}$/.test(raw) && raw !== "XX" ? raw : "";
 }
