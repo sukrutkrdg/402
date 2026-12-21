@@ -24,7 +24,7 @@ import { clientIp, rateLimitKv } from "@/lib/rate-limit";
 import { logUsage, srcHash } from "@/lib/usage";
 import { kvGet, kvSet, kvDel, kvIncrBy, kvSetNx, kvSetNxResult, kvEval, kvConfigured } from "@/lib/kv";
 import { tierPrice, linkCreditOwner, isCreditTokenShape, creditHandle, bookCreditSale, voidCredits, parseTier, InvalidTierError } from "@/lib/credits";
-import { chargeCreditToken, childRefusalMessage, childSwapPolicy, applySwapPolicy, type SwapPolicy } from "@/lib/fleet";
+import { chargeCreditToken, childRefusalMessage, childSwapPolicy, applySwapPolicy, type SwapPolicy, type FleetSpend } from "@/lib/fleet";
 
 /**
  * Calls a minute a single prepaid token may make. Ten a second — comfortably
@@ -42,6 +42,7 @@ import { priceMills } from "@/lib/price";
 import { paramsFrom, effectivePriceFor, COUPON_PRICE } from "@/lib/effective-price";
 import { recordExternalRevenue, isOwnPayer } from "@/lib/keepalive-economics";
 import { withPaymentTerms } from "@/lib/challenge-terms";
+import { challengeInputFor, paymentPayloadHint } from "@/lib/challenge-input";
 import { payerFromHeaders, networkFromHeaders } from "@/lib/payer";
 import { getBuyerAddress } from "@/lib/x402-client";
 import { indexFreshKey, INDEX_FRESH_SECONDS, indexSeededKey, INDEX_SEEDED_SECONDS } from "@/lib/index-freshness";
@@ -49,7 +50,19 @@ import { tagsFor } from "@/lib/tags";
 import { returningCallerNote } from "@/lib/repeat-caller";
 import { loadPreview, savePreview } from "@/lib/preview-cache";
 
-
+/**
+ * What a fleet child is told about its own limits on every response. The hourly
+ * fields appear only when its owner set an hourly cap. `refundedMills` is taken
+ * back off both counters when the call was refunded.
+ */
+function fleetView(f: FleetSpend, refundedMills: number) {
+  const usd3 = (m: number) => +(m / 1000).toFixed(3);
+  return {
+    spentTodayUsd: usd3(f.spentTodayMills - refundedMills),
+    dailyCapUsd: usd3(f.capMills),
+    ...(f.hourlyCapMills > 0 ? { spentThisHourUsd: usd3(f.spentThisHourMills - refundedMills), hourlyCapUsd: usd3(f.hourlyCapMills) } : {}),
+  };
+}
 
 /** Static input→output pairs served inside the 402 challenge for the
  * text-transform AI services (the biggest probe magnets). Never computed —
@@ -371,7 +384,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
         // A fleet child refused by its owner's policy. Never charged, and never told
         // to "buy more": the limit is the point, and a 402 would invite an agent to
         // route around it by paying another way.
-        const m = childRefusalMessage(debit.reason, debit.spentTodayMills, debit.capMills);
+        const m = childRefusalMessage(debit.reason, debit.spentTodayMills, debit.capMills, debit);
         return NextResponse.json(
           {
             error: m.error,
@@ -379,7 +392,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
             service: service.id,
             priceUsd: +(mills / 1000).toFixed(3),
             charged: false,
-            fleet: { spentTodayUsd: +(debit.spentTodayMills / 1000).toFixed(3), dailyCapUsd: +(debit.capMills / 1000).toFixed(3) },
+            fleet: fleetView(debit, 0),
           },
           { status: m.status },
         );
@@ -428,7 +441,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
         // A child sees what it may still spend (the lower of the parent's balance
         // and today's cap headroom), never the parent's whole balance.
         ...(debit.fleet
-          ? { fleet: { spentTodayUsd: +((debit.fleet.spentTodayMills - (refunded ? mills : 0)) / 1000).toFixed(3), dailyCapUsd: +(debit.fleet.capMills / 1000).toFixed(3) } }
+          ? { fleet: fleetView(debit.fleet, refunded ? mills : 0) }
           : {}),
         ...(refunded ? { refunded: true, refundReason: "Refusal (core data feed unavailable) — not billed per this check's refundRule." } : {}),
       }, service.id),
@@ -833,7 +846,24 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
       if (hasPayment) {
         const raw = await res.clone().text();
         console.error(`[x402 verify-fail] ${service.id}: ${raw.slice(0, 500)}`);
-        return res;
+        // A hand-built payload with numeric authorization fields fails here with
+        // a schema error that names a JSON path, not the fix. Say the fix — but
+        // only when the payload really has that shape; any other failure keeps
+        // the facilitator's own words untouched. See src/lib/challenge-input.ts.
+        const hint = paymentPayloadHint(rawPayHeader);
+        if (!hint) return res;
+        try {
+          const parsed: unknown = raw.trim() ? JSON.parse(raw) : {};
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return res;
+          const failBody = parsed as Record<string, unknown>;
+          if (failBody.hint === undefined) failBody.hint = hint;
+          const failHeaders = new Headers(res.headers);
+          failHeaders.delete("content-length");
+          failHeaders.set("content-type", "application/json");
+          return NextResponse.json(failBody, { status: res.status, headers: failHeaders });
+        } catch {
+          return res; // never trade the facilitator's answer for ours
+        }
       }
       // Make the challenge sell, not just charge: show a preview of a real recent
       // response (cached at serve time — never computed here, an unpaid handler
@@ -844,6 +874,9 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
         // The terms belong in the body too — see src/lib/challenge-terms.ts for
         // why, and for why it is not the demand fix it looks like.
         withPaymentTerms(body, res.headers);
+        // What to send, in plain sight. The names were only inside the bazaar
+        // extension, the catalog and llms.txt — see src/lib/challenge-input.ts.
+        if (body.input === undefined) body.input = challengeInputFor(service, getSiteUrl(), exampleInput);
         const sample = (await loadSample(service.id)) ?? staticOutputExample(service.id);
         if (sample) {
           body.sample = {

@@ -2,7 +2,7 @@
  * Fleet: child credit tokens that spend from your balance under limits you set.
  *
  *   GET  /api/credits/fleet   list children with today's spend
- *   POST /api/credits/fleet   create one: { label, dailyCapUsd, perCallMaxUsd?, allow? }
+ *   POST /api/credits/fleet   create one: { label, dailyCapUsd, hourlyCapUsd?, perCallMaxUsd?, allow? }
  *
  * Authenticated by the PARENT credit token in the `x-credit-token` header.
  * See src/lib/fleet.ts for the model.
@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
     body = (await req.json()) as Record<string, unknown>;
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error();
   } catch {
-    return NextResponse.json({ error: "Send a JSON body: { label, dailyCapUsd, perCallMaxUsd?, allow? }" }, { status: 400 });
+    return NextResponse.json({ error: "Send a JSON body: { label, dailyCapUsd, hourlyCapUsd?, perCallMaxUsd?, allow? }" }, { status: 400 });
   }
   try {
     // Validate the swap policy before minting, so a bad one creates nothing.

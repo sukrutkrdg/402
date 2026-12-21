@@ -1,17 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, KeyRound, Pause, Play, RefreshCw, Trash2 } from "lucide-react";
+import { Check, Copy, KeyRound, Pause, Pencil, Play, RefreshCw, Trash2 } from "lucide-react";
 
 interface Child {
   id: string;
   label: string;
   status: "active" | "paused";
   dailyCapUsd: number;
+  hourlyCapUsd: number | null;
   perCallMaxUsd: number | null;
   allow: string[] | null;
   createdAt: string;
   spentTodayUsd: number;
+  spentThisHourUsd: number;
 }
 
 const TOKEN_SHAPE = /^ck_[0-9a-f]{36}$/;
@@ -32,6 +34,7 @@ export default function FleetClient({ serviceIds }: { serviceIds: string[] }) {
 
   const [label, setLabel] = useState("");
   const [cap, setCap] = useState("1.00");
+  const [hourCap, setHourCap] = useState("");
   const [perCall, setPerCall] = useState("");
   const [allow, setAllow] = useState("");
 
@@ -67,14 +70,18 @@ export default function FleetClient({ serviceIds }: { serviceIds: string[] }) {
     setBusy("create");
     setError(null);
     try {
-      const body: Record<string, unknown> = { label: label.trim(), dailyCapUsd: Number(cap) };
-      if (perCall.trim()) body.perCallMaxUsd = Number(perCall);
+      // Send what was typed: the server rejects "0,5" with a 400. Number("0,5") is NaN,
+      // which JSON turns into null = "no limit", silently dropping the cap.
+      const body: Record<string, unknown> = { label: label.trim(), dailyCapUsd: cap.trim() };
+      if (hourCap.trim()) body.hourlyCapUsd = hourCap.trim();
+      if (perCall.trim()) body.perCallMaxUsd = perCall.trim();
       const ids = allow.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
       if (ids.length) body.allow = ids;
       const j = (await api("/api/credits/fleet", { method: "POST", body })) as { childToken: string; child: Child };
       setIssued({ token: j.childToken, label: j.child.label });
       setCopied(false);
       setLabel("");
+      setHourCap("");
       setPerCall("");
       setAllow("");
       await load();
@@ -90,6 +97,33 @@ export default function FleetClient({ serviceIds }: { serviceIds: string[] }) {
     setError(null);
     try {
       await api(`/api/credits/fleet/${c.id}`, { method: "PATCH", body: { status } });
+      await load();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /** Change a child's limits in place: same token, today's spend kept. An empty answer removes an optional limit. */
+  async function editLimits(c: Child) {
+    const daily = window.prompt(`Daily cap for "${c.label}" (USD)`, c.dailyCapUsd.toFixed(3));
+    if (daily === null) return;
+    const hourly = window.prompt("Hourly cap (USD) — empty for none", c.hourlyCapUsd === null ? "" : c.hourlyCapUsd.toFixed(3));
+    if (hourly === null) return;
+    const perCallMax = window.prompt("Max price per call (USD) — empty for none", c.perCallMaxUsd === null ? "" : c.perCallMaxUsd.toFixed(3));
+    if (perCallMax === null) return;
+    setBusy(c.id);
+    setError(null);
+    try {
+      await api(`/api/credits/fleet/${c.id}`, {
+        method: "PATCH",
+        body: {
+          dailyCapUsd: daily.trim(),
+          hourlyCapUsd: hourly.trim() ? hourly.trim() : null,
+          perCallMaxUsd: perCallMax.trim() ? perCallMax.trim() : null,
+        },
+      });
       await load();
     } catch (err) {
       setError((err as Error).message);
@@ -179,7 +213,7 @@ export default function FleetClient({ serviceIds }: { serviceIds: string[] }) {
                 <table className="page-table">
                   <thead>
                     <tr>
-                      <th>Label</th><th>Status</th><th>Spent today / cap</th><th>Per call</th><th>Allowed</th><th></th>
+                      <th>Label</th><th>Status</th><th>Spent today / cap</th><th>This hour / cap</th><th>Per call</th><th>Allowed</th><th></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -191,6 +225,7 @@ export default function FleetClient({ serviceIds }: { serviceIds: string[] }) {
                         </td>
                         <td className={c.status === "paused" ? "text-[color:var(--warning)]" : "text-[color:var(--success)]"}>{c.status}</td>
                         <td className="font-mono">${c.spentTodayUsd.toFixed(3)} / ${c.dailyCapUsd.toFixed(3)}</td>
+                        <td className="font-mono">{c.hourlyCapUsd === null ? `$${c.spentThisHourUsd.toFixed(3)} / none` : `$${c.spentThisHourUsd.toFixed(3)} / $${c.hourlyCapUsd.toFixed(3)}`}</td>
                         <td className="font-mono">{c.perCallMaxUsd === null ? "any" : `≤ $${c.perCallMaxUsd.toFixed(3)}`}</td>
                         <td className="page-small page-muted">{c.allow ? c.allow.join(", ") : "all services"}</td>
                         <td>
@@ -202,6 +237,13 @@ export default function FleetClient({ serviceIds }: { serviceIds: string[] }) {
                             >
                               {c.status === "active" ? <Pause size={12} aria-hidden="true" /> : <Play size={12} aria-hidden="true" />}
                               {c.status === "active" ? "Pause" : "Resume"}
+                            </button>
+                            <button
+                              disabled={busy !== null}
+                              onClick={() => editLimits(c)}
+                              className="btn btn-secondary btn-sm"
+                            >
+                              <Pencil size={12} aria-hidden="true" /> Limits
                             </button>
                             <button
                               disabled={busy !== null}
@@ -219,7 +261,7 @@ export default function FleetClient({ serviceIds }: { serviceIds: string[] }) {
               </div>
             )}
             <div className="flex flex-wrap items-center gap-3 page-small page-muted">
-              <span>Spend is for {day} (UTC). Caps reset at 00:00 UTC.</span>
+              <span>Spend is for {day} (UTC). Daily caps reset at 00:00 UTC, hourly caps at the top of each hour.</span>
               <button onClick={load} disabled={busy !== null} className="page-link inline-flex items-center gap-1">
                 <RefreshCw size={12} aria-hidden="true" /> Refresh
               </button>
@@ -239,7 +281,7 @@ export default function FleetClient({ serviceIds }: { serviceIds: string[] }) {
                 className="page-input"
               />
             </label>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-3">
               <label className="page-label">
                 Daily cap (USD, required)
                 <input
@@ -247,6 +289,16 @@ export default function FleetClient({ serviceIds }: { serviceIds: string[] }) {
                   onChange={(e) => setCap(e.target.value)}
                   inputMode="decimal"
                   required
+                  className="page-input font-mono"
+                />
+              </label>
+              <label className="page-label">
+                Hourly cap (USD, optional — stops a stuck loop)
+                <input
+                  value={hourCap}
+                  onChange={(e) => setHourCap(e.target.value)}
+                  inputMode="decimal"
+                  placeholder="no limit"
                   className="page-input font-mono"
                 />
               </label>
