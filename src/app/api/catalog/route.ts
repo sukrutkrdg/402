@@ -45,6 +45,8 @@ export function GET() {
     builderCode: cfg.appBuilderCode,
     baseUrl: SITE_URL,
     docs: `${SITE_URL}/agents`,
+    // `networks` above are payment rails; the chains served (safe-swap, token-verdict) and the symbols each accepts are here.
+    chains: `${SITE_URL}/api/chains`,
     // Every parameter below is a query-string parameter of a GET; said once here
     // rather than on each of ~600 parameters (see MANIFEST_BUDGET_BYTES).
     parameterLocation: "query",
