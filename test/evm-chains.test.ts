@@ -40,9 +40,9 @@ describe("the chain table", () => {
     }
   });
 
-  it("turns LCX off exactly where its contracts were not found (BNB Chain, Polygon)", () => {
+  it("turns LCX off exactly where its contracts were not found", () => {
     const lcx = Object.fromEntries(EVM_CHAINS.map((c) => [c.key, c.lcx]));
-    expect(lcx).toEqual({ ethereum: true, optimism: true, bsc: false, polygon: false });
+    expect(lcx).toEqual({ ethereum: true, optimism: true, bsc: false, polygon: false, avalanche: false, linea: false, unichain: false, sonic: false });
   });
 
   it("does not collide with an existing service id", () => {
