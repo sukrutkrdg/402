@@ -774,6 +774,8 @@ html[data-swap-tab="stocks"] .swap-v-base,html[data-swap-tab="cross"] .swap-v-ba
 html[data-swap-tab="stocks"] .swap-v-stocks,html[data-swap-tab="cross"] .swap-v-cross{display:revert}
 /* /swap cross-chain tab */
 .xc-chain{font-size:.75rem;font-weight:600;padding:.25rem 1.7rem .25rem .7rem;max-width:none;color:var(--text);background-color:color-mix(in srgb,var(--text) 6%,transparent);border-color:transparent}
+.xc-recent{display:flex;flex-direction:column;gap:.35rem;margin-top:.5rem;padding:.6rem .75rem;border:1px solid var(--line);border-radius:.75rem}
+.xc-recent-row{display:flex;justify-content:space-between;gap:.75rem;font-size:.75rem;font-variant-numeric:tabular-nums}
 .xc-sub{font-size:.75rem;color:var(--muted);font-variant-numeric:tabular-nums}
 .xc-ok{display:inline-flex;align-items:center;gap:.25rem;font-size:.72rem;color:var(--success,#059669)}
 .xc-bad{font-size:.72rem;color:var(--danger,#dc2626)}
