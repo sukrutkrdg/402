@@ -75,8 +75,12 @@ export type DecodedSwap =
  * on-chain registry, which a synchronous guard does not read). What bounds a hostile target is
  * AllowanceHolder itself: it lets `operator` pull only `amount` of `token`, for one call to
  * `target`, so operator must equal target and token/amount must be exactly the sale.
- * Native ETH sold through AllowanceHolder is accepted with token 0xEeee… and amount = the value sent;
- * any other shape (a transaction straight to Settler, the zero address) is not a known target or fails here.
+ * Native ETH (or BNB, POL…) sold through AllowanceHolder: 0x encodes the token as the zero address
+ * (seen in real Ethereum mainnet swaps on 2026-12-22, e.g. 0x4e7ab071…daf9, 0x3aaa9149…d512), with
+ * amount = the value sent; 0xEeee… is accepted too. The zero address is accepted only when the quote
+ * sells the native token — AllowanceHolder then grants no ERC-20 allowance at all — and the guard's
+ * value rule still requires the value sent to equal the sale. Any other shape (a transaction straight to
+ * Settler, the zero address as a target) is not a known target or fails here.
  */
 export function decodeSwap(q: Quote, taker: string): DecodedSwap {
   const to = lc(q.transaction.to);
@@ -93,7 +97,8 @@ export function decodeSwap(q: Quote, taker: string): DecodedSwap {
     const [operator, token, amount, target, inner] = exec.args;
     if (lc(operator) !== lc(target)) return { ok: false, problem: `operator ${operator} is not the call target ${target}` };
     if (lc(target) === ZERO || SWAP_TARGETS.has(lc(target))) return { ok: false, problem: `exec target ${target} is not a Settler` };
-    if (lc(token) !== lc(q.sell.address)) return { ok: false, problem: `exec lets ${token} be spent, not the token sold (${q.sell.address})` };
+    const nativeSale = lc(q.sell.address) === NATIVE && lc(token) === ZERO;
+    if (lc(token) !== lc(q.sell.address) && !nativeSale) return { ok: false, problem: `exec lets ${token} be spent, not the token sold (${q.sell.address})` };
     if (amount !== sellAmount) return { ok: false, problem: `exec lets ${amount} be spent, not the ${sellAmount} sold` };
     let settle;
     try {

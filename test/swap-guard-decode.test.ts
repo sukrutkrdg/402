@@ -65,6 +65,18 @@ describe("guardTransaction on 0x calldata", () => {
     expect(failed(quote, "0.01")).toEqual([]);
   });
 
+  it("GO: native ETH sold the way 0x actually encodes it (token = zero address, value = amount)", () => {
+    // Real mainnet 0x native sells (2026-12-22, e.g. 0x4e7ab071…daf9) pass the zero address as exec's token.
+    const quote = q({ sellToken: ETH, buyToken: USDC }, {});
+    quote.buy = { symbol: "USDC", address: USDC, amount: "30", minAmount: "29.7", amountBaseUnits: "30000000", minAmountBaseUnits: "29700000" };
+    quote.transaction.data = zeroExCalldata({ sellToken: "0x0000000000000000000000000000000000000000", sellAmount: 10n ** 16n, buyToken: USDC, recipient: TAKER, minOut: 29_700_000n });
+    expect(failed(quote, "0.01")).toEqual([]);
+  });
+
+  it("STOP: zero-address exec token when the quote sells an ERC-20, not the native token", () => {
+    expect(failed(q({ sellToken: "0x0000000000000000000000000000000000000000", sellAmount: 10_000_000n })).join()).toMatch(/exec lets 0x0000000000000000000000000000000000000000 be spent, not the token sold/);
+  });
+
   it("STOP: Settler pays someone else", () => {
     expect(failed(q({ recipient: OTHER }))).toEqual([expect.stringMatching(/^pays out to your wallet: the calldata pays 0x3333/)]);
   });
