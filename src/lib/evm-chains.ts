@@ -173,8 +173,8 @@ export const EVM_CHAINS: EvmChainDef[] = [
     usdStables: ["USDC", "USDT", "DAI.E"],
     examples: "AVAX, USDC, USDT, WAVAX, BTC.b, WETH.e, JOE…",
     exampleToken: { symbol: "JOE", address: "0x6e84a6216eA6dACC71eE8E6b0a5B7322EEbC0fDd" },
-    // Hidden until a paid production GO call proves 0x serves this chain for us.
-    listed: false,
+    // Paid production GO 10/10 via 0x, 2026-12-22.
+    listed: true,
   },
   {
     id: 59144,
@@ -197,8 +197,8 @@ export const EVM_CHAINS: EvmChainDef[] = [
     usdStables: ["USDC", "USDT", "DAI"],
     examples: "ETH, USDC, USDT, WETH, WBTC, DAI…",
     exampleToken: { symbol: "WBTC", address: "0x3aAB2285ddcDdaD8edf438C1bAB47e1a9D05a9b4" },
-    // Hidden until a paid production GO call proves 0x serves this chain for us.
-    listed: false,
+    // Paid production GO 10/10 via 0x, 2026-12-22.
+    listed: true,
   },
   {
     id: 130,
@@ -221,8 +221,8 @@ export const EVM_CHAINS: EvmChainDef[] = [
     usdStables: ["USDC", "USDT0"],
     examples: "ETH, USDC, USDT0, WETH, UNI…",
     exampleToken: { symbol: "UNI", address: "0x8f187aA05619a017077f5308904739877ce9eA21" },
-    // Hidden until a paid production GO call proves 0x serves this chain for us.
-    listed: false,
+    // Paid production GO 10/10 via 0x, 2026-12-22.
+    listed: true,
   },
   {
     id: 146,
@@ -245,8 +245,8 @@ export const EVM_CHAINS: EvmChainDef[] = [
     usdStables: ["USDC", "USDT"],
     examples: "S, USDC, USDT, wS, WETH…",
     exampleToken: { symbol: "WETH", address: "0x50c42dEAcD8Fc9773493ED674b675bE577f2634b" },
-    // Hidden until a paid production GO call proves 0x serves this chain for us.
-    listed: false,
+    // Paid production GO 10/10 via 0x, 2026-12-22.
+    listed: true,
   },
 ];
 

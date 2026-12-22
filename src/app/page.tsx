@@ -10,9 +10,9 @@ import { pageMetadata } from "@/lib/page-metadata";
 
 export const metadata = pageMetadata({
   path: "/",
-  title: "x402 Bazaar — Pay-per-call API marketplace on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Robinhood, NEAR & Solana",
+  title: "x402 Bazaar — Pay-per-call API marketplace for agents on Base, Solana & 11 more chains",
   description:
-    "A pay-per-call API marketplace for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Robinhood, NEAR and Solana, powered by x402 and Base Builder Codes. Check SPL tokens on Solana and ERC-20s on Base; every payment settles in USDC, attributed onchain via ERC-8021.",
+    "A pay-per-call API marketplace for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Robinhood, NEAR and Solana, powered by x402 and Base Builder Codes. Check SPL tokens on Solana and ERC-20s on Base; every payment settles in USDC, attributed onchain via ERC-8021.",
 });
 
 function first(value: string | string[] | undefined) {

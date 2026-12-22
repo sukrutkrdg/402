@@ -335,7 +335,7 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
   let verdict: { verdict: Verdict; confidence: string; reasons: string[]; recommendedMaxSizeUsd: number | null; source: string };
   let ownerView: OwnerView | null = null;
   if (buyMajor) {
-    verdict = { verdict: "SAFE", confidence: "high", reasons: [`${buyMajor} is a ${chain.name} major (canonical contract).`], recommendedMaxSizeUsd: null, source: `${chain.key}-major` };
+    verdict = { verdict: "SAFE", confidence: "high", reasons: [`${buyMajor} is a${/^[AEIOU]/.test(chain.name) ? "n" : ""} ${chain.name} major (canonical contract).`], recommendedMaxSizeUsd: null, source: `${chain.key}-major` };
   } else {
     if (!/^0x[0-9a-fA-F]{40}$/.test(buy)) throw new Error(`buy: ${buy} is not a known symbol or a 0x… token address`);
     const { ownerView: ov, ...v } = await cfg.verdictOf(buy, tradeUsd);
