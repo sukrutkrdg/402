@@ -27,6 +27,8 @@ import { SWAP_CHAINS } from "../app/wagmi-config";
 interface Quote {
   /** When this page got the quote (ms); a quote restored from storage shows it. */
   savedAt?: number;
+  /** The wallet transaction that funded this quote, kept so a reload never offers to send it again. */
+  sentTx?: string;
   from: { symbol: string; chain: string; contract?: string | null; decimals?: number };
   to: { symbol: string; chain: string };
   deposit: { address: string; memo: string | null; chain: string; asset: string; amount: string; amountBaseUnits?: string; sendBefore: string };
@@ -63,6 +65,8 @@ interface Side {
 }
 
 const KEY = "x402-swap-pending";
+/** Stop offering to send this close to the deadline: a wallet confirmation can take minutes. */
+const SEND_MARGIN_MS = 2 * 60_000;
 const chainOf = (key: string): CrossChain => CROSS_CHAINS.find((c) => c.key === key) ?? CROSS_CHAINS[0];
 const chainName = (key: string) => CROSS_CHAINS.find((c) => c.key === key)?.name ?? key;
 const fmt = (v: string | number, digits = 6) => {
@@ -226,7 +230,14 @@ export default function SwapClient() {
   useEffect(() => {
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) setQuote(JSON.parse(raw) as Quote);
+      if (raw) {
+        const q = JSON.parse(raw) as Quote;
+        // A damaged entry must not crash the page (Start over would be unreachable).
+        if (q?.deposit?.address && typeof q.deposit.sendBefore === "string" && !Number.isNaN(Date.parse(q.deposit.sendBefore))) {
+          setQuote(q);
+          if (q.sentTx) setSent(q.sentTx);
+        } else localStorage.removeItem(KEY);
+      }
     } catch {
       /* no storage */
     }
@@ -406,7 +417,11 @@ export default function SwapClient() {
   }
 
   async function sendFromWallet() {
-    if (!walletSend) return;
+    if (!walletSend || !quote) return;
+    if (Date.parse(quote.deposit.sendBefore) - Date.now() < SEND_MARGIN_MS) {
+      setSendError("Too close to this quote's deadline: a deposit now would arrive late and be refunded. Start over for a fresh quote.");
+      return;
+    }
     setSending(true);
     setSendError(null);
     try {
@@ -415,6 +430,11 @@ export default function SwapClient() {
         ? await writeContractAsync({ address: walletSend.token.contract as `0x${string}`, abi: erc20Abi, functionName: "transfer", args: [walletSend.to, walletSend.units], chainId: walletSend.chainId })
         : await sendTransactionAsync({ to: walletSend.to, value: walletSend.units, chainId: walletSend.chainId });
       setSent(hash);
+      try {
+        localStorage.setItem(KEY, JSON.stringify({ ...quote, sentTx: hash }));
+      } catch {
+        /* no storage */
+      }
     } catch (e) {
       const m = (e as Error).message || "";
       setSendError(/reject|denied|cancel/i.test(m) ? "You cancelled in the wallet. Nothing was sent." : m.split("\n")[0].slice(0, 200));
@@ -483,6 +503,9 @@ export default function SwapClient() {
     const mm = Math.floor((left % 3_600_000) / 60_000);
     const ss = Math.floor((left % 60_000) / 1000);
     const leftText = hh > 0 ? `${hh}h ${mm}m` : `${mm}:${String(ss).padStart(2, "0")}`;
+    // Sending is offered only while nothing has arrived and there is time for it to land.
+    const tooLate = left < SEND_MARGIN_MS;
+    const canSend = !tooLate && (st === "PENDING_DEPOSIT" || st === "NOT_FOUND");
     const explorer = walletSend ? SWAP_CHAINS.find((c) => c.id === walletSend.chainId)?.blockExplorers?.default.url : undefined;
     return (
       <div className="flex flex-col gap-3">
@@ -519,7 +542,17 @@ export default function SwapClient() {
                 Saved quote from {new Date(quote.savedAt).toLocaleString()}: nothing has been deposited to this address yet. Send to it, or Start over for a fresh quote.
               </div>
             )}
-            {walletSend && !sent && (isConnected ? (
+            {tooLate && !sent && (
+              <div className="xc-sub">
+                <strong>Do not send now:</strong> this quote&apos;s deadline is too close, so a deposit would arrive late and be refunded. Start over for a fresh quote.
+              </div>
+            )}
+            {st === "INCOMPLETE_DEPOSIT" && (
+              <div className="xc-sub">
+                Part of the deposit has arrived, less than the quote. Do not send the full amount again: wait for NEAR Intents to refund it, or Start over.
+              </div>
+            )}
+            {walletSend && !sent && canSend && (isConnected ? (
               <button type="button" className="swap-cta" disabled={sending || shortOfFunds} onClick={sendFromWallet}>
                 {sending ? "Confirm in your wallet…" : shortOfFunds ? `Not enough ${quote.deposit.asset} in this wallet` : `Send ${quote.deposit.amount} ${quote.deposit.asset} from my wallet`}
               </button>

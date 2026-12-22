@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { AlertTriangle, Check, HelpCircle, ShieldCheck, Snowflake, Zap } from "lucide-react";
-import { useAccount, useSendTransaction } from "wagmi";
+import { useAccount, useSendTransaction, useSwitchChain } from "wagmi";
 import { useX402Pay, PICK_WALLET } from "@/lib/x402-wallet";
 import type { Connector } from "wagmi";
 import OnrampButton from "./OnrampButton";
@@ -56,6 +56,7 @@ export default function WalletProtect() {
   const { address, isConnected, connector } = useAccount();
   const { pay, picker, setPicker, step } = useX402Pay();
   const { sendTransactionAsync } = useSendTransaction();
+  const { switchChainAsync } = useSwitchChain();
 
   /**
    * Gas-free path: EIP-5792 wallet_sendCalls with our paymaster proxy as the
@@ -146,6 +147,10 @@ export default function WalletProtect() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [queue, setQueue] = useState<RevokeItem[] | null>(null);
+  // The wallet the queue belongs to. The address box follows the connected account,
+  // so without this a switch to another account after the scan would "revoke"
+  // the first wallet's approvals from the second (a no-op that still says done).
+  const [scannedFor, setScannedFor] = useState<string | null>(null);
   const [summary, setSummary] = useState<{ totalUsdAtRisk: number; highPriorityCount: number; recommendation: string } | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
   const [done, setDone] = useState<Set<string>>(new Set());
@@ -156,8 +161,9 @@ export default function WalletProtect() {
 
   const target = (addr.trim() || address || "").trim();
   const valid = /^0x[0-9a-fA-F]{40}$/.test(target);
-  const revokeMismatch = Boolean(isConnected) && valid && isRevokeTargetMismatch(target, address);
-  const mismatchMessage = `Scanned wallet ${short(target)} is not the connected wallet ${short(address)}. Connect the scanned wallet to revoke.`;
+  const scanned = scannedFor ?? target;
+  const revokeMismatch = Boolean(isConnected) && /^0x[0-9a-fA-F]{40}$/.test(scanned) && isRevokeTargetMismatch(scanned, address);
+  const mismatchMessage = `Scanned wallet ${short(scanned)} is not the connected wallet ${short(address)}. Connect the scanned wallet to revoke.`;
 
   async function scan(chosen?: Connector) {
     if (!valid) {
@@ -168,6 +174,7 @@ export default function WalletProtect() {
     setBusy(true);
     setErr(null);
     setQueue(null);
+    setScannedFor(null);
     setSummary(null);
     try {
       const r = await pay(`/api/x402/approval-advisor?address=${target}`, chosen);
@@ -183,6 +190,7 @@ export default function WalletProtect() {
       }
       const d = j.data ?? {};
       setQueue((d.revokeQueue ?? []) as RevokeItem[]);
+      setScannedFor(target);
       setSummary({
         totalUsdAtRisk: d.totalUsdAtRisk ?? 0,
         highPriorityCount: d.highPriorityCount ?? 0,
@@ -256,7 +264,12 @@ export default function WalletProtect() {
       const gasless = await sendCallsGasless([{ to: item.tokenAddress as `0x${string}`, data }]);
       const ok = gasless
         ? await confirmCalls(gasless)
-        : await confirmTx(await sendTransactionAsync({ to: item.tokenAddress as `0x${string}`, data }));
+        : await (async () => {
+            // The approvals live on Base: send there, never on whatever chain the wallet is on
+            // (approve() to a code-less address elsewhere "succeeds" and would read as revoked).
+            await switchChainAsync({ chainId: 8453 });
+            return confirmTx(await sendTransactionAsync({ to: item.tokenAddress as `0x${string}`, data, chainId: 8453 }));
+          })();
       if (ok) setDone((s) => new Set(s).add(id));
       else setErr("Revoke didn't confirm on-chain (it may have been rejected, reverted, or is still pending). The allowance may still be live — retry and check your wallet.");
     } catch (e) {
