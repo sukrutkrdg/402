@@ -33,9 +33,9 @@ const frameEmbed = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: "x402 Bazaar — Pay-per-call API marketplace on Base, Arbitrum, Robinhood, NEAR & Solana",
+  title: "x402 Bazaar — Pay-per-call API marketplace on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Robinhood, NEAR & Solana",
   description:
-    "A pay-per-call API marketplace for agents on Base, Arbitrum, Robinhood, NEAR and Solana, powered by x402 and Base Builder Codes. Check SPL tokens on Solana and ERC-20s on Base; every payment settles in USDC, attributed onchain via ERC-8021.",
+    "A pay-per-call API marketplace for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Robinhood, NEAR and Solana, powered by x402 and Base Builder Codes. Check SPL tokens on Solana and ERC-20s on Base; every payment settles in USDC, attributed onchain via ERC-8021.",
   applicationName: "x402 Bazaar",
   other: {
     // Base App verification / discovery tag. Distinct from the x402 Builder Code.
@@ -90,7 +90,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   "@type": "WebAPI",
                   "@id": `${SITE_URL}/#webapi`,
                   "name": "x402 Bazaar API Suite",
-                  "description": "Pay-per-call microservices for AI agents on Base, Arbitrum, Robinhood, NEAR and Solana, paid with x402 (USDC), with ERC-8021 builder attribution.",
+                  "description": "Pay-per-call microservices for AI agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Robinhood, NEAR and Solana, paid with x402 (USDC), with ERC-8021 builder attribution.",
                   "documentation": `${SITE_URL}/agents`,
                   "provider": {
                     "@type": "Organization",

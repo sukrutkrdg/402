@@ -43,7 +43,7 @@ export default function BrandPage() {
           <span className="brand-mark" style={{ width: "4rem", height: "4rem", fontSize: "1rem" }}>402</span>
           <div>
             <div className="text-xl font-bold tracking-tight">x402 Bazaar</div>
-            <div className="page-small page-muted">Pay-per-call APIs for agents · Base · Arbitrum · Robinhood · NEAR · Solana</div>
+            <div className="page-small page-muted">Pay-per-call APIs for agents · Base · Arbitrum · Ethereum · Optimism · BNB Chain · Polygon · Robinhood · NEAR · Solana</div>
           </div>
         </div>
         <div className="page-grid page-grid-2">
