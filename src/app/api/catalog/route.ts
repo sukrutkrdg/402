@@ -45,6 +45,9 @@ export function GET() {
     builderCode: cfg.appBuilderCode,
     baseUrl: SITE_URL,
     docs: `${SITE_URL}/agents`,
+    // Every parameter below is a query-string parameter of a GET; said once here
+    // rather than on each of ~600 parameters (see MANIFEST_BUDGET_BYTES).
+    parameterLocation: "query",
     // How to pay, and what each status means — so an agent handles non-200s.
     payment: {
       how: "GET the endpoint; on 402 read the accepts[] (price, payTo, asset, network), pay a USDC micro-payment via x402, and retry with the PAYMENT-SIGNATURE header (x402 v2; the legacy x-payment header is also accepted). Libraries (@x402/fetch) do this automatically.",
@@ -109,7 +112,8 @@ export function GET() {
       name: s.name,
       description: s.tagline || s.description,
       category: s.category,
-      tags: tagsFor(s),
+      // Six are enough to classify; the full list is on /api/llms and the service page.
+      tags: tagsFor(s).slice(0, 6),
       requiresAI: s.category === "AI",
       price: s.price,
       // Whether the daily free trial applies — AI/metered services never serve free.
@@ -152,7 +156,6 @@ export function GET() {
               type: "string",
               required: Boolean(p.required),
               description: p.label,
-              in: "query",
               example: runnable[p.name],
               ...(runnable[p.name] === undefined && p.placeholder ? { hint: p.placeholder } : {}),
             },
