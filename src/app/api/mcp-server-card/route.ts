@@ -64,7 +64,7 @@ export function GET() {
         },
       },
       instructions:
-        "Pay-per-call Base onchain-safety, wallet-intel & AI tools. Free tier: 1 call/day/service then a preview. For unlimited paid calls set X402_CREDIT_TOKEN (prepaid, no wallet) or AGENT_PRIVATE_KEY. Install: npx -y x402-bazaar-mcp." +
+        "Guarded swaps (safe-swap, stock-safe-swap, sol-safe-swap, near-swap: checked before the agent signs) plus pay-per-call onchain-safety, wallet-intel & AI tools. Free tier: 1 call/day/service then a preview. For unlimited paid calls set X402_CREDIT_TOKEN (prepaid, no wallet) or AGENT_PRIVATE_KEY. Install: npx -y x402-bazaar-mcp." +
         nearCreditHint(getSiteUrl()),
       tools,
       _meta: {

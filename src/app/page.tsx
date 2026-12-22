@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, Blocks, FileCheck2, KeyRound, ShieldAlert, WalletCards } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, BadgeCheck, Blocks, FileCheck2, KeyRound, ShieldAlert, WalletCards } from "lucide-react";
 import ServiceCatalog from "@/components/ServiceCatalog";
 import { AgentFlow } from "@/components/ui/AgentFlow";
 import { Button } from "@/components/ui/Button";
@@ -10,9 +10,9 @@ import { pageMetadata } from "@/lib/page-metadata";
 
 export const metadata = pageMetadata({
   path: "/",
-  title: "x402 Bazaar — Pay-per-call API marketplace for agents on Base, Solana & 14 more chains",
+  title: "x402 Bazaar — Guarded swaps & token checks for AI agents on Base, Solana & 14 more chains",
   description:
-    "A pay-per-call API marketplace for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood, NEAR and Solana, powered by x402 and Base Builder Codes. Check SPL tokens on Solana and ERC-20s on Base; every payment settles in USDC, attributed onchain via ERC-8021.",
+    "Guarded swaps for AI agents — tokens, tokenized stocks & ETFs and cross-chain, every route checked before the agent signs — plus pay-per-call token safety and onchain data for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood, NEAR and Solana, powered by x402 and Base Builder Codes. Check SPL tokens on Solana and ERC-20s on Base; every payment settles in USDC, attributed onchain via ERC-8021.",
 });
 
 function first(value: string | string[] | undefined) {
@@ -32,14 +32,16 @@ export default async function Home({
     <div className="home-page">
       <section className="home-hero">
         <div className="home-hero-copy">
-          <div className="section-eyebrow">Verifiable agent commerce</div>
-          <h1>Every call.<br />One <span>price.</span><br />Proof onchain.</h1>
+          <div className="section-eyebrow">Guarded swaps for AI agents</div>
+          <h1>Check first.<br />Then <span>swap.</span><br />Proof onchain.</h1>
           <p className="home-lead">
-            Pay-per-call APIs for AI agents. Token safety, market intelligence and machine-readable
-            data, settled in USDC through x402.
+            Guarded swaps for AI agents: tokens, tokenized stocks &amp; ETFs and cross-chain. Every
+            route is checked before the agent signs, and refused if it fails. Plus pay-per-call token
+            safety and onchain data, settled in USDC through x402.
           </p>
           <div className="home-hero-actions">
-            <Button href="/app">Check a token <ArrowRight size={15} aria-hidden="true" /></Button>
+            <Button href="/swap">Swap safely <ArrowRight size={15} aria-hidden="true" /></Button>
+            <Button href="/app" variant="secondary">Check a token <ArrowRight size={15} aria-hidden="true" /></Button>
             <Button href="/agents" variant="secondary">Integrate <ArrowRight size={15} aria-hidden="true" /></Button>
           </div>
           <div className="home-micro">
@@ -76,6 +78,18 @@ export default async function Home({
         description="Two focused entry points for the risks that matter before funds move."
       >
         <div className="highlight-grid">
+          <article className="highlight-card" style={{ gridColumn: "1 / -1" }}>
+            <span className="highlight-icon"><ArrowLeftRight size={20} aria-hidden="true" /></span>
+            <h3>Guarded swaps, checked before the signature.</h3>
+            <p>
+              Tokens, tokenized stocks &amp; ETFs (pay USDC or ETH) and cross-chain swaps. The token is
+              checked, then the transaction itself: known router, exact amount, payout to the
+              agent&apos;s own wallet. If anything fails, the swap is refused and nothing is charged.
+            </p>
+            <Link href="/swap">
+              Open swap <ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          </article>
           <article className="highlight-card">
             <span className="highlight-icon"><ShieldAlert size={20} aria-hidden="true" /></span>
             <h3>B20 protection, built in.</h3>
@@ -113,7 +127,7 @@ export default async function Home({
         <div>
           <div className="section-eyebrow">Start small</div>
           <h2>Give your agent a trust layer.</h2>
-          <p>One token check. No signup, no API key, no subscription.</p>
+          <p>One token check or one guarded swap. No signup, no API key, no subscription.</p>
         </div>
         <Button href="/app">Check a token <ArrowRight size={15} aria-hidden="true" /></Button>
       </section>
