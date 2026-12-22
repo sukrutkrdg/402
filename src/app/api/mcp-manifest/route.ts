@@ -18,7 +18,7 @@ export function GET() {
     name: "x402-bazaar-mcp",
     description:
       `MCP server exposing x402 Bazaar's ${toolCount} tools for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood, NEAR and Solana: check a token before trading (GO/HOLD/STOP) on any of those EVM chains or Solana, then check-then-swap with a guarded transaction on 13 EVM chains (0x, plus LCX on Base, Arbitrum, Ethereum and Optimism) and Solana (Jupiter), or across chains via NEAR Intents — plus wallet intel, lending health, web and AI reads. Zero-config free tier (1 call/day/service, then a preview); pay for unlimited with a prepaid credit token (X402_CREDIT_TOKEN — no wallet) or a wallet key (AGENT_PRIVATE_KEY). No API keys.${nearCreditHint(SITE)}`,
-    version: "0.3.1",
+    version: "0.3.2",
     registry: "io.github.sukrutkrdg/x402-bazaar-mcp",
     npm: "https://www.npmjs.com/package/x402-bazaar-mcp",
     transport: "stdio",
