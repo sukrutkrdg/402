@@ -424,7 +424,7 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
       name: "Holiday Calendar",
       tagline: "Public holidays for a country and year",
       description:
-        "List public holidays for country= + year= from Nager.Date (~110 countries). Marks national vs regional entries. Same source business-days uses — for agents that need the raw calendar.",
+        "List public holidays for country= + year= from Nager.Date (~110 countries); Japan comes from the Cabinet Office official list, including substitute and citizens' holidays. Marks national vs regional entries and names its source. Same calendar business-days uses — for agents that need the raw calendar.",
       price: "$0.002",
       icon: "🎌",
       category: "Business",

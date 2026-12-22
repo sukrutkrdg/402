@@ -9,6 +9,7 @@ import { createPublicClient } from "viem";
 import { base } from "viem/chains";
 import { baseTransport } from "./base-transport";
 import { assertSafeUrl } from "./ssrf";
+import { resolveHolidays, type CalendarHoliday } from "./official-holidays";
 
 const UA = "x402-bazaar/1.0 (+https://402.com.tr; paid API on behalf of a caller)";
 const TIMEOUT_MS = 10_000;
@@ -131,16 +132,11 @@ export async function holidayCalendar(params: Record<string, string>) {
     (err as Error & { status?: number }).status = res.status === 404 ? 400 : 502;
     throw err;
   }
-  const list = (await res.json()) as Array<{
-    date: string;
-    localName: string;
-    name: string;
-    global: boolean;
-    counties: string[] | null;
-  }>;
-  if (!Array.isArray(list) || list.length === 0) {
+  const nager = (await res.json()) as CalendarHoliday[];
+  if (!Array.isArray(nager) || nager.length === 0) {
     throw new Error(`No holiday calendar published for '${country}'`);
   }
+  const { list, source, warning } = await resolveHolidays(country, year, nager);
 
   return {
     country,
@@ -153,7 +149,8 @@ export async function holidayCalendar(params: Record<string, string>) {
       national: h.global,
       counties: h.counties,
     })),
-    source: "Nager.Date",
+    source,
+    ...(warning ? { warning } : {}),
     checkedAt: at(),
   };
 }

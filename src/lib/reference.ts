@@ -16,6 +16,7 @@
  */
 
 import "server-only";
+import { resolveHolidays } from "./official-holidays";
 
 const TIMEOUT_MS = 8000;
 const UA = "x402-bazaar/1.0 (+https://402.com.tr)";
@@ -176,9 +177,13 @@ interface Holiday {
   counties: string[] | null;
 }
 
-async function holidaysForYear(country: string, year: number): Promise<Holiday[]> {
-  const list = (await getJson(`https://date.nager.at/api/v3/PublicHolidays/${year}/${country}`)) as Holiday[];
-  return Array.isArray(list) ? list : [];
+async function holidaysForYear(country: string, year: number): Promise<{ list: Holiday[]; source: string; warning?: string }> {
+  const raw = (await getJson(`https://date.nager.at/api/v3/PublicHolidays/${year}/${country}`)) as Holiday[];
+  const nager = Array.isArray(raw) ? raw : [];
+  // An empty Nager list means the country is unsupported; keep it empty so the
+  // caller's fail-fast check still fires.
+  if (nager.length === 0) return { list: nager, source: "Nager.Date" };
+  return resolveHolidays(country, year, nager);
 }
 
 const addDays = (iso: string, n: number) => {
@@ -215,6 +220,8 @@ export async function businessDays(params: Record<string, string>) {
   const loaded = new Set<number>();
   const national = new Map<string, Holiday>();
   const regional: Array<{ date: string; name: string; counties: string[] | null }> = [];
+  const sources = new Set<string>();
+  const warnings: string[] = [];
 
   const loadYear = async (y: number): Promise<number> => {
     if (loaded.has(y)) return -1;
@@ -227,7 +234,10 @@ export async function businessDays(params: Record<string, string>) {
     loaded.add(y);
     let list: Holiday[];
     try {
-      list = await holidaysForYear(country, y);
+      const got = await holidaysForYear(country, y);
+      list = got.list;
+      if (list.length) sources.add(got.source);
+      if (got.warning) warnings.push(got.warning);
     } catch (e) {
       const err = new Error(`Holiday calendar unavailable for ${country}: ${(e as Error).message}`);
       (err as Error & { status?: number }).status = 502;
@@ -293,9 +303,11 @@ export async function businessDays(params: Record<string, string>) {
     // assumed — the previous version's gap was invisible from the response.
     holidayYearsCovered: [...loaded].sort((a, b) => a - b),
     regionalHolidaysIgnored: regional,
+    holidaySources: [...sources],
+    ...(warnings.length ? { warnings } : {}),
     checkedAt: new Date().toISOString(),
     method:
-      "National public holidays from the Nager.Date open calendar, plus the country's weekend. Holidays observed only in some provinces are NOT counted as closures — they are listed under regionalHolidaysIgnored so you can apply them if your case is regional.",
+      "National public holidays from the Nager.Date open calendar (Japan: the Cabinet Office's official list), plus the country's weekend. Holidays observed only in some provinces are NOT counted as closures — they are listed under regionalHolidaysIgnored so you can apply them if your case is regional.",
     disclaimer:
       "Public holidays only. Bank-specific closures, half-days, company holidays and religious observances that vary by employer are not included, and holiday calendars for future years can still change.",
   };
