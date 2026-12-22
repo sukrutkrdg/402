@@ -15,7 +15,7 @@ const POINTS = [
   { icon: ShieldCheck, title: "Honeypots refused", text: "Pick a chain: its majors swap directly, and a pasted token address gets a token verdict first. AVOID or UNKNOWN is refused before a quote." },
   { icon: Wallet, title: "Your wallet, your keys", text: "Funds never pass through us. You approve the exact amount and sign the swap yourself." },
   { icon: LineChart, title: "Tokenized stocks & ETFs, checked", text: "Buy or sell Coinbase stocks and iShares ETFs (NVDA, IVV, IQQ…) on Base: the stock, its price against Chainlink and the transaction are checked before you sign. Non-US only." },
-  { icon: Globe2, title: "Across chains too", text: "NEAR, Ethereum, Solana, Bitcoin and more through NEAR Intents, usually within a minute." },
+  { icon: Globe2, title: "Across chains too", text: "Base, Solana, Bitcoin, NEAR, Tron, TON and the major EVM chains through NEAR Intents, usually within a minute. Price shown before you send." },
 ];
 
 export default function SwapPage() {
@@ -24,16 +24,29 @@ export default function SwapPage() {
       <section className="swap-hero">
         <div className="swap-hero-copy">
           <div className="section-eyebrow">Swap</div>
-          <h1>
+          <h1 className="swap-v-base">
             Swap on Base.
             <br />
             <span className="swap-hero-accent">Every fee shown before you sign.</span>
           </h1>
-          <p>The best route across Base DEXes, priced live as you type. The same engine agents call over x402, here in your own wallet. Also on Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche and more: pick the chain above the card.</p>
-          <p className="swap-routing">
+          <h1 className="swap-v-stocks">
+            Stocks on Base.
+            <br />
+            <span className="swap-hero-accent">Checked before you sign.</span>
+          </h1>
+          <h1 className="swap-v-cross">
+            Across chains.
+            <br />
+            <span className="swap-hero-accent">One address, about a minute.</span>
+          </h1>
+          <p className="swap-v-base">The best route across Base DEXes, priced live as you type. The same engine agents call over x402, here in your own wallet. Also on Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche and more: pick the chain above the card.</p>
+          <p className="swap-v-stocks">Buy or sell Coinbase tokenized stocks and iShares ETFs on Base. The stock, its price against Chainlink and the transaction are checked before you sign. Non-US persons only.</p>
+          <p className="swap-v-cross">Move value between Base, Ethereum, Arbitrum, Optimism, BNB Chain, Polygon, Avalanche, Solana, Bitcoin, NEAR, Tron and TON. See the price as you type, then send to a one-time address from any wallet, or straight from a connected one. Refunded automatically if it cannot complete.</p>
+          <p className="swap-routing swap-v-base">
             Routing by 0x +{" "}
             <a href="https://dex.lcx.com" target="_blank" rel="noopener noreferrer">LCX Liberty DEX</a>
           </p>
+          <p className="swap-routing swap-v-cross">Routing by NEAR Intents: market makers compete for each swap</p>
           <ul className="swap-points">
             {POINTS.map(({ icon: Icon, title, text }) => (
               <li key={title}>

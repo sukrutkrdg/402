@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { nearSwap } from "@/lib/near-swap";
 import { clientIp, rateLimitKv } from "@/lib/rate-limit";
 import { onNearPage, PAGE_QUOTES_PER_DAY } from "@/lib/swap-page-tokens";
+import { addressProblem, crossAsset } from "@/lib/cross-chain-page";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +36,14 @@ export async function POST(req: NextRequest) {
       { error: "This page quotes the tokens in its lists. Any other token: the paid API at /api/x402/near-swap." },
       { status: 400 },
     );
+  }
+  // An address that cannot exist on its chain would pay out (or refund) to nowhere: refuse it before any deposit address is made.
+  const fromA = crossAsset(params.from);
+  const toA = crossAsset(params.to);
+  const bad = (toA && addressProblem(toA.chain, params.recipient ?? "")) || (fromA && addressProblem(fromA.chain, params.refundTo ?? ""));
+  if (bad) {
+    const which = toA && addressProblem(toA.chain, params.recipient ?? "") ? "Receive address" : "Refund address";
+    return NextResponse.json({ error: `${which}: ${bad}` }, { status: 400 });
   }
   const day = await rateLimitKv("swapquote:all", PAGE_QUOTES_PER_DAY, 86400);
   if (!day.ok) return NextResponse.json({ error: "The page has handed out today's quotes — try again tomorrow, or use the paid API." }, { status: 429 });

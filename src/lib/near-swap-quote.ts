@@ -63,7 +63,7 @@ export interface QuoteResult {
 }
 
 /** One dry EXACT_INPUT quote. Shared by near-pre-trade-gate. Throws with a caller-readable message. */
-export async function dryQuote(from: IntentsToken, to: IntentsToken, amountBase: string): Promise<QuoteResult> {
+export async function dryQuote(from: IntentsToken, to: IntentsToken, amountBase: string, appFees?: { recipient: string; fee: number }[]): Promise<QuoteResult> {
   const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json" };
   if (process.env.NEAR_INTENTS_JWT) headers.authorization = `Bearer ${process.env.NEAR_INTENTS_JWT}`;
   let res: Response;
@@ -87,6 +87,7 @@ export async function dryQuote(from: IntentsToken, to: IntentsToken, amountBase:
         deadline: new Date(Date.now() + 10 * 60_000).toISOString(),
         referral: "402comtr",
         quoteWaitingTimeMs: 3000,
+        ...(appFees?.length ? { appFees } : {}),
       }),
       signal: AbortSignal.timeout(10_000),
     });

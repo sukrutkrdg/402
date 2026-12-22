@@ -1,23 +1,30 @@
 "use client";
 
 /**
- * Swap across chains through NEAR Intents, for people. Wraps /api/swap/quote and
- * /api/swap/status: pick what you pay and what you want, say where the output
- * goes and where a refund goes, then send the quoted amount from your own
- * wallet to a one-time deposit address. Nothing to connect, nothing held by us.
+ * Swap across chains through NEAR Intents, for people. Three steps:
+ *  1. pick what you pay and what you receive (chain, then token) and see the live
+ *     price as you type (/api/swap/cross-preview, a dry quote with our fee in it);
+ *  2. get a one-time deposit address (/api/swap/quote) and send exactly the quoted
+ *     amount there: by QR / copy from any wallet, or from a connected EVM wallet
+ *     when the origin is an EVM chain (you sign; the token and amount are checked
+ *     against the pinned table first);
+ *  3. watch it settle (/api/swap/status).
+ * Addresses are checked against their chain here and again on the server.
+ * Nothing is held by us: the deposit address belongs to 1Click.
  */
 
-import { useEffect, useState } from "react";
-import { ArrowDown } from "lucide-react";
-import { NEAR_PAGE_ASSETS } from "@/lib/swap-page-tokens";
-
-/** Common pairs; the server resolves `SYMBOL@chain` against NEAR Intents' list. */
-const ASSETS = NEAR_PAGE_ASSETS;
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, Check, Wallet } from "lucide-react";
+import QRCode from "qrcode";
+import { erc20Abi, parseUnits } from "viem";
+import { useAccount, useConnect, useDisconnect, useSendTransaction, useSwitchChain, useWriteContract } from "wagmi";
+import { CROSS_CHAINS, addressHint, addressProblem, crossAsset, crossParam, type CrossChain } from "@/lib/cross-chain-page";
+import { SWAP_CHAINS } from "../app/wagmi-config";
 
 interface Quote {
-  from: { symbol: string; chain: string };
+  from: { symbol: string; chain: string; contract?: string | null; decimals?: number };
   to: { symbol: string; chain: string };
-  deposit: { address: string; memo: string | null; chain: string; asset: string; amount: string; sendBefore: string };
+  deposit: { address: string; memo: string | null; chain: string; asset: string; amount: string; amountBaseUnits?: string; sendBefore: string };
   amountOut: string;
   amountOutUsd: number | null;
   minAmountOut: string;
@@ -25,7 +32,8 @@ interface Quote {
   timeEstimateSec: number | null;
   distributionFeeBps: number;
   tokenSafety: { verdict: string; reasons: string[] } | null;
-  next: string[];
+  /** The page's `SYM@chain` of the origin, kept so "send from wallet" checks against the pinned table. */
+  fromParam?: string;
 }
 interface Status {
   status: string;
@@ -36,10 +44,30 @@ interface Status {
   refundReason?: string | null;
   destinationTxs?: string[];
 }
+interface Preview {
+  amountOut: string;
+  amountOutUsd: number | null;
+  amountInUsd: number | null;
+  costPct: number | null;
+  timeEstimateSec: number | null;
+  serviceFeeBps: number;
+}
+interface Side {
+  chain: string;
+  sym: string;
+}
 
 const KEY = "x402-swap-pending";
+const chainOf = (key: string): CrossChain => CROSS_CHAINS.find((c) => c.key === key) ?? CROSS_CHAINS[0];
+const chainName = (key: string) => CROSS_CHAINS.find((c) => c.key === key)?.name ?? key;
+const fmt = (v: string | number, digits = 6) => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return String(v);
+  return n >= 1000 ? n.toLocaleString(undefined, { maximumFractionDigits: 2 }) : Number(n.toPrecision(digits)).toString();
+};
+const validAmount = (a: string) => /^\d*\.?\d+$/.test(a) && Number(a) > 0;
 
-function Copy({ label, value }: { label: string; value: string }) {
+function CopyRow({ label, value }: { label: string; value: string }) {
   const [ok, setOk] = useState(false);
   return (
     <div className="flex flex-col gap-1">
@@ -63,9 +91,92 @@ function Copy({ label, value }: { label: string; value: string }) {
   );
 }
 
+function Picker({ label, side, onChange, children, sub }: { label: string; side: Side; onChange: (s: Side) => void; children: React.ReactNode; sub?: React.ReactNode }) {
+  const chain = chainOf(side.chain);
+  return (
+    <div className="swap-box">
+      <div className="swap-box-top">
+        <span>{label}</span>
+        <select
+          className="xc-select xc-chain"
+          aria-label={`${label}: chain`}
+          value={side.chain}
+          onChange={(e) => {
+            const next = chainOf(e.target.value);
+            onChange({ chain: next.key, sym: next.tokens.some((t) => t.sym === side.sym) ? side.sym : next.tokens[0].sym });
+          }}
+        >
+          {CROSS_CHAINS.map((c) => (
+            <option key={c.key} value={c.key}>
+              on {c.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="swap-box-row">
+        {children}
+        <select className="xc-select" aria-label={`${label}: token`} value={side.sym} onChange={(e) => onChange({ ...side, sym: e.target.value })}>
+          {chain.tokens.map((t) => (
+            <option key={t.sym} value={t.sym}>
+              {t.sym}
+            </option>
+          ))}
+        </select>
+      </div>
+      {sub && <div className="xc-sub">{sub}</div>}
+    </div>
+  );
+}
+
+function AddressField({ label, chain, value, onChange, wallet }: { label: string; chain: CrossChain; value: string; onChange: (v: string) => void; wallet?: string }) {
+  const [touched, setTouched] = useState(false);
+  const problem = addressProblem(chain, value);
+  const show = touched && value.length > 0;
+  return (
+    <label className="xc-field">
+      <span className="flex items-center justify-between gap-2">
+        <span>
+          {label} — your {chain.name} address
+        </span>
+        {wallet && chain.kind === "evm" && value.toLowerCase() !== wallet.toLowerCase() && (
+          <button type="button" className="xc-inline-btn" onClick={() => onChange(wallet)}>
+            Use connected wallet
+          </button>
+        )}
+      </span>
+      <input
+        placeholder={addressHint(chain.kind)}
+        value={value}
+        spellCheck={false}
+        autoComplete="off"
+        aria-invalid={show && !!problem}
+        onBlur={() => setTouched(true)}
+        onChange={(e) => {
+          setTouched(true);
+          onChange(e.target.value.trim());
+        }}
+      />
+      {show && (problem ? <span className="xc-bad">{problem}</span> : <span className="xc-ok"><Check size={12} aria-hidden="true" /> {chain.name} address</span>)}
+    </label>
+  );
+}
+
+function Steps({ at }: { at: 0 | 1 | 2 | 3 }) {
+  const names = ["Quote", "Send", "Swap", "Done"];
+  return (
+    <ol className="xc-steps" aria-label="Progress">
+      {names.map((n, i) => (
+        <li key={n} className={i < at ? "is-done" : i === at ? "is-on" : ""}>
+          {i < at ? <Check size={11} aria-hidden="true" /> : <span>{i + 1}</span>} {n}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export default function SwapClient() {
-  const [from, setFrom] = useState("USDC");
-  const [to, setTo] = useState("NEAR");
+  const [from, setFrom] = useState<Side>({ chain: "base", sym: "USDC" });
+  const [to, setTo] = useState<Side>({ chain: "sol", sym: "SOL" });
   const [amount, setAmount] = useState("");
   const [recipient, setRecipient] = useState("");
   const [refundTo, setRefundTo] = useState("");
@@ -73,6 +184,23 @@ export default function SwapClient() {
   const [error, setError] = useState<string | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [connectOpen, setConnectOpen] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+
+  const { address, isConnected, chainId } = useAccount();
+  const { connectAsync, connectors } = useConnect();
+  const { disconnect } = useDisconnect();
+  const { switchChainAsync } = useSwitchChain();
+  const { sendTransactionAsync } = useSendTransaction();
+  const { writeContractAsync } = useWriteContract();
+
+  const fromChain = chainOf(from.chain);
+  const toChain = chainOf(to.chain);
 
   // A pending swap survives a closed tab: the deposit address is how you check on it.
   useEffect(() => {
@@ -84,12 +212,66 @@ export default function SwapClient() {
     }
   }, []);
 
+  // A connected EVM wallet fills the EVM side(s); a value it filled is cleared when that side stops being EVM.
+  const filled = useRef<{ r: string | null; f: string | null }>({ r: null, f: null });
+  useEffect(() => {
+    const w = isConnected && address ? address : null;
+    if (toChain.kind === "evm") {
+      if (w && !recipient) {
+        setRecipient(w);
+        filled.current.r = w;
+      }
+    } else if (filled.current.r && recipient === filled.current.r) {
+      setRecipient("");
+      filled.current.r = null;
+    }
+    if (fromChain.kind === "evm") {
+      if (w && !refundTo) {
+        setRefundTo(w);
+        filled.current.f = w;
+      }
+    } else if (filled.current.f && refundTo === filled.current.f) {
+      setRefundTo("");
+      filled.current.f = null;
+    }
+    // Only when the wallet or a chain changes, not on every keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [address, isConnected, toChain.kind, fromChain.kind]);
+
+  // Live price while typing: a dry quote, debounced, the stale one dropped.
+  useEffect(() => {
+    setPreview(null);
+    setPreviewError(null);
+    if (!validAmount(amount) || (from.chain === to.chain && from.sym === to.sym)) return;
+    const ctl = new AbortController();
+    const t = setTimeout(async () => {
+      setPreviewing(true);
+      try {
+        const qs = new URLSearchParams({ from: crossParam(from.chain, from.sym), to: crossParam(to.chain, to.sym), amount });
+        const r = await fetch(`/api/swap/cross-preview?${qs}`, { signal: ctl.signal });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
+        setPreview(j as Preview);
+      } catch (e) {
+        if ((e as Error).name !== "AbortError") setPreviewError((e as Error).message);
+      } finally {
+        if (!ctl.signal.aborted) setPreviewing(false);
+      }
+    }, 550);
+    return () => {
+      clearTimeout(t);
+      ctl.abort();
+      setPreviewing(false);
+    };
+  }, [from, to, amount]);
+
   // Past the deadline with nothing deposited, the address is dead: stop polling and say so.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 30_000);
+    if (!quote) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [quote]);
   const expired =
     !!quote && now > Date.parse(quote.deposit.sendBefore) + 10 * 60_000 && (!status || status.status === "PENDING_DEPOSIT" || status.status === "NOT_FOUND");
 
@@ -113,22 +295,59 @@ export default function SwapClient() {
     };
   }, [quote, status?.done, expired]);
 
+  const [qr, setQr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!quote) {
+      setQr(null);
+      return;
+    }
+    QRCode.toDataURL(quote.deposit.address, { margin: 1, width: 264 })
+      .then(setQr)
+      .catch(() => setQr(null));
+  }, [quote]);
+
+  // "Send from wallet": only when the quote's origin token and amount are exactly what the pinned table says.
+  const walletSend = useMemo(() => {
+    if (!quote?.fromParam) return null;
+    const a = crossAsset(quote.fromParam);
+    if (!a || a.chain.kind !== "evm" || !a.chain.evmId || a.chain.key !== quote.deposit.chain) return null;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(quote.deposit.address) || quote.deposit.memo) return null;
+    // Native coin: both null. ERC-20: the quote's contract must be the pinned one.
+    if ((quote.from.contract ? quote.from.contract.toLowerCase() : null) !== a.token.contract) return null;
+    if (quote.from.decimals !== a.token.decimals) return null;
+    let units: bigint;
+    try {
+      units = parseUnits(quote.deposit.amount, a.token.decimals);
+    } catch {
+      return null;
+    }
+    if (!quote.deposit.amountBaseUnits || units.toString() !== quote.deposit.amountBaseUnits || units <= BigInt(0)) return null;
+    return { chainId: a.chain.evmId, token: a.token, units, to: quote.deposit.address as `0x${string}` };
+  }, [quote]);
+
+  const recipientProblem = addressProblem(toChain, recipient);
+  const refundProblem = addressProblem(fromChain, refundTo);
+  const same = from.chain === to.chain && from.sym === to.sym;
+
   async function getQuote(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     setStatus(null);
     try {
+      const fromParam = crossParam(from.chain, from.sym);
       const r = await fetch("/api/swap/quote", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ from, to, amount, recipient: recipient.trim(), refundTo: refundTo.trim() }),
+        body: JSON.stringify({ from: fromParam, to: crossParam(to.chain, to.sym), amount, recipient: recipient.trim(), refundTo: refundTo.trim() }),
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
-      setQuote(j as Quote);
+      const q = { ...(j as Quote), fromParam };
+      setNow(Date.now());
+      setQuote(q);
       try {
-        localStorage.setItem(KEY, JSON.stringify(j));
+        localStorage.setItem(KEY, JSON.stringify(q));
       } catch {
         /* no storage */
       }
@@ -142,6 +361,8 @@ export default function SwapClient() {
   function reset() {
     setQuote(null);
     setStatus(null);
+    setSent(null);
+    setSendError(null);
     try {
       localStorage.removeItem(KEY);
     } catch {
@@ -149,9 +370,63 @@ export default function SwapClient() {
     }
   }
 
-  const label = (v: string) => ASSETS.find((a) => a.v === v)?.label ?? v;
-  const sym = (v: string) => label(v).split(" · ")[0];
-  const chainName = (v: string) => label(v).split(" · ")[1] ?? "NEAR";
+  async function sendFromWallet() {
+    if (!walletSend) return;
+    setSending(true);
+    setSendError(null);
+    try {
+      if (chainId !== walletSend.chainId) await switchChainAsync({ chainId: walletSend.chainId });
+      const hash = walletSend.token.contract
+        ? await writeContractAsync({ address: walletSend.token.contract as `0x${string}`, abi: erc20Abi, functionName: "transfer", args: [walletSend.to, walletSend.units], chainId: walletSend.chainId })
+        : await sendTransactionAsync({ to: walletSend.to, value: walletSend.units, chainId: walletSend.chainId });
+      setSent(hash);
+    } catch (e) {
+      const m = (e as Error).message || "";
+      setSendError(/reject|denied|cancel/i.test(m) ? "You cancelled in the wallet. Nothing was sent." : m.split("\n")[0].slice(0, 200));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const web = connectors.filter((c) => !/farcaster/i.test(c.id + c.name));
+  const announced = web.filter((c) => c.type === "injected" && c.id !== "injected");
+  const hasInjected = typeof window !== "undefined" && Boolean((window as unknown as { ethereum?: unknown }).ethereum);
+  const walletChoices = web.filter((c) => (c.id === "injected" ? announced.length === 0 && hasInjected : true));
+
+  const head = (
+    <div className="swap-card-head">
+      <span className="text-xs text-[color:var(--muted)]">Across chains · NEAR Intents</span>
+      {isConnected ? (
+        <button type="button" className="swap-wallet-chip" onClick={() => disconnect()} title="Disconnect">
+          <Wallet size={13} aria-hidden="true" /> {address?.slice(0, 6)}…{address?.slice(-4)}
+        </button>
+      ) : (
+        <button type="button" className="swap-wallet-chip" onClick={() => setConnectOpen((o) => !o)} aria-expanded={connectOpen}>
+          <Wallet size={13} aria-hidden="true" /> Connect wallet
+        </button>
+      )}
+    </div>
+  );
+  const connectList =
+    connectOpen && !isConnected ? (
+      <div className="flex flex-col gap-1">
+        {walletChoices.length === 0 && <span className="xc-sub">No browser wallet found. You can still paste addresses and send by QR.</span>}
+        {walletChoices.map((c) => (
+          <button
+            key={c.uid}
+            type="button"
+            className="xc-btn text-left"
+            onClick={() => {
+              connectAsync({ connector: c })
+                .then(() => setConnectOpen(false))
+                .catch(() => {});
+            }}
+          >
+            {c.name}
+          </button>
+        ))}
+      </div>
+    ) : null;
 
   if (quote) {
     const fresh = quote.deposit.chain === "near" && /^[0-9a-f]{64}$/.test(quote.deposit.address);
@@ -159,42 +434,81 @@ export default function SwapClient() {
       return (
         <div className="flex flex-col gap-3">
           <div className="swap-alert swap-alert-warning">
-            This quote expired on {new Date(quote.deposit.sendBefore).toLocaleString()} and nothing was deposited. Do not send to its address — get a new quote.
+            This quote expired on {new Date(quote.deposit.sendBefore).toLocaleString()} and nothing was deposited. Do not send to its address: get a new quote.
           </div>
           <button type="button" onClick={reset} className="swap-cta">New swap</button>
         </div>
       );
     }
     const st = status?.status ?? "PENDING_DEPOSIT";
+    const failed = st === "REFUNDED" || st === "FAILED";
+    const at: 0 | 1 | 2 | 3 = st === "SUCCESS" ? 3 : st === "PROCESSING" || st === "KNOWN_DEPOSIT_TX" ? 2 : 1;
+    const left = Math.max(0, Date.parse(quote.deposit.sendBefore) - now);
+    const mm = Math.floor(left / 60_000);
+    const ss = Math.floor((left % 60_000) / 1000);
+    const explorer = walletSend ? SWAP_CHAINS.find((c) => c.id === walletSend.chainId)?.blockExplorers?.default.url : undefined;
     return (
       <div className="flex flex-col gap-3">
+        {head}
+        <Steps at={at} />
         <div className="swap-box">
-          <div className="swap-box-top"><span>You send</span><span>on {quote.deposit.chain}</span></div>
+          <div className="swap-box-top"><span>You send</span><span>on {chainName(quote.deposit.chain)}</span></div>
           <div className="xc-big">{quote.deposit.amount} {quote.deposit.asset}</div>
         </div>
         <div className="swap-box">
-          <div className="swap-box-top"><span>You receive about</span><span>on {quote.to.chain}</span></div>
+          <div className="swap-box-top"><span>You receive about</span><span>on {chainName(quote.to.chain)}</span></div>
           <div className="xc-big xc-good">
-            {Number(quote.amountOut).toPrecision(6)} {quote.to.symbol}
+            {fmt(quote.amountOut)} {quote.to.symbol}
             {quote.amountOutUsd !== null && <small> ≈ ${quote.amountOutUsd.toFixed(2)}</small>}
           </div>
-          <div className="text-xs text-[color:var(--muted)]">at least {Number(quote.minAmountOut).toPrecision(6)} {quote.to.symbol}</div>
+          <div className="xc-sub">at least {fmt(quote.minAmountOut)} {quote.to.symbol}</div>
         </div>
-        <Copy label="Deposit address — send exactly the amount above" value={quote.deposit.address} />
-        {quote.deposit.memo && <Copy label="Memo (required)" value={quote.deposit.memo} />}
-        <ul className="xc-notes">
-          <li>Send before {new Date(quote.deposit.sendBefore).toLocaleString()}. Late or short deposits are refunded to your refund address.</li>
-          <li>Send from a wallet you control, not an exchange withdrawal — exchanges deduct a fee and the deposit arrives short.</li>
-          {fresh && <li>If your NEAR wallet says “account does not exist”, send 0.01 NEAR to the address first, then the {quote.deposit.asset}.</li>}
-          <li>Route: NEAR Intents — market makers compete; the best offer is locked in this quote. Includes a {quote.distributionFeeBps / 100}% service fee{quote.timeEstimateSec ? ` · usually done ~${quote.timeEstimateSec}s after the deposit` : ""}.</li>
-        </ul>
+
+        {at === 1 && !failed && (
+          <>
+            <div className="xc-deposit">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {qr && <img src={qr} alt={`QR code of the deposit address ${quote.deposit.address}`} className="xc-qr" width={132} height={132} />}
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <CopyRow label={`Deposit address on ${chainName(quote.deposit.chain)}: send exactly ${quote.deposit.amount} ${quote.deposit.asset}`} value={quote.deposit.address} />
+                {quote.deposit.memo && <CopyRow label="Memo (required)" value={quote.deposit.memo} />}
+                <span className="xc-sub">
+                  Send within <strong>{mm}:{String(ss).padStart(2, "0")}</strong>
+                </span>
+              </div>
+            </div>
+            {walletSend && !sent && (isConnected ? (
+              <button type="button" className="swap-cta" disabled={sending} onClick={sendFromWallet}>
+                {sending ? "Confirm in your wallet…" : `Send ${quote.deposit.amount} ${quote.deposit.asset} from my wallet`}
+              </button>
+            ) : (
+              <button type="button" className="xc-btn" onClick={() => setConnectOpen(true)}>
+                Connect a wallet to send from it, or send by QR / copy
+              </button>
+            ))}
+            {connectList}
+            {sendError && <div className="swap-alert swap-alert-danger">{sendError}</div>}
+            {sent && (
+              <div className="swap-alert swap-alert-success">
+                Sent.{" "}
+                {explorer ? (
+                  <a href={`${explorer}/tx/${sent}`} target="_blank" rel="noopener noreferrer" className="underline">View transaction</a>
+                ) : (
+                  <code className="break-all">{sent}</code>
+                )}{" "}
+                Waiting for NEAR Intents to see it.
+              </div>
+            )}
+          </>
+        )}
+
         {quote.tokenSafety && quote.tokenSafety.verdict !== "GO" && (
-          <div className="swap-alert swap-alert-warning">Token check: {quote.tokenSafety.verdict} — {quote.tokenSafety.reasons.join(" ")}</div>
+          <div className="swap-alert swap-alert-warning">Token check: {quote.tokenSafety.verdict}: {quote.tokenSafety.reasons.join(" ")}</div>
         )}
         <div className={`xc-status ${st === "SUCCESS" ? "is-done" : ""}`} aria-live="polite">
           <span className="xc-dot" aria-hidden="true" />
           <span>
-            <strong>{status?.status ?? "Waiting for your deposit…"}</strong>
+            <strong>{failed ? st : at === 1 ? (sent ? "Waiting for your deposit to arrive…" : "Waiting for your deposit…") : at === 3 ? "Done" : "Swapping…"}</strong>
             {status?.meaning && <> — {status.meaning}</>}
           </span>
           {status?.refunded && status.refunded !== "0" && <div className="w-full text-xs">Refunded {status.refunded}{status.refundReason ? ` (${status.refundReason})` : ""}</div>}
@@ -202,52 +516,87 @@ export default function SwapClient() {
             <div key={t} className="w-full break-all font-mono text-xs">{t}</div>
           ))}
         </div>
+        <ul className="xc-notes">
+          <li>Late or short deposits are refunded to your refund address.</li>
+          <li>Send from a wallet you control, not an exchange withdrawal: exchanges deduct a fee and the deposit arrives short.</li>
+          {fresh && <li>If your NEAR wallet says “account does not exist”, send 0.01 NEAR to the address first, then the {quote.deposit.asset}.</li>}
+          <li>
+            Route: NEAR Intents. Market makers compete; the best offer is locked in this quote. Includes a {quote.distributionFeeBps / 100}% service fee
+            {quote.timeEstimateSec ? ` · usually done ~${quote.timeEstimateSec}s after the deposit` : ""}.
+          </li>
+        </ul>
         <button type="button" onClick={reset} className="xc-btn self-start">{status?.done ? "New swap" : "Start over"}</button>
       </div>
     );
   }
 
+  const canQuote = validAmount(amount) && !same && !recipientProblem && !refundProblem && !busy;
+  const cta = busy
+    ? "Getting a deposit address…"
+    : !validAmount(amount)
+      ? "Enter an amount"
+      : same
+        ? "Pick two different assets"
+        : recipientProblem
+          ? `Enter your ${toChain.name} address`
+          : refundProblem
+            ? `Enter your ${fromChain.name} refund address`
+            : "Get deposit address";
+
   return (
     <form onSubmit={getQuote} className="flex flex-col gap-2">
-      <div className="swap-box">
-        <div className="swap-box-top"><span>You pay</span><span>{chainName(from)}</span></div>
-        <div className="swap-box-row">
-          <input className="swap-amount" inputMode="decimal" placeholder="0" aria-label="Amount to pay" value={amount} onChange={(e) => setAmount(e.target.value.replace(",", ".").replace(/[^\d.]/g, ""))} required />
-          <select className="xc-select" aria-label="Asset you pay" value={from} onChange={(e) => setFrom(e.target.value)}>
-            {ASSETS.map((a) => (
-              <option key={a.v} value={a.v}>{a.label}</option>
-            ))}
-          </select>
-        </div>
-      </div>
+      {head}
+      {connectList}
+      <Steps at={0} />
+      <Picker label="You pay" side={from} onChange={setFrom} sub={preview?.amountInUsd != null ? `≈ $${preview.amountInUsd.toFixed(2)}` : undefined}>
+        <input className="swap-amount" inputMode="decimal" placeholder="0" aria-label="Amount to pay" value={amount} onChange={(e) => setAmount(e.target.value.replace(",", ".").replace(/[^\d.]/g, ""))} />
+      </Picker>
       <div className="swap-flip-wrap">
-        <button type="button" className="swap-flip" aria-label="Switch pay and receive" onClick={() => { setFrom(to); setTo(from); }}>
+        <button
+          type="button"
+          className="swap-flip"
+          aria-label="Switch pay and receive"
+          onClick={() => {
+            setFrom(to);
+            setTo(from);
+            setRecipient(refundTo);
+            setRefundTo(recipient);
+            filled.current = { r: filled.current.f, f: filled.current.r };
+          }}
+        >
           <ArrowDown size={17} aria-hidden="true" />
         </button>
       </div>
-      <div className="swap-box">
-        <div className="swap-box-top"><span>You receive</span><span>{chainName(to)}</span></div>
-        <div className="swap-box-row">
-          <div className="swap-amount swap-amount-out">{sym(to)}</div>
-          <select className="xc-select" aria-label="Asset you receive" value={to} onChange={(e) => setTo(e.target.value)}>
-            {ASSETS.map((a) => (
-              <option key={a.v} value={a.v}>{a.label}</option>
-            ))}
-          </select>
+      <Picker
+        label="You receive"
+        side={to}
+        onChange={setTo}
+        sub={
+          previewError ? (
+            <span className="xc-bad">{previewError}</span>
+          ) : preview ? (
+            <>
+              {preview.amountOutUsd != null && <>≈ ${preview.amountOutUsd.toFixed(2)} · </>}
+              {preview.costPct != null && <>fees &amp; price impact {preview.costPct}% · </>}
+              {preview.timeEstimateSec ? `~${preview.timeEstimateSec}s` : "about a minute"}
+            </>
+          ) : undefined
+        }
+      >
+        <div className={`swap-amount swap-amount-out ${previewing ? "opacity-50" : ""}`} aria-live="polite">
+          {preview ? fmt(preview.amountOut) : previewing ? "…" : "0"}
         </div>
-      </div>
-      <label className="xc-field">
-        <span>Receive at — your address on {chainName(to)}</span>
-        <input placeholder="alice.near · 0x… · bc1… · base58" value={recipient} onChange={(e) => setRecipient(e.target.value.trim())} required />
-      </label>
-      <label className="xc-field">
-        <span>Refund to — your address on {chainName(from)}</span>
-        <input placeholder="used only if the swap cannot complete" value={refundTo} onChange={(e) => setRefundTo(e.target.value.trim())} required />
-      </label>
+      </Picker>
+      {preview && preview.costPct !== null && preview.costPct > 3 && (
+        <div className="swap-alert swap-alert-warning">High cost: {preview.costPct}% of the value goes to fees and price impact at this size.</div>
+      )}
+      <AddressField label="Receive at" chain={toChain} value={recipient} onChange={setRecipient} wallet={isConnected ? address : undefined} />
+      <AddressField label="Refund to" chain={fromChain} value={refundTo} onChange={setRefundTo} wallet={isConnected ? address : undefined} />
       {error && <div className="swap-alert swap-alert-danger">{error}</div>}
-      <button disabled={busy} className="swap-cta">
-        {busy ? "Getting a quote…" : "Get deposit address"}
+      <button disabled={!canQuote} className="swap-cta">
+        {cta}
       </button>
+      <p className="xc-sub text-center">Nothing to approve: you get a one-time address and send to it. Refunded automatically if the swap cannot complete.</p>
     </form>
   );
 }
