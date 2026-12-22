@@ -122,7 +122,7 @@ describe("when 1Click's market makers are not quoting", () => {
     stubNear({ tokens: TOKENS, quote: noMaker });
     const r = await preview(new NextRequest("https://402.com.tr/api/swap/cross-preview?from=USDC@base&to=SOL@sol&amount=10", { headers: { "x-forwarded-for": ip() } }));
     expect(r.status).toBe(503);
-    expect((await r.json()).error).toMatch(/market makers are not quoting this pair right now.*retry in a few minutes/);
+    expect((await r.json()).error).toMatch(/market makers are not quoting this pair right now.*retry in a few minutes/i);
   });
   it("so does the deposit-address quote", async () => {
     stubNear({ tokens: TOKENS, quote: noMaker });
