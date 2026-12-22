@@ -146,8 +146,8 @@ export async function nearSwap(params: Record<string, string>) {
   return {
     chain: "near-intents" as const,
     checkedAt: new Date().toISOString(),
-    from: { assetId: from.assetId, symbol: from.symbol, chain: from.blockchain },
-    to: { assetId: to.assetId, symbol: to.symbol, chain: to.blockchain },
+    from: { assetId: from.assetId, symbol: from.symbol, chain: from.blockchain, contract: from.contractAddress ?? null, decimals: from.decimals },
+    to: { assetId: to.assetId, symbol: to.symbol, chain: to.blockchain, contract: to.contractAddress ?? null, decimals: to.decimals },
     deposit: {
       address: q.depositAddress,
       memo: q.depositMemo ?? null,

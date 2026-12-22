@@ -48,6 +48,13 @@ export default function SwapTabs() {
     if (c) setNetKey(c.toLowerCase());
   }, []);
   const net = nets.find((n) => n.key === netKey) ?? BASE_NET;
+  // The page's headline follows the tab (CSS reads this attribute; see .swap-v-* in globals.css).
+  useEffect(() => {
+    document.documentElement.dataset.swapTab = tab;
+    return () => {
+      delete document.documentElement.dataset.swapTab;
+    };
+  }, [tab]);
   return (
     <div className="flex w-full flex-col gap-3">
       <div className="swap-tabs" role="tablist" aria-label="Swap type">
@@ -85,9 +92,11 @@ export default function SwapTabs() {
           <StockSwapClient />
         </Providers>
       ) : (
-        <div className="swap-card">
-          <SwapClient />
-        </div>
+        <Providers>
+          <div className="swap-card">
+            <SwapClient />
+          </div>
+        </Providers>
       )}
     </div>
   );

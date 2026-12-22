@@ -1,3 +1,5 @@
+import { crossAsset } from "./cross-chain-page";
+
 /**
  * What the /swap page offers. The page's free quote routes accept only these,
  * so they serve the page and are not a free copy of the paid base-swap and
@@ -36,7 +38,8 @@ const BASE_SET = lower(BASE_PAGE_TOKENS);
 const NEAR_SET = lower(NEAR_PAGE_ASSETS.map((a) => a.v));
 
 export const onBasePage = (t: string | null | undefined) => BASE_SET.has((t || "").trim().toLowerCase());
-export const onNearPage = (t: string | null | undefined) => NEAR_SET.has((t || "").trim().toLowerCase());
+/** The cross-chain tab's assets: the old short list, or any chain/token of CROSS_CHAINS. */
+export const onNearPage = (t: string | null | undefined) => NEAR_SET.has((t || "").trim().toLowerCase()) || crossAsset(t) !== null;
 
 /** Quotes the free page routes hand out per day in total, across all callers. */
 export const PAGE_QUOTES_PER_DAY = 2000;
