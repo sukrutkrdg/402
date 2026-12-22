@@ -20,16 +20,39 @@ import "server-only";
 const LIFI = "https://li.quest/v1/quote";
 
 /** Chains an agent is likely to bridge between, name → id. Numeric ids pass through. */
-export const CHAINS: Record<string, number> = { ethereum: 1, eth: 1, mainnet: 1, base: 8453, arbitrum: 42161, arb: 42161, optimism: 10, op: 10, polygon: 137, matic: 137 };
-/** Decimals for the assets worth bridging by symbol. Raw addresses need amountUnits. */
-const DECIMALS: Record<string, number> = { USDC: 6, USDT: 6, ETH: 18, WETH: 18, DAI: 18 };
+export const CHAINS: Record<string, number> = {
+  ethereum: 1, eth: 1, mainnet: 1, base: 8453, arbitrum: 42161, arb: 42161, optimism: 10, op: 10, polygon: 137, matic: 137,
+  bsc: 56, bnb: 56, avalanche: 43114, avax: 43114, linea: 59144, unichain: 130, sonic: 146, scroll: 534352,
+  berachain: 80094, bera: 80094, worldchain: 480, world: 480,
+};
+const CHAIN_NAMES = "base, arbitrum, ethereum, optimism, bsc, polygon, avalanche, linea, unichain, sonic, scroll, berachain, worldchain";
+/** The symbols worth bridging by name. Raw addresses need amountUnits. */
+const SYMBOLS = new Set(["USDC", "USDT", "ETH", "WETH", "DAI"]);
+
+/**
+ * A symbol's decimals ON THE SOURCE CHAIN, from LiFi's token list. They differ by
+ * chain (USDC and USDT are 18 on BNB Chain, 6 elsewhere), so a fixed table would
+ * quote 10^12 times the amount asked on one chain or the other.
+ */
+async function decimalsOn(chain: number, symbol: string): Promise<number> {
+  let res: Response;
+  try {
+    res = await fetch(`https://li.quest/v1/token?chain=${chain}&token=${encodeURIComponent(symbol)}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10000) });
+  } catch {
+    throw new Error("Bridge router unreachable (LiFi) — not charged, retry shortly.");
+  }
+  const t = (await res.json().catch(() => ({}))) as { decimals?: number; symbol?: string };
+  if (res.status >= 500) throw new Error(`Bridge router unavailable (LiFi ${res.status}) — not charged, retry shortly.`);
+  if (!res.ok || typeof t.decimals !== "number") throw new Error(`${symbol} is not a token LiFi knows on chain ${chain}. Pass a 0x address + amountUnits instead.`);
+  return t.decimals;
+}
 
 function chainId(raw: string, label: string): number {
   const s = (raw || "").trim().toLowerCase();
-  if (!s) throw new Error(`${label} chain is required (e.g. base, arbitrum, optimism, polygon, ethereum)`);
+  if (!s) throw new Error(`${label} chain is required (e.g. ${CHAIN_NAMES})`);
   if (/^\d+$/.test(s)) return Number(s);
   const id = CHAINS[s];
-  if (!id) throw new Error(`Unknown ${label} chain "${raw}". Use base, arbitrum, optimism, polygon, ethereum, or a numeric chain id.`);
+  if (!id) throw new Error(`Unknown ${label} chain "${raw}". Use ${CHAIN_NAMES}, or a numeric chain id.`);
   return id;
 }
 
@@ -49,10 +72,11 @@ export async function bridgeRoute(params: Record<string, string>) {
     fromAmount = (params.amountUnits || "").trim();
     if (!/^\d+$/.test(fromAmount)) throw new Error("For a raw token address, pass amountUnits (smallest units, integer). For USDC/USDT/ETH/WETH/DAI use amount + the symbol.");
   } else {
-    const dec = DECIMALS[symbol as string];
-    if (dec === undefined) throw new Error(`Unsupported symbol "${tokenRaw}". Supported: ${Object.keys(DECIMALS).join(", ")}, or pass a 0x address + amountUnits.`);
+    if (!SYMBOLS.has(symbol as string)) throw new Error(`Unsupported symbol "${tokenRaw}". Supported: ${[...SYMBOLS].join(", ")}, or pass a 0x address + amountUnits.`);
     const amt = (params.amount || "").trim();
     if (!/^\d*\.?\d+$/.test(amt)) throw new Error("Provide amount (e.g. 100) of the token to bridge.");
+    const dec = await decimalsOn(fromChain, symbol as string);
+    if ((amt.split(".")[1] ?? "").replace(/0+$/, "").length > dec) throw new Error(`amount has more than ${dec} decimals, the most ${symbol} allows on this chain.`);
     const [whole, frac = ""] = amt.split(".");
     fromAmount = (BigInt(whole || "0") * 10n ** BigInt(dec) + BigInt((frac + "0".repeat(dec)).slice(0, dec) || "0")).toString();
   }
