@@ -19,6 +19,7 @@ import QRCode from "qrcode";
 import { erc20Abi, formatUnits, parseUnits } from "viem";
 import { gasReserve } from "@/lib/amount-presets";
 import AmountPresets from "./AmountPresets";
+import RecentSwaps, { remember } from "./RecentSwaps";
 import { useAccount, useBalance, useConnect, useDisconnect, useReadContract, useSendTransaction, useSwitchChain, useWriteContract } from "wagmi";
 import { CROSS_CHAINS, addressHint, addressProblem, crossAsset, crossParam, type CrossChain } from "@/lib/cross-chain-page";
 import { SWAP_CHAINS } from "../app/wagmi-config";
@@ -363,6 +364,7 @@ export default function SwapClient() {
       const q = { ...(j as Quote), fromParam };
       setNow(Date.now());
       setQuote(q);
+      remember({ address: q.deposit.address, send: `${q.deposit.amount} ${q.deposit.asset} on ${chainName(q.deposit.chain)}`, receive: `${q.to.symbol} on ${chainName(q.to.chain)}`, toChain: q.to.chain, at: Date.now() });
       try {
         localStorage.setItem(KEY, JSON.stringify(q));
       } catch {
@@ -461,8 +463,10 @@ export default function SwapClient() {
     const failed = st === "REFUNDED" || st === "FAILED";
     const at: 0 | 1 | 2 | 3 = st === "SUCCESS" ? 3 : st === "PROCESSING" || st === "KNOWN_DEPOSIT_TX" ? 2 : 1;
     const left = Math.max(0, Date.parse(quote.deposit.sendBefore) - now);
-    const mm = Math.floor(left / 60_000);
+    const hh = Math.floor(left / 3_600_000);
+    const mm = Math.floor((left % 3_600_000) / 60_000);
     const ss = Math.floor((left % 60_000) / 1000);
+    const leftText = hh > 0 ? `${hh}h ${mm}m` : `${mm}:${String(ss).padStart(2, "0")}`;
     const explorer = walletSend ? SWAP_CHAINS.find((c) => c.id === walletSend.chainId)?.blockExplorers?.default.url : undefined;
     return (
       <div className="flex flex-col gap-3">
@@ -490,7 +494,7 @@ export default function SwapClient() {
                 <CopyRow label={`Deposit address on ${chainName(quote.deposit.chain)}: send exactly ${quote.deposit.amount} ${quote.deposit.asset}`} value={quote.deposit.address} />
                 {quote.deposit.memo && <CopyRow label="Memo (required)" value={quote.deposit.memo} />}
                 <span className="xc-sub">
-                  Send within <strong>{mm}:{String(ss).padStart(2, "0")}</strong>
+                  Send within <strong>{leftText}</strong>
                 </span>
               </div>
             </div>
@@ -542,7 +546,12 @@ export default function SwapClient() {
             {quote.timeEstimateSec ? ` · usually done ~${quote.timeEstimateSec}s after the deposit` : ""}.
           </li>
         </ul>
-        <button type="button" onClick={reset} className="xc-btn self-start">{status?.done ? "New swap" : "Start over"}</button>
+        {at === 2 && !failed ? (
+          <div className="xc-sub">Your deposit arrived and the swap is running: keep this page open, or come back later — it is listed under your recent swaps.</div>
+        ) : (
+          <button type="button" onClick={reset} className="xc-btn self-start">{status?.done ? "New swap" : "Start over"}</button>
+        )}
+        <RecentSwaps exclude={quote.deposit.address} />
       </div>
     );
   }
@@ -631,6 +640,7 @@ export default function SwapClient() {
         {cta}
       </button>
       <p className="xc-sub text-center">Nothing to approve: you get a one-time address and send to it. Refunded automatically if the swap cannot complete.</p>
+      <RecentSwaps />
     </form>
   );
 }
