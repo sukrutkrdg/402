@@ -34,7 +34,7 @@ export const SOLANA_SERVICES: ServiceDef[] = [
     params: [
       { name: "sell", label: "Token you sell (SOL, USDC, USDT or a mint)", placeholder: "USDC", required: true },
       { name: "buy", label: "Token you buy (SOL, USDC, USDT or a mint)", placeholder: "SOL", required: true },
-      { name: "amount", label: "Amount you sell", placeholder: "10", required: true },
+      { name: "amount", label: "Amount you sell, in whole tokens (10 = 10 USDC, not base units)", placeholder: "10", required: true },
       { name: "taker", label: "Your Solana wallet (signs the swap)", placeholder: "base58 address", required: true },
       { name: "minVerdict", label: "Weakest verdict you accept (default CAUTION)", placeholder: "SAFE | CAUTION | UNKNOWN" },
       { name: "maxTradeUsd", label: "Largest trade in USD (optional)", placeholder: "500" },
