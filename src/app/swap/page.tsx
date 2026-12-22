@@ -7,12 +7,12 @@ export const metadata = pageMetadata({
   path: "/swap",
   title: "Swap — x402 Bazaar",
   description:
-    "Swap on Base at the best DEX price with the route shown before you sign, buy or sell Coinbase tokenized stocks checked first (non-US only), or swap across NEAR, Base, Ethereum, Solana, Bitcoin and more through NEAR Intents. Funds never pass through us.",
+    "Swap on Base, Arbitrum, Ethereum and 10 more EVM chains at the best DEX price with the route shown before you sign, buy or sell Coinbase tokenized stocks checked first (non-US only), or swap across NEAR, Base, Ethereum, Solana, Bitcoin and more through NEAR Intents. Funds never pass through us.",
 });
 
 const POINTS = [
   { icon: Route, title: "Best route on Base", text: "Every quote is split across Base DEXes for the most output at your size. You see the route and every fee before you sign." },
-  { icon: ShieldCheck, title: "Honeypots refused", text: "Here you trade Base majors. Through the API any other token is checked first, and one that cannot be sold again is refused before a quote." },
+  { icon: ShieldCheck, title: "Honeypots refused", text: "Pick a chain: its majors swap directly, and a pasted token address gets a token verdict first. AVOID or UNKNOWN is refused before a quote." },
   { icon: Wallet, title: "Your wallet, your keys", text: "Funds never pass through us. You approve the exact amount and sign the swap yourself." },
   { icon: LineChart, title: "Tokenized stocks & ETFs, checked", text: "Buy or sell Coinbase stocks and iShares ETFs (NVDA, IVV, IQQ…) on Base: the stock, its price against Chainlink and the transaction are checked before you sign. Non-US only." },
   { icon: Globe2, title: "Across chains too", text: "NEAR, Ethereum, Solana, Bitcoin and more through NEAR Intents, usually within a minute." },
@@ -29,7 +29,7 @@ export default function SwapPage() {
             <br />
             <span className="swap-hero-accent">Every fee shown before you sign.</span>
           </h1>
-          <p>The best route across Base DEXes, priced live as you type. The same engine agents call over x402, here in your own wallet.</p>
+          <p>The best route across Base DEXes, priced live as you type. The same engine agents call over x402, here in your own wallet. Also on Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche and more: pick the chain above the card.</p>
           <p className="swap-routing">
             Routing by 0x +{" "}
             <a href="https://dex.lcx.com" target="_blank" rel="noopener noreferrer">LCX Liberty DEX</a>
