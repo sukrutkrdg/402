@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { verdictArt, type VerdictName } from "@/lib/brand-art";
+import { cardSignatureOk } from "@/lib/verdict-card";
 
 /**
  * 1200×630 shareable token-verdict card. A pure renderer: it draws the verdict
@@ -14,7 +15,9 @@ export const dynamic = "force-dynamic";
 const VERDICTS: VerdictName[] = ["SAFE", "CAUTION", "AVOID", "UNKNOWN"];
 
 export function GET(req: Request) {
-  const q = new URL(req.url).searchParams;
+  const url = new URL(req.url).searchParams;
+  // Only a card we signed draws a token, a verdict or text; anything else is the product card.
+  const q = cardSignatureOk(url) ? url : new URLSearchParams();
   const vRaw = (q.get("v") || "SAFE").toUpperCase();
   const verdict = (VERDICTS.includes(vRaw as VerdictName) ? vRaw : "SAFE") as VerdictName;
 

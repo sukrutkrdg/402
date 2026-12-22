@@ -40,7 +40,7 @@ import { ESTABLISHED_LIQUIDITY_USD } from "./established";
 import { clankerTokenAudit } from "./clanker-audit";
 import { knownIssuer, type KnownIssuer } from "./known-issuers";
 import { goPlusSecurity, dexTokenPairs } from "./upstream-cache";
-import { baseSwap } from "./base-swap";
+import type { baseSwap } from "./base-swap";
 
 export type GateOut = Awaited<ReturnType<typeof preTradeGate>>;
 export type B20GateOut = Awaited<ReturnType<typeof b20Gate>>;
@@ -446,7 +446,10 @@ export async function preTradeBundle(params: Record<string, string>) {
         };
       } else {
         try {
-          const swap = await baseSwap({ sell, buy: address, amount, taker, ...(params.slippage ? { slippage: params.slippage } : {}) });
+          // Same transaction guard as base-swap / safe-swap: a route that fails it is refused, never handed out.
+          // (Dynamic import: safe-swap → token-verdict → this file would otherwise be a cycle.)
+          const { guardedBaseSwap } = await import("./safe-swap");
+          const swap = await guardedBaseSwap({ sell, buy: address, amount, taker, ...(params.slippage ? { slippage: params.slippage } : {}) });
           execution = {
             ready: true,
             reason: `ready-to-sign buy of ${swap.buy.symbol} for ${amount} ${swap.sell.symbol} — sign from ${taker} (sized from ${sizedFrom})`,

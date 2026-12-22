@@ -6,6 +6,7 @@
  * false SAFE. Isolated: nothing in Base/NEAR/Solana imports this. Not advice.
  */
 import "server-only";
+import { signedCardUrl } from "./verdict-card";
 import { getAddress } from "viem";
 import { getSiteUrl } from "./config";
 import { evmTokenSecurity, type ArbSecurity } from "./arbitrum/token-security";
@@ -75,7 +76,7 @@ export async function arbTokenVerdict(params: Record<string, string>) {
 export async function evmTokenVerdict(chain: EvmTokenChain, params: Record<string, string>) {
   const address = addressOf(params, chain);
   const s = await evmTokenSecurity(chain.goplusId, address);
-  if (!s) return { ...unverified(address, { verdict: "UNKNOWN", confidence: "low", headline: HEADLINE.UNKNOWN, reasons: ["GoPlus gave no honeypot simulation for this token this call (it often has none for upgradeable proxies) — treat as UNVERIFIED, not safe."], recommendedMaxSizeUsd: null, detail: {} }, chain), card: `${address.slice(0, 6)}…${address.slice(-4)} → UNKNOWN`, cardUrl: `${getSiteUrl()}/brand/verdict?v=UNKNOWN&addr=${address}` };
+  if (!s) return { ...unverified(address, { verdict: "UNKNOWN", confidence: "low", headline: HEADLINE.UNKNOWN, reasons: ["GoPlus gave no honeypot simulation for this token this call (it often has none for upgradeable proxies) — treat as UNVERIFIED, not safe."], recommendedMaxSizeUsd: null, detail: {} }, chain), card: `${address.slice(0, 6)}…${address.slice(-4)} → UNKNOWN`, cardUrl: signedCardUrl({ v: "UNKNOWN", addr: address }) };
 
   const { avoid, caution, positives } = assess(s);
   const verdict: Verdict = avoid.length ? "AVOID" : caution.length ? "CAUTION" : "SAFE";
@@ -84,7 +85,7 @@ export async function evmTokenVerdict(chain: EvmTokenChain, params: Record<strin
   const recommendedMaxSizeUsd = verdict === "AVOID" ? 0 : null;
   const short = `${address.slice(0, 6)}…${address.slice(-4)}`;
   const card = `${short} → ${verdict} (${confidence} confidence). ${reasons[0] ?? ""}`;
-  const cardUrl = `${getSiteUrl()}/brand/verdict?v=${verdict}&addr=${address}&conf=${confidence}&reason=${encodeURIComponent(reasons[0] ?? "")}`;
+  const cardUrl = signedCardUrl({ v: verdict, addr: address, conf: confidence, reason: reasons[0] });
 
   return {
     address,

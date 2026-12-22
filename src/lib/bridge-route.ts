@@ -82,7 +82,10 @@ export async function bridgeRoute(params: Record<string, string>) {
   }
 
   const fromToken = isAddr ? tokenRaw : (symbol as string);
-  const toToken = (params.toToken || fromToken).trim(); // same asset both sides by default
+  // Same asset both sides by default, but only by SYMBOL: a raw address is a different
+  // (or attacker-deployable) contract on the destination chain.
+  const toToken = (params.toToken || (isAddr ? "" : fromToken)).trim();
+  if (!toToken) throw new Error("toToken is required when the token is given as an address — the same address on another chain is a different contract");
   const fromAddress = /^0x[0-9a-fA-F]{40}$/.test((params.fromAddress || params.from_addr || "").trim())
     ? (params.fromAddress || params.from_addr).trim()
     : "0x0000000000000000000000000000000000000001"; // placeholder → quote only; re-quote to execute

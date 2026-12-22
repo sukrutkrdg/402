@@ -14,6 +14,7 @@
  */
 
 import "server-only";
+import { signedCardUrl } from "./verdict-card";
 import { getAddress } from "viem";
 import { preTradeBundle } from "./pre-trade-bundle";
 import { getSiteUrl } from "./config";
@@ -58,9 +59,7 @@ export async function tokenVerdict(params: Record<string, string>) {
 
   // A link to the shareable PNG of THIS verdict. The card route is a pure
   // renderer (it draws these params, never recomputes), so linking it is free.
-  const cardUrl =
-    `${getSiteUrl()}/brand/verdict?v=${verdict}&addr=${address}&conf=${confidence}` +
-    `&size=${recommendedMaxSizeUsd ?? ""}&reason=${encodeURIComponent(reasons[0] ?? "")}`;
+  const cardUrl = signedCardUrl({ v: verdict, addr: address, conf: confidence, size: recommendedMaxSizeUsd, reason: reasons[0] });
 
   return {
     address,

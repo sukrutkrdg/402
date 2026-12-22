@@ -36,7 +36,8 @@ const USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
 export const NATIVE = "0x0000000000000000000000000000000000000000";
 /** Chainlink ETH / USD on Base: prices an ETH-funded buy against the stock's reference. */
 const ETH_USD_FEED = "0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70";
-const ETH_FEED_MAX_AGE_S = 2 * 3600;
+// Chainlink ETH/USD on Base updates at least every 20 min (heartbeat); an hour old means it stalled.
+const ETH_FEED_MAX_AGE_S = 3600;
 const feedAbi = parseAbi(["function latestRoundData() view returns (uint80, int256, uint256, uint256, uint80)"]);
 
 /** ETH/USD from Chainlink on Base, or null when unreadable or stale. */
@@ -265,7 +266,7 @@ export async function stockSafeSwap(params: Record<string, string>) {
   // 1. The stock and the reference, in parallel.
   const [{ fair, reference }, eth] = await Promise.all([stockReference(stock.token), payEth ? ethUsd() : Promise.resolve(null)]);
   const ref = reference?.price ?? null;
-  if (payEth) checks.push({ rule: "ETH/USD from Chainlink, fresh", ok: eth !== null, detail: eth ? `$${eth.price.toFixed(2)}, ${Math.round(eth.ageSec / 60)} min old` : "Chainlink ETH / USD unreadable or older than 2 h" });
+  if (payEth) checks.push({ rule: "ETH/USD from Chainlink, fresh", ok: eth !== null, detail: eth ? `$${eth.price.toFixed(2)}, ${Math.round(eth.ageSec / 60)} min old` : "Chainlink ETH / USD unreadable or older than 1 h" });
   // What the buy spends, in USD: USDC as is, ETH at Chainlink's price.
   const payUsd = side === "buy" ? (payEth ? (eth ? Number(amount) * eth.price : null) : Number(amount)) : null;
   const usdGuess = side === "buy" ? payUsd : ref ? Number(amount) * ref : null;
