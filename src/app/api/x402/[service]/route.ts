@@ -18,6 +18,7 @@ import { declareDiscoveryExtension } from "@x402/extensions/bazaar";
 import { getResourceServer, facilitatorSupportsSolana } from "@/lib/x402-server";
 import { getService } from "@/lib/services";
 import { NETWORK, ALL_NETWORKS, getConfig, getSiteUrl, SOLANA_NETWORK, getSolanaPayTo } from "@/lib/config";
+import { isPolicySwapService, POLICY_REFUSED_SWAPS, POLICY_SAFE_SWAP_PATHS } from "@/lib/swap-services";
 import { consumeFree } from "@/lib/free-tier";
 import { toPreview } from "@/lib/preview";
 import { clientIp, rateLimitKv } from "@/lib/rate-limit";
@@ -322,14 +323,9 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
     // its owner's rules merged in (stricter side wins). Checked before the debit,
     // so a refused call is never charged. Fails closed if the policy cannot be read.
     let boundPolicy: SwapPolicy | null = null;
-    const isSwapService =
-      service.id === "safe-swap" ||
-      service.id === "sol-safe-swap" ||
-      service.id === "arb-safe-swap" ||
-      service.id === "base-swap" ||
-      service.id === "base-swap-validity" ||
-      service.id === "stock-safe-swap" ||
-      (service.id === "pre-trade-bundle" && Boolean(paramsFrom(req, service).taker));
+    // Every safe-swap, the table-built EVM chains included (swap-services.ts): one missing
+    // from the list would run without the owner's rules.
+    const isSwapService = isPolicySwapService(service.id, service.id === "pre-trade-bundle" && Boolean(paramsFrom(req, service).taker));
     if (isSwapService) {
       try {
         boundPolicy = await childSwapPolicy(creditToken);
@@ -339,10 +335,10 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
           { status: 503 },
         );
       }
-      if (boundPolicy && (service.id === "base-swap" || service.id === "base-swap-validity" || service.id === "pre-trade-bundle" || service.id === "stock-safe-swap")) {
+      if (boundPolicy && POLICY_REFUSED_SWAPS.has(service.id)) {
         return NextResponse.json(
           {
-            error: "This fleet token has a swap policy set by its owner: swap through /api/x402/safe-swap, /api/x402/arb-safe-swap, or /api/x402/sol-safe-swap, which enforce it.",
+            error: `This fleet token has a swap policy set by its owner: swap through one of ${POLICY_SAFE_SWAP_PATHS()}, which enforce it.`,
             reason: "swap_policy",
             service: service.id,
             charged: false,

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { relatedFor } from "@/lib/related";
+import { evmTableServices } from "./helpers/evm-table";
 
 /**
  * Read the catalogue from source rather than importing SERVICES: the module
@@ -22,6 +23,7 @@ function catalogue(): Map<string, { price: string; hidden: boolean }> {
       out.set(id, { price, hidden: /^\s*hidden:\s*true/m.test(body) });
     }
   }
+  for (const t of evmTableServices()) out.set(t.id, { price: t.price, hidden: t.hidden });
   return out;
 }
 

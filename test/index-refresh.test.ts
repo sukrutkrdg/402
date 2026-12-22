@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { evmTableServices } from "./helpers/evm-table";
 import { readFileSync, readdirSync } from "node:fs";
 import { exampleInputFor } from "../src/lib/discovery-examples";
 import { priceCents } from "../src/lib/price";
@@ -41,6 +42,8 @@ function services(): { id: string; category: string; price: string; params: { na
       out.push({ id, category, price, params });
     }
   }
+  // The table-built EVM arm (catalog/evm.ts) has no literal entries to parse.
+  for (const t of evmTableServices()) if (!t.hidden) out.push(t);
   return out;
 }
 
@@ -133,8 +136,10 @@ describe("index refresh spends inside a ceiling", () => {
     // $8.86 since 2026-12-16 with safe-swap ($0.04) and sol-safe-swap ($0.04): check, then swap.
     // $8.92 since 2026-12-18 with stock-safe-swap ($0.05): check, then trade a Coinbase tokenized stock.
     // $8.96 since 2026-12-18 with arb-safe-swap ($0.04): safe-swap on Arbitrum (0x + LCX Liberty DEX).
+    // $9.24 since 2026-12-22 with the EVM chain table: eth-/op-/bsc-/polygon- token-verdict ($0.03)
+    // and safe-swap ($0.04) — safe-swap on Ethereum, Optimism, BNB Chain and Polygon.
     // Raise it only for a listed service, never to absorb drift.
-    expect(total / 100, `worst-case cycle is $${(total / 100).toFixed(2)}`).toBeLessThan(8.99);
+    expect(total / 100, `worst-case cycle is ${(total / 100).toFixed(2)}`).toBeLessThan(9.27);
     // And the daily cap must be able to clear that inside one 21-day cycle, or
     // the refresh silently falls behind the window it exists to stay inside.
     const capCents = Number(cron.match(/MAX_SPEND_CENTS = (\d+)/)?.[1]);

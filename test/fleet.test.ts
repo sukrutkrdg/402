@@ -471,7 +471,7 @@ describe("HTTP endpoints", () => {
       method: init.method ?? "GET",
       headers: {
         "content-type": "application/json",
-        "cf-connecting-ip": init.ip ?? `10.9.0.${++ipN}`,
+        "x-vercel-forwarded-for": init.ip ?? `10.9.0.${++ipN}`,
         ...(init.token ? { "x-credit-token": init.token } : {}),
       },
       ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
@@ -620,7 +620,7 @@ describe("swap policy bound to a child", () => {
   const req = (url: string, init: { method?: string; token?: string; body?: unknown } = {}) =>
     new NextRequest(`https://402.com.tr${url}`, {
       method: init.method ?? "GET",
-      headers: { "content-type": "application/json", "cf-connecting-ip": `10.8.0.${++ipN}`, ...(init.token ? { "x-credit-token": init.token } : {}) },
+      headers: { "content-type": "application/json", "x-vercel-forwarded-for": `10.8.0.${++ipN}`, ...(init.token ? { "x-credit-token": init.token } : {}) },
       ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
     });
 
