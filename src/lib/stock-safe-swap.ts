@@ -24,7 +24,7 @@
  */
 
 import "server-only";
-import { createPublicClient, erc20Abi, getAddress, type Address } from "viem";
+import { createPublicClient, erc20Abi, getAddress, parseAbi, type Address } from "viem";
 import { base } from "viem/chains";
 import { baseTransport } from "./base-transport";
 import { preTradeGate } from "./gate";
@@ -32,6 +32,25 @@ import { findStockBySymbol, type TokenizedStock } from "./tokenized-stocks";
 import { quoteDecision, stockReference } from "./stock-quote-check";
 
 const USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+/** LiFi's address for the chain's native coin (ETH on Base). */
+export const NATIVE = "0x0000000000000000000000000000000000000000";
+/** Chainlink ETH / USD on Base: prices an ETH-funded buy against the stock's reference. */
+const ETH_USD_FEED = "0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70";
+const ETH_FEED_MAX_AGE_S = 2 * 3600;
+const feedAbi = parseAbi(["function latestRoundData() view returns (uint80, int256, uint256, uint256, uint80)"]);
+
+/** ETH/USD from Chainlink on Base, or null when unreadable or stale. */
+export async function ethUsd(): Promise<{ price: number; ageSec: number } | null> {
+  try {
+    const c = createPublicClient({ chain: base, transport: baseTransport(6000) });
+    const r = await c.readContract({ address: ETH_USD_FEED, abi: feedAbi, functionName: "latestRoundData" });
+    const price = Number(r[1]) / 1e8;
+    const ageSec = Math.floor(Date.now() / 1000) - Number(r[3]);
+    return price > 0 && ageSec <= ETH_FEED_MAX_AGE_S ? { price, ageSec } : null;
+  } catch {
+    return null;
+  }
+}
 /** LiFi's Diamond on Base: the only contract a stock swap may target or be approved for. */
 export const LIFI_DIAMOND = "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae";
 /** Each stock token's decimals, read from the token itself (all 8 so far), cached per instance. */
@@ -145,7 +164,9 @@ export function guardLifiTransaction(q: LifiTx, want: { sellToken: string; buyTo
       ok: lc(q.estimate?.approvalAddress) === LIFI_DIAMOND,
       detail: `approval spender ${q.estimate?.approvalAddress ?? "none given"}`,
     },
-    { rule: "no ETH sent", ok: value === 0n, detail: `value ${tx.value ?? "0"} wei` },
+    lc(want.sellToken) === NATIVE
+      ? { rule: "sends exactly the ETH sold", ok: value.toString() === want.amountBaseUnits, detail: `value ${value} wei` }
+      : { rule: "no ETH sent", ok: value === 0n, detail: `value ${tx.value ?? "0"} wei` },
     {
       rule: "sells exactly the amount asked",
       ok: lc(q.action?.fromToken?.address) === lc(want.sellToken) && q.action?.fromAmount === want.amountBaseUnits,
@@ -185,6 +206,7 @@ async function lifiTx(from: string, to: string, amountBaseUnits: string, taker: 
 async function walletState(token: string, taker: Address, need: bigint) {
   try {
     const c = createPublicClient({ chain: base, transport: baseTransport(6000) });
+    if (token === NATIVE) return { enough: (await c.getBalance({ address: taker })) >= need, approved: true };
     const [bal, allowance] = await Promise.all([
       c.readContract({ address: getAddress(token), abi: erc20Abi, functionName: "balanceOf", args: [taker] }),
       c.readContract({ address: getAddress(token), abi: erc20Abi, functionName: "allowance", args: [taker, getAddress(LIFI_DIAMOND)] }),
@@ -200,12 +222,19 @@ export async function stockSafeSwap(params: Record<string, string>) {
   const buy = (params.buy || "").trim();
   const amount = (params.amount || "").trim();
   const taker = (params.taker || "").trim();
-  if (!sell || !buy) throw new Error("sell and buy are required: one is USDC, the other a Coinbase stock (NVDA, NVDAc or its 0x address)");
+  if (!sell || !buy) throw new Error("sell and buy are required: one is USDC (or ETH when buying), the other a Coinbase stock (NVDA, NVDAc or its 0x address)");
   if (!/^\d*\.?\d+$/.test(amount) || Number(amount) <= 0) throw new Error("amount must be a positive number of the token you sell, e.g. 100");
   if (!/^0x[0-9a-fA-F]{40}$/.test(taker)) throw new Error("taker is required: the 0x… wallet that will sign and send the swap");
   const isUsdc = (t: string) => t.toUpperCase() === "USDC" || t.toLowerCase() === USDC;
-  if (isUsdc(sell) === isUsdc(buy)) throw new Error("one side must be USDC and the other a Coinbase tokenized stock");
-  const side: "buy" | "sell" = isUsdc(sell) ? "buy" : "sell";
+  const isEth = (t: string) => t.toUpperCase() === "ETH" || t.toLowerCase() === NATIVE || t.toLowerCase() === "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+  if (isEth(buy)) throw new Error("selling a stock pays out USDC: set buy=USDC");
+  const payEth = isEth(sell);
+  const payStable = isUsdc(sell) || payEth;
+  if (payStable === isUsdc(buy)) throw new Error("one side must be USDC (or ETH when buying) and the other a Coinbase tokenized stock");
+  const side: "buy" | "sell" = payStable ? "buy" : "sell";
+  const payToken = payEth ? NATIVE : USDC;
+  const payDecimals = payEth ? 18 : 6;
+  const paySym = payEth ? "ETH" : "USDC";
   const stockQ = side === "buy" ? buy : sell;
   const stock: TokenizedStock | null = await findStockBySymbol(stockQ);
   if (!stock) throw new Error(`${stockQ} is not a Coinbase tokenized stock on Base — not charged. For other tokens use safe-swap.`);
@@ -214,10 +243,10 @@ export async function stockSafeSwap(params: Record<string, string>) {
   if (maxTradeUsd !== null && !(maxTradeUsd > 0)) throw new Error("maxTradeUsd must be a positive number");
   const slippageBps = params.slippage ? Number(params.slippage) : 50;
   if (!Number.isInteger(slippageBps) || slippageBps <= 0 || slippageBps > 300) throw new Error("slippage is in bps: 1–300 (default 50)");
-  const sellToken = side === "buy" ? USDC : stockAddr;
+  const sellToken = side === "buy" ? payToken : stockAddr;
   const buyToken = side === "buy" ? stockAddr : USDC;
   const STOCK_DECIMALS = await stockDecimals(stockAddr);
-  const amountBaseUnits = toBaseUnits(amount, side === "buy" ? 6 : STOCK_DECIMALS);
+  const amountBaseUnits = toBaseUnits(amount, side === "buy" ? payDecimals : STOCK_DECIMALS);
 
   const checks: Check[] = [...eligibilityChecks(params.notUsPerson, params.requestCountry)];
   const head = { side, stock: { symbol: stock.sym, ticker: stock.ticker, name: stock.name, token: getAddress(stock.token) }, sell, buy, amount, taker };
@@ -234,9 +263,12 @@ export async function stockSafeSwap(params: Record<string, string>) {
   if (checks.some((c) => !c.ok)) return stop(checks.filter((c) => !c.ok).map((c) => `${c.rule}: ${c.detail}`).join("; "));
 
   // 1. The stock and the reference, in parallel.
-  const { fair, reference } = await stockReference(stock.token);
+  const [{ fair, reference }, eth] = await Promise.all([stockReference(stock.token), payEth ? ethUsd() : Promise.resolve(null)]);
   const ref = reference?.price ?? null;
-  const usdGuess = side === "buy" ? Number(amount) : ref ? Number(amount) * ref : null;
+  if (payEth) checks.push({ rule: "ETH/USD from Chainlink, fresh", ok: eth !== null, detail: eth ? `$${eth.price.toFixed(2)}, ${Math.round(eth.ageSec / 60)} min old` : "Chainlink ETH / USD unreadable or older than 2 h" });
+  // What the buy spends, in USD: USDC as is, ETH at Chainlink's price.
+  const payUsd = side === "buy" ? (payEth ? (eth ? Number(amount) * eth.price : null) : Number(amount)) : null;
+  const usdGuess = side === "buy" ? payUsd : ref ? Number(amount) * ref : null;
   const gate = (await preTradeGate({
     address: stock.token,
     amountUsd: String(Math.max(1, Math.round(usdGuess ?? 100))),
@@ -260,7 +292,7 @@ export async function stockSafeSwap(params: Record<string, string>) {
   const outMin = q.estimate!.toAmountMin ? Number(q.estimate!.toAmountMin) / 10 ** outDec : null;
   const price = priceCheck({
     side,
-    usdc: side === "buy" ? Number(amount) : out,
+    usdc: side === "buy" ? payUsd! : out,
     shares: side === "buy" ? out : Number(amount),
     sharesMin: side === "buy" ? outMin : null,
     usdcMin: side === "sell" ? outMin : null,
@@ -282,7 +314,7 @@ export async function stockSafeSwap(params: Record<string, string>) {
 
   // 3. Can the taker send it now?
   const ws = await walletState(sellToken, getAddress(taker), BigInt(amountBaseUnits));
-  if (ws && !ws.enough) return stop(`wallet holds less than ${amount} ${side === "buy" ? "USDC" : stock.sym}`, { quote });
+  if (ws && !ws.enough) return stop(`wallet holds less than ${amount} ${side === "buy" ? paySym : stock.sym}`, { quote });
   const tx = q.transactionRequest!;
   return {
     decision: "GO" as const,
@@ -290,10 +322,11 @@ export async function stockSafeSwap(params: Record<string, string>) {
     ...head,
     checks,
     quote,
-    needsApproval: ws && ws.approved ? null : { token: getAddress(sellToken), spender: getAddress(LIFI_DIAMOND), amountBaseUnits },
+    ...(payEth ? { paidWith: { symbol: "ETH", usd: Number(payUsd!.toFixed(2)), ethUsd: eth!.price } } : {}),
+    needsApproval: payEth || (ws && ws.approved) ? null : { token: getAddress(sellToken), spender: getAddress(LIFI_DIAMOND), amountBaseUnits },
     transaction: { chainId: 8453, from: tx.from, to: tx.to, data: tx.data, value: tx.value ?? "0x0", gas: tx.gasLimit ?? null },
     next:
-      ws && ws.approved
+      payEth || (ws && ws.approved)
         ? "Send `transaction` from the taker on Base within about a minute."
         : "Approve the spender for exactly amountBaseUnits first, then call stock-safe-swap again for a fresh transaction.",
     note: "Coinbase can pause transfers, change who may hold the stock and seize a blocked holder's balance: the controls of a securities wrapper, checked here as they stand now. Not offered to US persons. Not financial advice.",

@@ -75,3 +75,28 @@ describe("stock-safe-swap transaction guard", () => {
   it("refuses a different output token", () => bad((q) => ({ ...q, action: { ...q.action, toToken: { address: USDC } } }), /buys the token/));
   it("refuses another chain", () => bad((q) => ({ ...q, transactionRequest: { ...q.transactionRequest, chainId: 1 } }), /Base mainnet/));
 });
+
+describe("stock-safe-swap paid with ETH", () => {
+  const NATIVE_ = "0x0000000000000000000000000000000000000000";
+  const wei = "3000000000000000"; // 0.003 ETH
+  const good: LifiTx = {
+    action: { fromToken: { address: NATIVE_ }, toToken: { address: NVDA }, fromAmount: wei, toAddress: TAKER },
+    estimate: { toAmount: "3286109", approvalAddress: LIFI_DIAMOND },
+    transactionRequest: { to: LIFI_DIAMOND, from: TAKER, chainId: 8453, value: "0xaa87bee538000", data: `0xdeadbeef${TAKER.slice(2).toLowerCase()}` },
+  };
+  const want = { sellToken: NATIVE_, buyToken: NVDA, amountBaseUnits: wei, taker: TAKER };
+  it("passes when the transaction sends exactly the ETH sold", () => {
+    const c = guardLifiTransaction(good, want);
+    expect(c.every((x) => x.ok)).toBe(true);
+    expect(c.some((x) => x.rule === "sends exactly the ETH sold")).toBe(true);
+  });
+  it("refuses a transaction that sends more ETH than sold", () => {
+    const q = { ...good, transactionRequest: { ...good.transactionRequest, value: "0xaa87bee538001" } };
+    expect(guardLifiTransaction(q, want).find((x) => x.rule === "sends exactly the ETH sold")!.ok).toBe(false);
+  });
+  it("prices the ETH at the reference: paying ~1% over the stock's reference passes, 4% over stops", () => {
+    // 0.003 ETH at $1469 = $4.407 for 0.03286 shares → $134.1/share vs reference 133 (+0.84%)
+    expect(priceCheck({ reference: 133, referenceFrozen: false, side: "buy", usdc: 0.003 * 1469, shares: 0.03286109, sharesMin: 0.0327, usdcMin: null }).check.ok).toBe(true);
+    expect(priceCheck({ reference: 128, referenceFrozen: false, side: "buy", usdc: 0.003 * 1469, shares: 0.03286109, sharesMin: 0.0327, usdcMin: null }).worst.ok).toBe(false);
+  });
+});
