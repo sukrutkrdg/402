@@ -4,13 +4,13 @@ import { NETWORK_LABEL, NETWORK_SHORT, NETWORKS } from "@/components/network-lab
 
 describe("shared UI metadata", () => {
   it("uses one network label in the header and footer", () => {
-    expect(NETWORKS).toEqual(["Base", "Arbitrum", "Ethereum", "Optimism", "BNB Chain", "Polygon", "Avalanche", "Linea", "Unichain", "Sonic", "Robinhood", "NEAR", "Solana"]);
+    expect(NETWORKS).toEqual(["Base", "Arbitrum", "Ethereum", "Optimism", "BNB Chain", "Polygon", "Avalanche", "Linea", "Unichain", "Sonic", "Scroll", "Berachain", "World Chain", "Robinhood", "NEAR", "Solana"]);
     expect(NETWORK_LABEL).toContain("Robinhood");
     const header = readFileSync(new URL("../src/components/ui/Header.tsx", import.meta.url), "utf8");
     const footer = readFileSync(new URL("../src/components/ui/Footer.tsx", import.meta.url), "utf8");
     expect(header).toContain("title={NETWORK_LABEL}");
     expect(header).toContain("{NETWORK_SHORT}");
-    expect(NETWORK_SHORT).toBe("Base · Solana · +11 chains");
+    expect(NETWORK_SHORT).toBe("Base · Solana · +14 chains");
     expect(footer).toContain("{NETWORK_LABEL}");
     expect(header).toContain("brand-networks-full");
     expect(header).toContain("brand-networks-short");

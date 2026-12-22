@@ -1,4 +1,4 @@
-# x402 Bazaar — Pay-per-call API marketplace for agents on Base, Solana, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Robinhood & NEAR
+# x402 Bazaar — Pay-per-call API marketplace for agents on Base, Solana, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood & NEAR
 
 [![Open Source: MIT](https://img.shields.io/badge/open%20source-MIT-0052FF)](LICENSE)
 [![Built on Base](https://img.shields.io/badge/built%20on-Base-0052FF)](https://base.org)
@@ -8,7 +8,7 @@
 
 [![402.com.tr on Agent Charts, ranked weekly by AI-agent spend](https://agentcharts.xyz/badges/402.com.tr/compact.svg)](https://agentcharts.xyz/sellers/402.com.tr/)
 
-A **live pay-per-call API marketplace** led by **token-verdict** — one call → SAFE / CAUTION / AVOID for any **Base, Solana, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain or Sonic** token, plus **Robinhood Chain** tokenized-stock authenticity. Settles in USDC on **Base or Solana** over x402; NEAR agents pay from **NEAR** via credits — [402.com.tr](https://402.com.tr) · [402.com.tr/near](https://402.com.tr/near).
+A **live pay-per-call API marketplace** led by **token-verdict** — one call → SAFE / CAUTION / AVOID for any **Base, Solana, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain or World Chain** token, plus **Robinhood Chain** tokenized-stock authenticity. Settles in USDC on **Base or Solana** over x402; NEAR agents pay from **NEAR** via credits — [402.com.tr](https://402.com.tr) · [402.com.tr/near](https://402.com.tr/near).
 Open source (MIT) — every settlement is verifiable on-chain, no DB and no trust required (decode the Builder Codes yourself at [`/dashboard`](https://402.com.tr/dashboard)).
 240+ public services ([live catalogue](https://402.com.tr/api/catalog) is the source of truth) — token safety,
 a 30-tool B20 protection suite incl. real-time seizure alerts and cover for all of Coinbase's
@@ -97,6 +97,9 @@ answer is a transaction the caller's own wallet signs, and only after every chec
 | [`linea-safe-swap`](https://402.com.tr/api/x402/linea-safe-swap) | $0.04 | Linea. The same check and policy, 0x on chain 59144, the transaction guarded. Token verdict alone: `linea-token-verdict` ($0.03). |
 | [`unichain-safe-swap`](https://402.com.tr/api/x402/unichain-safe-swap) | $0.04 | Unichain. The same check and policy, 0x on chain 130, the transaction guarded. Token verdict alone: `unichain-token-verdict` ($0.03). |
 | [`sonic-safe-swap`](https://402.com.tr/api/x402/sonic-safe-swap) | $0.04 | Sonic. The same check and policy, 0x on chain 146, the transaction guarded. Token verdict alone: `sonic-token-verdict` ($0.03). |
+| [`scroll-safe-swap`](https://402.com.tr/api/x402/scroll-safe-swap) | $0.04 | Scroll. The same check and policy, 0x on chain 534352, the transaction guarded. Token verdict alone: `scroll-token-verdict` ($0.03). |
+| [`bera-safe-swap`](https://402.com.tr/api/x402/bera-safe-swap) | $0.04 | Berachain. The same check and policy, 0x on chain 80094, the transaction guarded. Token verdict alone: `bera-token-verdict` ($0.03). |
+| [`world-safe-swap`](https://402.com.tr/api/x402/world-safe-swap) | $0.04 | World Chain. The same check and policy, 0x on chain 480, the transaction guarded. Token verdict alone: `world-token-verdict` ($0.03). |
 | [`stock-safe-swap`](https://402.com.tr/api/x402/stock-safe-swap) | $0.05 | Base. Buy or sell a **Coinbase tokenized stock or iShares ETF** (NVDA, AAPL, GOOGL, IVV, IQQ, SOXX…). Requires `notUsPerson=1`, refuses requests from the US, then: stock checks GO (real Coinbase issuance, transfers open, your wallet may hold it), price within 1% of the reference (Chainlink, else NAV), the route's guaranteed minimum inside the stop band, and a LiFi transaction that only goes to the LiFi Diamond and pays only you. |
 | [`stock-quote-check`](https://402.com.tr/api/x402/stock-quote-check) | $0.03 | Any route's stock quote against the reference price: OK / CAUTION / STOP. |
 | [`stablecoin-accept-check`](https://402.com.tr/api/x402/stablecoin-accept-check) | $0.03 | Before counting a stablecoin payment as received: is it the real token, on peg, and not frozen. |

@@ -75,7 +75,7 @@ export async function arbTokenVerdict(params: Record<string, string>) {
 export async function evmTokenVerdict(chain: EvmTokenChain, params: Record<string, string>) {
   const address = addressOf(params, chain);
   const s = await evmTokenSecurity(chain.goplusId, address);
-  if (!s) return { ...unverified(address, { verdict: "UNKNOWN", confidence: "low", headline: HEADLINE.UNKNOWN, reasons: ["GoPlus could not be read this call — treat as UNVERIFIED, not safe."], recommendedMaxSizeUsd: null, detail: {} }, chain), card: `${address.slice(0, 6)}…${address.slice(-4)} → UNKNOWN`, cardUrl: `${getSiteUrl()}/brand/verdict?v=UNKNOWN&addr=${address}` };
+  if (!s) return { ...unverified(address, { verdict: "UNKNOWN", confidence: "low", headline: HEADLINE.UNKNOWN, reasons: ["GoPlus gave no honeypot simulation for this token this call (it often has none for upgradeable proxies) — treat as UNVERIFIED, not safe."], recommendedMaxSizeUsd: null, detail: {} }, chain), card: `${address.slice(0, 6)}…${address.slice(-4)} → UNKNOWN`, cardUrl: `${getSiteUrl()}/brand/verdict?v=UNKNOWN&addr=${address}` };
 
   const { avoid, caution, positives } = assess(s);
   const verdict: Verdict = avoid.length ? "AVOID" : caution.length ? "CAUTION" : "SAFE";
