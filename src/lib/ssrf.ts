@@ -19,8 +19,15 @@ for (const [network, prefix] of [
   ["127.0.0.0", 8],
   ["169.254.0.0", 16],
   ["172.16.0.0", 12],
+  ["192.0.0.0", 24], // IETF protocol assignments
+  ["192.0.2.0", 24], // documentation (TEST-NET-1)
+  ["192.88.99.0", 24], // 6to4 relay anycast
   ["192.168.0.0", 16],
-  ["224.0.0.0", 4],
+  ["198.18.0.0", 15], // benchmarking
+  ["198.51.100.0", 24], // documentation (TEST-NET-2)
+  ["203.0.113.0", 24], // documentation (TEST-NET-3)
+  ["224.0.0.0", 4], // multicast
+  ["240.0.0.0", 4], // reserved
 ] as const) {
   V4_BLOCKED.addSubnet(network, prefix, "ipv4");
 }
@@ -30,6 +37,9 @@ const V6_BLOCKED = new net.BlockList();
 for (const [network, prefix] of [
   ["::", 96],
   ["64:ff9b::", 96],
+  ["64:ff9b:1::", 48], // local-use NAT64
+  ["100::", 64], // discard
+  ["2001::", 32], // Teredo: embeds an (obfuscated) IPv4 we cannot vet
   ["fc00::", 7],
   ["fe80::", 10],
   ["ff00::", 8],
@@ -83,6 +93,8 @@ export function isPrivateIp(ip: string): boolean {
 
   const mapped = bytes.slice(0, 10).every((b) => b === 0) && bytes[10] === 0xff && bytes[11] === 0xff;
   if (mapped) return V4_BLOCKED.check(bytes.slice(12).join("."), "ipv4");
+  // 6to4 (2002::/16) carries an IPv4 in bytes 2..5: vet that address.
+  if (bytes[0] === 0x20 && bytes[1] === 0x02) return V4_BLOCKED.check(bytes.slice(2, 6).join("."), "ipv4");
 
   return V6_BLOCKED.check(ipv6String(bytes), "ipv6");
 }

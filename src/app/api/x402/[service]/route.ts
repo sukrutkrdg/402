@@ -40,7 +40,7 @@ import { saveSample, loadSample } from "@/lib/sample-cache";
 import { exampleInputFor, staticOutputExample } from "@/lib/discovery-examples";
 import { discoveryOutputFor } from "@/lib/morpho-health-output-contract";
 import { priceMills } from "@/lib/price";
-import { runCreditHandler, CREDIT_HANDLER_DEADLINE_MS } from "@/lib/credit-deadline";
+import { runCreditHandler, CREDIT_HANDLER_DEADLINE_MS, X402_HANDLER_DEADLINE_MS } from "@/lib/credit-deadline";
 import { paramsFrom, effectivePriceFor, COUPON_PRICE } from "@/lib/effective-price";
 import { recordExternalRevenue, isOwnPayer } from "@/lib/keepalive-economics";
 import { withPaymentTerms } from "@/lib/challenge-terms";
@@ -606,13 +606,29 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
         );
       }
     }
-    let data: unknown;
-    try {
-      const p = paramsFrom(request, service);
-      data = withBaseReceipt(await timed(service.id, () => service.handler(p)), service.id, p);
-    } catch (err) {
-      return handlerErrorResponse(err, service.id);
+    const p = paramsFrom(request, service);
+    // Nothing to refund on this rail: an error status is never settled.
+    const run = await runCreditHandler(
+      async () => withBaseReceipt(await timed(service.id, () => service.handler(p)), service.id, p),
+      async () => {},
+      X402_HANDLER_DEADLINE_MS,
+    );
+    if (!run.ok) {
+      if (run.timedOut) {
+        console.error(`[x402 handler-timeout] ${service.id}: x402 call exceeded ${X402_HANDLER_DEADLINE_MS / 1000}s, not settled`);
+        return NextResponse.json(
+          {
+            error: `${service.id} did not finish within ${X402_HANDLER_DEADLINE_MS / 1000}s — not charged (your payment was not settled). Retry shortly.`,
+            reason: "timeout",
+            service: service.id,
+            charged: false,
+          },
+          { status: 504 },
+        );
+      }
+      return handlerErrorResponse(run.error, service.id);
     }
+    const data: unknown = run.data;
     // Refund rule, x402 side. The credit rail hands the debit back when the
     // answer is a refusal; this rail had no debit to hand back and billed for it
     // anyway, so the same outage cost an x402 buyer money and a credit buyer

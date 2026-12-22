@@ -175,7 +175,32 @@ export function viaCloudflare(req: Request): boolean {
   return isCloudflareProxiedHost(req) && isCloudflareIp(vercelPeer(req));
 }
 
+/**
+ * The identity a caller is counted under. An IPv6 subscriber is handed a whole
+ * /64 (2^64 addresses) and can pick a new one per request, so counting the exact
+ * address made the free tier and every per-IP limit unlimited over IPv6: IPv6
+ * is counted per /64. IPv4-mapped IPv6 is counted as its IPv4. Idempotent, so a
+ * value forwarded by our own MCP server comes back unchanged.
+ */
+export function ipBucket(raw: string): string {
+  const ip = raw.trim().toLowerCase().replace(/^\[|\]$/g, "").split("%")[0];
+  if (!ip.includes(":") || ip.endsWith("/64")) return ip;
+  const mapped = ip.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (mapped) return mapped[1];
+  const [head, tail] = ip.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail !== undefined && tail ? tail.split(":") : [];
+  if (tail === undefined && left.length !== 8) return ip;
+  const groups = [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  if (groups.length !== 8 || groups.some((g) => !/^[0-9a-f]{1,4}$/.test(g))) return ip;
+  return `${groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":")}::/64`;
+}
+
 export function clientIp(req: Request): string {
+  return ipBucket(rawClientIp(req));
+}
+
+function rawClientIp(req: Request): string {
   const forwarded = signedForwardedIp(req);
   if (forwarded) return forwarded;
   /**
