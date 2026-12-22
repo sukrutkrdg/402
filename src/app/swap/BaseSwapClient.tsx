@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Swap on Base with your own wallet. The price updates as you type (before a
+ * Swap on Base (or another chain of /api/chains) with your own wallet. The price updates as you type (before a
  * wallet is connected it is quoted for a read-only probe wallet, which is never
  * booked); then approve the exact amount if needed and sign. Wraps
  * /api/swap/base-quote, the same swap agents get from base-swap. Nothing is
@@ -15,7 +15,7 @@ import { ArrowDown, Check, ChevronDown, ExternalLink, RefreshCw, Search, Setting
 import { BASE_PAGE_TOKENS, BASE_PAGE_TOKEN_INFO } from "@/lib/swap-page-tokens";
 
 type Major = (typeof BASE_PAGE_TOKENS)[number];
-/** A listed Base major, or a pasted token address (lowercased 0x…). */
+/** A listed major's symbol, or a pasted token address (lowercased 0x…). */
 type Sym = string;
 interface TokenInfo {
   symbol: string;
@@ -26,18 +26,71 @@ interface TokenInfo {
   custom: boolean;
 }
 const ADDR = /^0x[0-9a-fA-F]{40}$/;
-const isMajor = (t: string): t is Major => (BASE_PAGE_TOKENS as readonly string[]).includes(t);
 const hueOf = (a: string) => parseInt(a.slice(2, 8), 16) % 360;
-const BASE_ID = 8453;
+const NATIVE = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE";
 /** The discovery probe wallet: base-swap never books quotes taken for it. */
 const PROBE = "0xd8da6bf26964af9d7eed9e03e53415d37aa96045";
 const SLIPPAGES = [50, 100, 200];
-/** 0x AllowanceHolder, the LCX Liberty DEX router and its fee contract. */
-const SWAP_CONTRACTS = new Set([
-  "0x0000000000001ff3684f28c67538d4d072c22734",
-  "0x0000000000b1ae06c96ab73ff4360d7aeaab56f0",
-  "0xa21cc8129ac9ed88435c67b889f66c0279bf63ce",
-]);
+/**
+ * A chain the page swaps on. Base keeps its page token list and its own quote
+ * route (symbols); every other chain comes from /api/chains and is quoted by
+ * address through /api/swap/evm-quote.
+ */
+export interface PageNet {
+  id: number;
+  key: string;
+  name: string;
+  nativeSymbol: string;
+  explorer: { name: string; url: string };
+  majors: TokenInfo[];
+  chips: string[];
+  defaults: [Sym, Sym];
+  /** The only contracts a swap or an approval may target on this chain. */
+  targets: Set<string>;
+}
+
+const majorInfo = (s: Major): TokenInfo => ({ symbol: s, ...BASE_PAGE_TOKEN_INFO[s], custom: false });
+
+export const BASE_NET: PageNet = {
+  id: 8453,
+  key: "base",
+  name: "Base",
+  nativeSymbol: "ETH",
+  explorer: { name: "BaseScan", url: "https://basescan.org" },
+  majors: BASE_PAGE_TOKENS.map(majorInfo),
+  chips: ["ETH", "USDC", "cbBTC", "AERO"],
+  defaults: ["USDC", "ETH"],
+  // 0x AllowanceHolder, the LCX Liberty DEX router and its fee contract.
+  targets: new Set([
+    "0x0000000000001ff3684f28c67538d4d072c22734",
+    "0x0000000000b1ae06c96ab73ff4360d7aeaab56f0",
+    "0xa21cc8129ac9ed88435c67b889f66c0279bf63ce",
+  ]),
+};
+
+/** An /api/chains entry → a page chain. */
+export function netFromDirectory(
+  c: { key: string; name: string; chainId: number | string; tokens: { symbol: string; address: string; decimals: number; usdStable: boolean }[]; safeSwap: { swapTargets: string[] } },
+  explorer: { name: string; url: string },
+): PageNet {
+  const majors: TokenInfo[] = c.tokens.map((t) => {
+    const native = t.address.toLowerCase() === NATIVE.toLowerCase();
+    return { symbol: t.symbol, name: native ? `${c.name} native token` : `${t.symbol} on ${c.name}`, address: native ? null : (t.address as `0x${string}`), decimals: t.decimals, hue: hueOf(native ? "0x5a5a5a" : t.address), custom: false };
+  });
+  const nativeSymbol = majors.find((m) => m.address === null)?.symbol ?? "ETH";
+  const stable = c.tokens.find((t) => t.usdStable && /^USDC/i.test(t.symbol)) ?? c.tokens.find((t) => t.usdStable);
+  return {
+    id: Number(c.chainId),
+    key: c.key,
+    name: c.name,
+    nativeSymbol,
+    explorer,
+    majors,
+    chips: [nativeSymbol, ...(stable ? [stable.symbol] : []), ...majors.filter((m) => m.address && m.symbol !== stable?.symbol).slice(1, 3).map((m) => m.symbol)],
+    defaults: [stable?.symbol ?? majors[1].symbol, nativeSymbol],
+    targets: new Set(c.safeSwap.swapTargets.map((t) => t.toLowerCase())),
+  };
+}
 
 interface BaseQuote {
   router: string;
@@ -84,19 +137,19 @@ function TokenMark({ info, size = 28 }: { info: TokenInfo; size?: number }) {
   );
 }
 
-const majorInfo = (s: Major): TokenInfo => ({ symbol: s, ...BASE_PAGE_TOKEN_INFO[s], custom: false });
-
-export default function BaseSwapClient() {
+export default function BaseSwapClient({ net = BASE_NET }: { net?: PageNet }) {
+  const majorOf = (t: string) => net.majors.find((m) => m.symbol === t);
+  const isMajor = (t: string) => Boolean(majorOf(t));
   const { address, isConnected, chainId } = useAccount();
   const { connectAsync, connectors } = useConnect();
   const { disconnect } = useDisconnect();
   const { switchChainAsync } = useSwitchChain();
   const { sendTransactionAsync } = useSendTransaction();
   const { writeContractAsync } = useWriteContract();
-  const client = usePublicClient({ chainId: BASE_ID });
+  const client = usePublicClient({ chainId: net.id });
 
-  const [sell, setSell] = useState<Sym>("USDC");
-  const [buy, setBuy] = useState<Sym>("ETH");
+  const [sell, setSell] = useState<Sym>(net.defaults[0]);
+  const [buy, setBuy] = useState<Sym>(net.defaults[1]);
   const [amount, setAmount] = useState("");
   const [slippage, setSlippage] = useState(100);
   const [custom, setCustom] = useState<Record<string, TokenInfo>>({});
@@ -114,18 +167,18 @@ export default function BaseSwapClient() {
   const [connectOpen, setConnectOpen] = useState(false);
 
   const infoOf = (t: Sym): TokenInfo =>
-    isMajor(t) ? majorInfo(t) : custom[t] ?? { symbol: `${t.slice(0, 6)}…`, name: t, address: t as `0x${string}`, decimals: 18, hue: hueOf(t), custom: true };
+    majorOf(t) ?? custom[t] ?? { symbol: `${t.slice(0, 6)}…`, name: t, address: t as `0x${string}`, decimals: 18, hue: hueOf(t), custom: true };
   const sellInfo = infoOf(sell);
   const buyInfo = infoOf(buy);
   const anyCustom = sellInfo.custom || buyInfo.custom;
 
-  /** Read a pasted token's symbol, name and decimals from Base. Throws if it is not an ERC-20. */
+  /** Read a pasted token's symbol, name and decimals on this chain. Throws if it is not an ERC-20. */
   const customRef = useRef(custom);
   customRef.current = custom;
   const importToken = useCallback(async (addr: string): Promise<TokenInfo> => {
     const a = addr.toLowerCase() as `0x${string}`;
     if (customRef.current[a]) return customRef.current[a];
-    if (!client) throw new Error("No Base connection");
+    if (!client) throw new Error(`No ${net.name} connection`);
     const [symbol, name, decimals] = await Promise.all([
       client.readContract({ address: a, abi: erc20Abi, functionName: "symbol" }),
       client.readContract({ address: a, abi: erc20Abi, functionName: "name" }).catch(() => ""),
@@ -149,7 +202,7 @@ export default function BaseSwapClient() {
       else if (ADDR.test(v))
         importToken(v)
           .then(() => (side === "buy" ? setBuy : setSell)(v.toLowerCase()))
-          .catch(() => setQuoteError(`${v} is not a token on Base`));
+          .catch(() => setQuoteError(`${v} is not a token on ${net.name}`));
     }
     // Once, on load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -159,10 +212,10 @@ export default function BaseSwapClient() {
     abi: erc20Abi,
     functionName: "balanceOf",
     args: address ? [address] : undefined,
-    chainId: BASE_ID,
+    chainId: net.id,
     query: { enabled: Boolean(address && sellInfo.address) },
   });
-  const ethBal = useBalance({ address, chainId: BASE_ID, query: { enabled: Boolean(address && !sellInfo.address) } });
+  const ethBal = useBalance({ address, chainId: net.id, query: { enabled: Boolean(address && !sellInfo.address) } });
   const balanceRaw = sellInfo.address ? (erc20Bal.data as bigint | undefined) : ethBal.data?.value;
   const balance = balanceRaw !== undefined ? formatUnits(balanceRaw, sellInfo.decimals) : null;
 
@@ -180,8 +233,10 @@ export default function BaseSwapClient() {
     setQuoting(true);
     const t = setTimeout(async () => {
       try {
-        const qs = new URLSearchParams({ sell, buy, amount: amount.trim(), taker: address ?? PROBE, slippage: String(slippage) });
-        const r = await fetch(`/api/swap/base-quote?${qs}`);
+        // Base quotes by page symbol; other chains by address (the native coin as 0xEeee…).
+        const param = (t: Sym) => (net.key === "base" ? t : (infoOf(t).address ?? NATIVE));
+        const qs = new URLSearchParams({ sell: param(sell), buy: param(buy), amount: amount.trim(), taker: address ?? PROBE, slippage: String(slippage) });
+        const r = await fetch(net.key === "base" ? `/api/swap/base-quote?${qs}` : `/api/swap/evm-quote?chain=${net.key}&${qs}`);
         const j = await r.json();
         if (id !== seq.current) return;
         if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
@@ -245,8 +300,8 @@ export default function BaseSwapClient() {
     }
   }
 
-  const ensureBase = async () => {
-    if (chainId !== BASE_ID) await switchChainAsync({ chainId: BASE_ID });
+  const ensureChain = async () => {
+    if (chainId !== net.id) await switchChainAsync({ chainId: net.id });
   };
 
   /**
@@ -259,13 +314,13 @@ export default function BaseSwapClient() {
     // The swap pays out to the wallet it was built for: never sign one built for another.
     if (!address || (q.transaction.from ?? "").toLowerCase() !== address.toLowerCase()) throw new Error("Refused: this quote was built for a different wallet. Wait for a fresh quote.");
     if (!q.transaction.data.toLowerCase().includes(address.slice(2).toLowerCase())) throw new Error("Refused: the swap does not pay out to your wallet.");
-    if (q.transaction.chainId !== undefined && Number(q.transaction.chainId) !== BASE_ID) throw new Error("Refused: the swap is not for Base.");
-    if (!SWAP_CONTRACTS.has(to)) throw new Error(`Refused: the swap targets an unknown contract (${to}).`);
+    if (q.transaction.chainId !== undefined && Number(q.transaction.chainId) !== net.id) throw new Error(`Refused: the swap is not for ${net.name}.`);
+    if (!net.targets.has(to)) throw new Error(`Refused: the swap targets an unknown contract (${to}).`);
     if (q.needsApproval) {
-      if (!SWAP_CONTRACTS.has(q.needsApproval.spender.toLowerCase())) throw new Error("Refused: the approval is for an unknown spender.");
+      if (!net.targets.has(q.needsApproval.spender.toLowerCase())) throw new Error("Refused: the approval is for an unknown spender.");
       if (sellInfo.address && q.needsApproval.token.toLowerCase() !== sellInfo.address.toLowerCase()) throw new Error("Refused: the approval is for a different token.");
     }
-    if (BigInt(q.transaction.value || "0") > 0n && sellInfo.address) throw new Error("Refused: the swap would also send ETH.");
+    if (BigInt(q.transaction.value || "0") > 0n && sellInfo.address) throw new Error(`Refused: the swap would also send ${net.nativeSymbol}.`);
     if (q.decision && q.decision !== "GO" && !q.insufficientBalance) throw new Error(`Refused: ${q.reason}`);
   };
 
@@ -273,13 +328,13 @@ export default function BaseSwapClient() {
     run("Approve in your wallet…", async () => {
       if (!quote?.needsApproval) return;
       assertSafe(quote);
-      await ensureBase();
+      await ensureChain();
       const hash = await writeContractAsync({
         address: quote.needsApproval.token as `0x${string}`,
         abi: erc20Abi,
         functionName: "approve",
         args: [quote.needsApproval.spender as `0x${string}`, BigInt(quote.sell.amountBaseUnits)],
-        chainId: BASE_ID,
+        chainId: net.id,
       });
       setBusy("Waiting for the approval to confirm…");
       await client?.waitForTransactionReceipt({ hash });
@@ -291,13 +346,13 @@ export default function BaseSwapClient() {
     run("Confirm the swap in your wallet…", async () => {
       if (!quote) return;
       assertSafe(quote);
-      await ensureBase();
+      await ensureChain();
       const hash = await sendTransactionAsync({
         to: quote.transaction.to as `0x${string}`,
         data: quote.transaction.data as `0x${string}`,
         value: BigInt(quote.transaction.value || "0"),
         ...(quote.transaction.gas ? { gas: BigInt(quote.transaction.gas) } : {}),
-        chainId: BASE_ID,
+        chainId: net.id,
       });
       setBusy("Waiting for confirmation…");
       const rc = await client?.waitForTransactionReceipt({ hash });
@@ -331,17 +386,17 @@ export default function BaseSwapClient() {
     return { label: risky ? "Swap anyway" : "Swap", onClick: swap, disabled: false };
   })();
 
-  const pickerList = useMemo(() => [...BASE_PAGE_TOKENS.map(majorInfo), ...Object.values(custom)], [custom]);
+  const pickerList = useMemo(() => [...net.majors, ...Object.values(custom)], [net, custom]);
 
   return (
     <div className="swap-card">
       <div className="swap-card-head">
         <div className="flex items-center gap-2">
-          <span className="swap-chain-chip"><span className="swap-chain-dot" aria-hidden="true" /> Base</span>
+          <span className="swap-chain-chip"><span className="swap-chain-dot" aria-hidden="true" /> {net.name}</span>
           {isConnected ? (
             <button type="button" className="swap-wallet-chip" onClick={() => disconnect()} title="Disconnect">
               <Wallet size={13} aria-hidden="true" /> {address?.slice(0, 6)}…{address?.slice(-4)}
-              {chainId !== BASE_ID && <span className="text-[color:var(--warning)]"> · switch to Base</span>}
+              {chainId !== net.id && <span className="text-[color:var(--warning)]"> · switch to {net.name}</span>}
             </button>
           ) : null}
         </div>
@@ -424,7 +479,7 @@ export default function BaseSwapClient() {
               {risky ? (
                 <span className="badge badge-warning"><TriangleAlert size={11} aria-hidden="true" /> Risk {quote.tokenSafety?.riskLevel}</span>
               ) : (
-                <span className="badge badge-success"><ShieldCheck size={11} aria-hidden="true" /> {quote.verdict ? `Verdict ${quote.verdict.verdict}` : quote.tokenSafety ? "Checked" : "Base major"}</span>
+                <span className="badge badge-success"><ShieldCheck size={11} aria-hidden="true" /> {quote.verdict ? `Verdict ${quote.verdict.verdict}` : quote.tokenSafety ? "Checked" : `${net.name} major`}</span>
               )}
               <ChevronDown size={15} className={details ? "rotate-180 transition" : "transition"} aria-hidden="true" />
             </span>
@@ -435,8 +490,8 @@ export default function BaseSwapClient() {
               <div><dt>Max slippage</dt><dd>{slippage / 100}%</dd></div>
               <div><dt>Service fee</dt><dd>{quote.fees.integratorFeeBps / 100}%{quote.fees.integratorFee ? ` · ${quote.fees.integratorFee}` : ""}</dd></div>
               {quote.fees.zeroExFee && <div><dt>Aggregator fee</dt><dd>{quote.fees.zeroExFee}</dd></div>}
-              {quote.fees.networkFeeEth && <div><dt>Network fee</dt><dd>≈ {num(quote.fees.networkFeeEth, 2)} ETH</dd></div>}
-              <div><dt>Token check</dt><dd>{quote.verdict ? `token-verdict ${quote.verdict.verdict} (${quote.verdict.confidence})` : quote.tokenSafety ? `risk ${quote.tokenSafety.riskLevel}` : "listed Base major"}</dd></div>
+              {quote.fees.networkFeeEth && <div><dt>Network fee</dt><dd>≈ {num(quote.fees.networkFeeEth, 2)} {net.nativeSymbol}</dd></div>}
+              <div><dt>Token check</dt><dd>{quote.verdict ? `token-verdict ${quote.verdict.verdict} (${quote.verdict.confidence})` : quote.tokenSafety ? `risk ${quote.tokenSafety.riskLevel}` : `listed ${net.name} major`}</dd></div>
               <div><dt>Routed by</dt><dd>{quote.router}</dd></div>
               <div className="swap-route">
                 <dt>Route</dt>
@@ -485,7 +540,7 @@ export default function BaseSwapClient() {
       {!isConnected && connectOpen && (
         <div className="swap-connect">
           {walletChoices.map((c) => (
-            <button key={c.uid} type="button" onClick={() => run("Connecting…", () => connectAsync({ connector: c, chainId: BASE_ID }))}>
+            <button key={c.uid} type="button" onClick={() => run("Connecting…", () => connectAsync({ connector: c, chainId: net.id }))}>
               {c.icon ? <img src={c.icon} alt="" width={18} height={18} className="rounded" /> : <Wallet size={15} aria-hidden="true" />}
               <span className="flex flex-col items-start">
                 <span>{c.id === "injected" ? "Browser wallet" : /coinbase/i.test(c.id) ? "Coinbase Wallet" : c.name}</span>
@@ -509,8 +564,8 @@ export default function BaseSwapClient() {
       {done && (
         <div className="swap-alert swap-alert-success">
           <Check size={14} aria-hidden="true" /> Swapped.{" "}
-          <a className="underline" href={`https://basescan.org/tx/${done}`} target="_blank" rel="noreferrer">
-            View on BaseScan <ExternalLink size={11} className="inline" aria-hidden="true" />
+          <a className="underline" href={`${net.explorer.url}/tx/${done}`} target="_blank" rel="noreferrer">
+            View on {net.explorer.name} <ExternalLink size={11} className="inline" aria-hidden="true" />
           </a>
         </div>
       )}
@@ -519,6 +574,7 @@ export default function BaseSwapClient() {
         <div className="swap-modal" role="dialog" aria-modal="true" aria-label="Select a token" onClick={() => setPicker(null)}>
           <TokenPicker
             list={pickerList}
+            net={net}
             current={picker === "sell" ? sell : buy}
             onPick={(v) => pick(picker, v)}
             onImport={importToken}
@@ -532,12 +588,14 @@ export default function BaseSwapClient() {
 
 function TokenPicker({
   list,
+  net,
   current,
   onPick,
   onClose,
   onImport,
 }: {
   list: TokenInfo[];
+  net: PageNet;
   current: Sym;
   onPick: (v: Sym) => void;
   onClose: () => void;
@@ -567,7 +625,7 @@ function TokenPicker({
         if (live) setFound(t);
       })
       .catch(() => {
-        if (live) setLookErr("Not a token contract on Base.");
+        if (live) setLookErr(`Not a token contract on ${net.name}.`);
       });
     return () => {
       live = false;
@@ -585,12 +643,12 @@ function TokenPicker({
       </div>
       <label className="swap-search">
         <Search size={15} aria-hidden="true" />
-        <input autoFocus placeholder="Search, or paste any Base token address (0x…)" aria-label="Search tokens or paste an address" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input autoFocus placeholder={`Search, or paste any ${net.name} token address (0x…)`} aria-label="Search tokens or paste an address" value={q} onChange={(e) => setQ(e.target.value)} />
       </label>
       <div className="swap-chips">
-        {(["ETH", "USDC", "cbBTC", "AERO"] as Major[]).map((s) => (
-          <button key={s} type="button" className="swap-pill" onClick={() => onPick(s)}>
-            <TokenMark info={majorInfo(s)} size={18} /> {s}
+        {net.chips.map((s) => net.majors.find((m) => m.symbol === s)).filter((m): m is TokenInfo => Boolean(m)).map((m) => (
+          <button key={m.symbol} type="button" className="swap-pill" onClick={() => onPick(m.symbol)}>
+            <TokenMark info={m} size={18} /> {m.symbol}
           </button>
         ))}
       </div>
@@ -619,9 +677,9 @@ function TokenPicker({
             </button>
           </li>
         )}
-        {pasted && !found && !lookErr && !shown.length && <li className="swap-empty">Reading the token on Base…</li>}
+        {pasted && !found && !lookErr && !shown.length && <li className="swap-empty">Reading the token on {net.name}…</li>}
         {lookErr && <li className="swap-empty">{lookErr}</li>}
-        {!pasted && shown.length === 0 && <li className="swap-empty">No listed token matches. Paste the token&apos;s Base address (0x…) to check and swap it.</li>}
+        {!pasted && shown.length === 0 && <li className="swap-empty">No listed token matches. Paste the token&apos;s {net.name} address (0x…) to check and swap it.</li>}
       </ul>
     </div>
   );
