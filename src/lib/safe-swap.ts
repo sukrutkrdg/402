@@ -318,6 +318,22 @@ export function sellSwitchCheck(o: OwnerView | null): Check {
   return { rule, ok: false, detail: `owner can still: ${flags.join(", ")} ${OPT_OUT}` };
 }
 
+/**
+ * What selling `amount` of `sell` would get in the chain's USD stablecoin right now, from the same
+ * swap quote (no transaction is used). null when it cannot be quoted: the caller fails closed.
+ */
+async function usdValueOfSale(cfg: SafeSwapChain, sell: string, amount: string, taker: string): Promise<number | null> {
+  const stable = [...cfg.usdStables].map((s) => majorKey(cfg.chain.majors, s)).find((k): k is string => !!k);
+  if (!stable) return null;
+  try {
+    const q = (await cfg.swap({ sell, buy: stable, amount, taker, slippage: "100" })) as { buy?: { amount?: string } };
+    const usd = Number(q?.buy?.amount);
+    return Number.isFinite(usd) && usd >= 0 ? +usd.toFixed(2) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function safeSwap(params: Record<string, string>) {
   return safeSwapOn(BASE_SAFE, params);
 }
@@ -349,7 +365,15 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
   const checks: Check[] = [];
   const sellMajor = majorKey(chain.majors, sell);
   const buyMajor = majorKey(chain.majors, buy);
-  const tradeUsd = sellMajor && cfg.usdStables.has(sellMajor) ? Number(amount) : null;
+  // Trade size in USD. Selling a USD stablecoin: the amount. Selling anything else: what the same
+  // sale would get in the chain's stablecoin, quoted now — needed when a cap could apply (the
+  // caller's maxTradeUsd, or the size cap a verdict on a non-major buy may return).
+  let tradeUsd: number | null = sellMajor && cfg.usdStables.has(sellMajor) ? Number(amount) : null;
+  let tradeUsdPriced = false;
+  if (tradeUsd === null && (maxTradeUsd !== null || !buyMajor)) {
+    tradeUsd = await usdValueOfSale(cfg, sell, amount, taker);
+    tradeUsdPriced = tradeUsd !== null;
+  }
 
   // 1. Verdict on what is being bought.
   let verdict: { verdict: Verdict; confidence: string; reasons: string[]; recommendedMaxSizeUsd: number | null; source: string };
@@ -383,16 +407,20 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
   if (maxTradeUsd !== null) {
     checks.push(
       tradeUsd === null
-        ? { rule: `trade at most $${maxTradeUsd}`, ok: false, detail: `trade size in USD is known only when selling ${[...cfg.usdStables].join(", ")}; sell a stablecoin or drop maxTradeUsd` }
-        : { rule: `trade at most $${maxTradeUsd}`, ok: tradeUsd <= maxTradeUsd, detail: `$${tradeUsd}` },
+        ? { rule: `trade at most $${maxTradeUsd}`, ok: false, detail: `the sale of ${amount} ${sell} could not be priced in USD right now; retry, or sell ${[...cfg.usdStables].join(", ")}` }
+        : { rule: `trade at most $${maxTradeUsd}`, ok: tradeUsd <= maxTradeUsd, detail: `$${tradeUsd}${tradeUsdPriced ? " (priced against the chain's stablecoin)" : ""}` },
     );
   }
-  if (verdict.recommendedMaxSizeUsd !== null && tradeUsd !== null) {
-    checks.push({
-      rule: "within the verdict's recommended max size",
-      ok: tradeUsd <= verdict.recommendedMaxSizeUsd,
-      detail: `$${tradeUsd} vs recommended max $${verdict.recommendedMaxSizeUsd}`,
-    });
+  if (verdict.recommendedMaxSizeUsd !== null) {
+    checks.push(
+      tradeUsd === null
+        ? { rule: "within the verdict's recommended max size", ok: false, detail: `the verdict caps this token at $${verdict.recommendedMaxSizeUsd}, and the sale of ${amount} ${sell} could not be priced in USD right now` }
+        : {
+            rule: "within the verdict's recommended max size",
+            ok: tradeUsd <= verdict.recommendedMaxSizeUsd,
+            detail: `$${tradeUsd}${tradeUsdPriced ? " (priced against the chain's stablecoin)" : ""} vs recommended max $${verdict.recommendedMaxSizeUsd}`,
+          },
+    );
   }
 
   const base = {
@@ -409,7 +437,9 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
     // A STOP caused by data we could not read (GoPlus gave no verdict, or owner
     // powers were unreadable) is not billed: the gateway refunds refundable outputs.
     const sellSwitchUnread = blockMutableSellControls && !buyMajor && (!ownerView?.status || ownerView.status === "unverified");
-    const dataGap = verdict.verdict === "UNKNOWN" || (sellSwitchUnread && failed.some((c) => c.rule === "owner cannot switch selling off after you buy"));
+    // A size we could not price is also our gap, when it is the only reason.
+    const sizeUnpriced = tradeUsd === null && failed.every((c) => c.rule.startsWith("trade at most") || c.rule === "within the verdict's recommended max size");
+    const dataGap = verdict.verdict === "UNKNOWN" || sizeUnpriced || (sellSwitchUnread && failed.some((c) => c.rule === "owner cannot switch selling off after you buy"));
     return {
       decision: "STOP" as const,
       reason: failed.map((c) => `${c.rule}: ${c.detail}`).join("; "),
