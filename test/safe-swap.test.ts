@@ -136,11 +136,35 @@ describe("safe-swap", () => {
     expect(r.reason).toMatch(/ETH sent only/);
   });
 
-  it("maxTradeUsd with a non-stable sell side is a STOP, not a guess", async () => {
-    swapMock.mockResolvedValue(quote());
+  it("a non-stable sale is priced against the chain's stablecoin for maxTradeUsd", async () => {
+    swapMock.mockResolvedValueOnce({ buy: { amount: "2900.5" } });
     const r = await safeSwap({ sell: "ETH", buy: "USDC", amount: "1", taker: TAKER, maxTradeUsd: "100" });
     expect(r.decision).toBe("STOP");
-    expect(r.reason).toMatch(/known only when selling/);
+    expect(r.reason).toMatch(/trade at most \$100: \$2900\.5 \(priced against the chain's stablecoin\)/);
+    expect(swapMock.mock.calls[0][0]).toMatchObject({ sell: "ETH", buy: "USDC", amount: "1" });
+  });
+
+  it("a non-stable sale that cannot be priced is a STOP, not a guess, and not billed", async () => {
+    swapMock.mockRejectedValueOnce(new Error("0x down"));
+    const r = await safeSwap({ sell: "ETH", buy: "USDC", amount: "1", taker: TAKER, maxTradeUsd: "100" });
+    expect(r.decision).toBe("STOP");
+    expect(r.reason).toMatch(/could not be priced/);
+    expect(r).toMatchObject({ charged: false, receipt: { refundable: true } });
+  });
+
+  it("the verdict's size cap now applies when selling ETH for a non-major token", async () => {
+    verdictMock.mockResolvedValue({ ...OWNER_CLEAN, verdict: "CAUTION", confidence: "high", reasons: [], recommendedMaxSizeUsd: 500 });
+    swapMock.mockResolvedValueOnce({ buy: { amount: "14500" } });
+    const r = await safeSwap({ sell: "ETH", buy: TOKEN, amount: "10", taker: TAKER });
+    expect(r.decision).toBe("STOP");
+    expect(r.reason).toMatch(/recommended max size: \$14500 \(priced against the chain's stablecoin\) vs recommended max \$500/);
+    expect(verdictMock).toHaveBeenCalledWith(expect.objectContaining({ amountUsd: "14500" }));
+  });
+
+  it("selling ETH for a major with no maxTradeUsd needs no pricing call", async () => {
+    swapMock.mockResolvedValue(quote({ sell: { symbol: "ETH", address: "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE", amount: "1", amountBaseUnits: "1000000000000000000" }, buy: { symbol: "USDC", address: USDC, amount: "2900", minAmount: "2871", amountBaseUnits: "2900000000", minAmountBaseUnits: "2871000000" } }));
+    await safeSwap({ sell: "ETH", buy: "USDC", amount: "1", taker: TAKER });
+    expect(swapMock).toHaveBeenCalledTimes(1);
   });
 
   it("rejects bad input", async () => {
