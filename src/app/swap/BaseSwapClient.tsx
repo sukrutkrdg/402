@@ -333,7 +333,10 @@ export default function BaseSwapClient({ net = BASE_NET }: { net?: PageNet }) {
         chainId: net.id,
       });
       setBusy("Waiting for the approval to confirm…");
-      await client?.waitForTransactionReceipt({ hash });
+      const ar = await client?.waitForTransactionReceipt({ hash, timeout: 600_000 });
+      // A reverted approval used to loop silently back to "Approve" with gas spent.
+      if (ar && ar.status !== "success")
+        throw new Error("The approval reverted (only gas was spent). Some tokens, like USDT on Ethereum, refuse a new allowance while an old one is set: revoke it to 0 first, then approve again.");
       // Quotes are short-lived; take a fresh one now that the allowance is set.
       setNonce((n) => n + 1);
     });
@@ -351,7 +354,15 @@ export default function BaseSwapClient({ net = BASE_NET }: { net?: PageNet }) {
         chainId: net.id,
       });
       setBusy("Waiting for confirmation…");
-      const rc = await client?.waitForTransactionReceipt({ hash });
+      // Slow chains can take minutes. On a timeout the transaction may still land, so clear the
+      // amount and say so instead of showing a plain error that invites a second trade.
+      const rc = await client?.waitForTransactionReceipt({ hash, timeout: 600_000 }).catch((e: unknown) => {
+        if (e instanceof Error && /timed? ?out/i.test(e.name + e.message)) {
+          setAmount("");
+          throw new Error(`Still unconfirmed after 10 minutes. The swap may still go through: check transaction ${hash} on the explorer before trying again.`);
+        }
+        throw e;
+      });
       if (rc && rc.status !== "success") throw new Error("The swap reverted (the price moved beyond your slippage). Only gas was spent. Try again for a fresh quote.");
       setDone(hash);
       setAmount("");
