@@ -136,7 +136,7 @@ export const MARKETS_SERVICES: ServiceDef[] = [
       name: "Multi-Chain Gas Compare",
       tagline: "Which chain is cheapest to operate on right now",
       description:
-        "Reads the live gas price on each major EVM chain an agent uses (base, arbitrum, optimism, ethereum, polygon) and turns it into the USD cost of the actions that matter — a plain transfer and a DEX swap — using live native-token prices. Returns one ranked answer with the cheapest chain, so an agent deciding where to settle doesn't make five RPC calls. A chain it could not read is 'unknown' and excluded from the pick, never guessed. Gas units are typical estimates. Not financial advice.",
+        "Live gas price on 13 EVM chains (Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain) turned into the USD cost of a transfer and a DEX swap at live native-token prices, ranked with the cheapest chain picked: one call instead of thirteen RPC reads. L2 L1-data fees are not included. A chain it could not read is 'unknown' and left out of the pick, never guessed. Gas units are typical estimates. Not financial advice.",
       price: "$0.01",
       icon: "⛽",
       category: "Markets",

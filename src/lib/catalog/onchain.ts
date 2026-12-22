@@ -732,7 +732,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       name: "Cross-Chain Bridge Route",
       tagline: "The safe route to move funds across chains — best bridge, fees, ready tx",
       description:
-        "Agents bridge across chains and get it wrong — bad route, an untrusted bridge, fees that eat the transfer. Returns the best cross-chain route via the LiFi aggregator: which bridge, how much arrives, est. time, gas + bridge fees in USD, and the ready-to-send tx. Chains: ethereum, base, arbitrum, optimism, polygon. Tokens by symbol (USDC/USDT/ETH/WETH/DAI) or a 0x address + amountUnits. A quote — re-quote with your own sender before executing; we never hold keys. Not financial advice.",
+        "The best cross-chain route via the LiFi aggregator: which bridge, how much arrives, est. time, gas + bridge fees in USD, and the ready-to-send tx. 13 EVM chains by name (base, arbitrum, ethereum, optimism, bsc, polygon, avalanche, linea, unichain, sonic, scroll, berachain, worldchain) or id. Tokens by symbol (USDC/USDT/ETH/WETH/DAI; decimals read per chain) or 0x address + amountUnits. A quote: re-quote with your own sender before executing; we never hold keys. Not financial advice.",
       price: "$0.02",
       icon: "🌉",
       category: "Onchain",
