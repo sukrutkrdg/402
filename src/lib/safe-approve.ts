@@ -70,6 +70,8 @@ export async function safeApprove(params: Record<string, string>) {
   if (wantUnlimited) {
     amountUnits = MAX_UINT256;
   } else {
+    const frac = /\.(\d+)$/.exec(amountRaw.trim())?.[1]?.replace(/0+$/, "") ?? "";
+    if (frac.length > (decimals as number)) throw new Error(`amount has more than ${decimals} decimals, the most ${symbol ?? "this token"} allows`);
     try {
       amountUnits = parseUnits(amountRaw, decimals as number);
     } catch {

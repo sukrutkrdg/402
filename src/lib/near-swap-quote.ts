@@ -143,7 +143,7 @@ export async function nearSwapQuote(params: Record<string, string>) {
   if ("error" in to) throw new Error(`to: ${to.error === "missing" ? "required (e.g. NEAR, usdt.tether-token.near)" : to.error}`);
   if (from.assetId === to.assetId) throw new Error("from and to are the same asset");
   const base = parseUnits(params.amount || "", from.decimals);
-  if (!base) throw new Error(`amount must be a positive number of ${from.symbol}, e.g. 100`);
+  if (!base) throw new Error(`amount must be a positive number of ${from.symbol} with at most ${from.decimals} decimals, e.g. 100`);
 
   const q = await dryQuote(from, to, base);
   const notes: string[] = ["Indicative: a dry quote — nothing was reserved, and a live quote may differ."];

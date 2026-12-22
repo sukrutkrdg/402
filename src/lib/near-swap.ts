@@ -81,7 +81,7 @@ export async function nearSwap(params: Record<string, string>) {
   if ("error" in to) throw new Error(`to: ${to.error === "missing" ? "required (e.g. NEAR, usdt.tether-token.near)" : to.error}`);
   if (from.assetId === to.assetId) throw new Error("from and to are the same asset");
   const amount = parseUnits(params.amount || "", from.decimals);
-  if (!amount) throw new Error(`amount must be a positive number of ${from.symbol}, e.g. 100`);
+  if (!amount) throw new Error(`amount must be a positive number of ${from.symbol} with at most ${from.decimals} decimals, e.g. 100`);
 
   // Buying a NEAR token: check who controls it before handing out a deposit address.
   let safety: { verdict: string; reasons: string[] } | null = null;

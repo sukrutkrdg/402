@@ -34,7 +34,23 @@ import { quoteDecision, stockReference } from "./stock-quote-check";
 const USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
 /** LiFi's Diamond on Base: the only contract a stock swap may target or be approved for. */
 export const LIFI_DIAMOND = "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae";
-const STOCK_DECIMALS = 8;
+/** Each stock token's decimals, read from the token itself (all 8 so far), cached per instance. */
+const stockDecimalsCache = new Map<string, number>();
+export async function stockDecimals(token: string): Promise<number> {
+  const k = token.toLowerCase();
+  const hit = stockDecimalsCache.get(k);
+  if (hit !== undefined) return hit;
+  let d: number;
+  try {
+    const c = createPublicClient({ chain: base, transport: baseTransport(6000) });
+    d = Number(await c.readContract({ address: getAddress(token), abi: erc20Abi, functionName: "decimals" }));
+  } catch {
+    throw new Error("Base RPC unreachable: could not read the stock token's decimals — not charged, retry shortly");
+  }
+  if (!Number.isInteger(d) || d < 0 || d > 36) throw new Error(`the stock token reports ${d} decimals — refused, not charged`);
+  stockDecimalsCache.set(k, d);
+  return d;
+}
 
 export interface Check {
   rule: string;
@@ -200,6 +216,7 @@ export async function stockSafeSwap(params: Record<string, string>) {
   if (!Number.isInteger(slippageBps) || slippageBps <= 0 || slippageBps > 300) throw new Error("slippage is in bps: 1–300 (default 50)");
   const sellToken = side === "buy" ? USDC : stockAddr;
   const buyToken = side === "buy" ? stockAddr : USDC;
+  const STOCK_DECIMALS = await stockDecimals(stockAddr);
   const amountBaseUnits = toBaseUnits(amount, side === "buy" ? 6 : STOCK_DECIMALS);
 
   const checks: Check[] = [...eligibilityChecks(params.notUsPerson, params.requestCountry)];

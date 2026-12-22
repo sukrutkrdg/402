@@ -146,6 +146,8 @@ export function formatUnits(raw: string, decimals: number): string {
 export function parseUnits(human: string, decimals: number): string | null {
   const m = /^(\d+)(?:\.(\d+))?$/.exec((human || "").trim());
   if (!m) return null;
+  // More decimal places than the token has would be silently dropped: refuse instead.
+  if ((m[2] ?? "").replace(/0+$/, "").length > decimals) return null;
   const frac = (m[2] ?? "").slice(0, decimals).padEnd(decimals, "0");
   const raw = (m[1] + frac).replace(/^0+(?=\d)/, "");
   return /^0+$/.test(raw) ? null : raw;
