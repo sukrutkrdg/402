@@ -9,6 +9,7 @@ import OnrampButton from "./OnrampButton";
 import AgentIntegrationModal from "./AgentIntegrationModal";
 import ServiceCodeModal from "./ServiceCodeModal";
 import { ServiceIcon } from "./ServiceIcon";
+import { NETWORK_LABEL, NETWORKS } from "./network-labels";
 import type { ServiceMeta, ServiceParamMeta } from "./service-types";
 
 export type { ServiceMeta, ServiceParamMeta } from "./service-types";
@@ -499,7 +500,7 @@ export default function Marketplace({ services }: { services: ServiceMeta[] }) {
       {/* Hero */}
       <section className="flex flex-col gap-5">
         <div className="flex flex-col gap-4">
-          <span className="pill w-fit">⚡ x402 · Base + Arbitrum + Ethereum + Optimism + BNB + Polygon + Avalanche + Linea + Unichain + Sonic + Robinhood + NEAR + Solana · Builder Codes</span>
+          <span className="pill w-fit" title={NETWORK_LABEL}>⚡ x402 · Base + Solana + {NETWORKS.length - 2} more chains · Builder Codes</span>
 
           <h1 className="max-w-2xl text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
             Your agent shouldn&apos;t touch a Base token{" "}
