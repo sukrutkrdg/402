@@ -1,5 +1,5 @@
 import { http, createConfig } from "wagmi";
-import { base } from "wagmi/chains";
+import { arbitrum, avalanche, base, berachain, bsc, linea, mainnet, optimism, polygon, scroll, sonic, unichain, worldchain } from "wagmi/chains";
 import { coinbaseWallet, injected } from "wagmi/connectors";
 import { farcasterMiniApp } from "@farcaster/miniapp-wagmi-connector";
 
@@ -13,9 +13,15 @@ import { farcasterMiniApp } from "@farcaster/miniapp-wagmi-connector";
  * web), so 402.com.tr/app is payable BOTH from the Base App and from any desktop
  * browser with a wallet — no Base App dependency for humans to pay.
  */
+/**
+ * Base first (the default and the payment chain); the rest are the chains the
+ * /swap page can trade on, so the wallet can be switched to them.
+ */
+export const SWAP_CHAINS = [base, arbitrum, mainnet, optimism, bsc, polygon, avalanche, linea, unichain, sonic, scroll, berachain, worldchain] as const;
+
 export const wagmiConfig = createConfig({
-  chains: [base],
-  transports: { [base.id]: http() },
+  chains: SWAP_CHAINS,
+  transports: Object.fromEntries(SWAP_CHAINS.map((c) => [c.id, http()])) as Record<(typeof SWAP_CHAINS)[number]["id"], ReturnType<typeof http>>,
   connectors: [
     farcasterMiniApp(),
     coinbaseWallet({ appName: "x402 Bazaar", preference: "all" }),
