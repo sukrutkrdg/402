@@ -18,7 +18,7 @@
  */
 
 import type { Chain } from "viem";
-import { avalanche, berachain, bsc, gnosis, linea, mainnet, optimism, polygon, scroll, sonic, unichain, worldchain } from "viem/chains";
+import { avalanche, berachain, bsc, linea, mainnet, optimism, polygon, scroll, sonic, unichain, worldchain } from "viem/chains";
 
 const NATIVE = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE";
 
@@ -250,6 +250,8 @@ export const EVM_CHAINS: EvmChainDef[] = [
   },
   // Batch 3 (2026-12-22): same on-chain checks (AllowanceHolder code, GoPlus, every major's
   // symbol/decimals). Berachain HONEY left out: the address we had read back as "BUSD".
+  // Gnosis left out: AllowanceHolder has code there, but the 0x Swap API refused every pair
+  // ("The input is invalid") in paid production calls.
   {
     id: 534352,
     key: "scroll",
@@ -272,34 +274,8 @@ export const EVM_CHAINS: EvmChainDef[] = [
     usdStables: ["USDC", "USDT", "DAI"],
     examples: "ETH, USDC, USDT, WETH, WBTC, SCR…",
     exampleToken: { symbol: "SCR", address: "0xd29687c813D741E2F938F4aC377128810E217b1b" },
-    // Hidden until a paid production GO call proves 0x serves this chain for us.
-    listed: false,
-  },
-  {
-    id: 100,
-    key: "gnosis",
-    prefix: "gnosis",
-    name: "Gnosis",
-    viem: gnosis,
-    rpcEnv: "GNOSIS_RPC_URL",
-    rpcFallback: "https://gnosis-rpc.publicnode.com",
-    goplusId: "100",
-    lcx: false,
-    majors: {
-      XDAI: { address: NATIVE, decimals: 18 },
-      WXDAI: { address: "0xe91D153E0b41518A2Ce8Dd3D7944Fa863463a97d", decimals: 18 },
-      USDC: { address: "0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83", decimals: 6 },
-      "USDC.E": { address: "0x2a22f9c3b484c3629090FeED35F17Ff8F88f76F0", decimals: 6 },
-      USDT: { address: "0x4ECaBa5870353805a9F068101A40E0f32ed605C6", decimals: 6 },
-      WETH: { address: "0x6A023CCd1ff6F2045C3309768eAd9E68F978f6e1", decimals: 18 },
-      GNO: { address: "0x9C58BAcC331c9aa871AFD802DB6379a98e80CEdb", decimals: 18 },
-    },
-    display: { XDAI: "xDAI", "USDC.E": "USDC.e" },
-    usdStables: ["USDC", "USDC.E", "USDT", "WXDAI"],
-    examples: "xDAI, USDC, USDT, WXDAI, WETH, GNO…",
-    exampleToken: { symbol: "GNO", address: "0x9C58BAcC331c9aa871AFD802DB6379a98e80CEdb" },
-    // Hidden until a paid production GO call proves 0x serves this chain for us.
-    listed: false,
+    // Paid production GO 10/10 via 0x, 2026-12-22.
+    listed: true,
   },
   {
     id: 80094,
@@ -323,8 +299,8 @@ export const EVM_CHAINS: EvmChainDef[] = [
     usdStables: ["USDC.E", "USDT0"],
     examples: "BERA, USDC.e, USDT0, WBERA, WETH, WBTC…",
     exampleToken: { symbol: "WBTC", address: "0x0555E30da8f98308EdB960aa94C0Db47230d2B9c" },
-    // Hidden until a paid production GO call proves 0x serves this chain for us.
-    listed: false,
+    // Paid production GO 10/10 via 0x, 2026-12-22.
+    listed: true,
   },
   {
     id: 480,
@@ -346,8 +322,8 @@ export const EVM_CHAINS: EvmChainDef[] = [
     usdStables: ["USDC"],
     examples: "ETH, USDC, WETH, WLD, WBTC…",
     exampleToken: { symbol: "WLD", address: "0x2cFc85d8E48F8EAB294be644d9E25C3030863003" },
-    // Hidden until a paid production GO call proves 0x serves this chain for us.
-    listed: false,
+    // Paid production GO 10/10 via 0x, 2026-12-22.
+    listed: true,
   },
 ];
 

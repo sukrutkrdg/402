@@ -142,8 +142,6 @@ const SERVICE_TAGS: Record<string, string[]> = {
   "sonic-token-verdict": ["sonic", "token-safety", "honeypot", "verdict", "pre-trade"],
   "scroll-safe-swap": ["scroll", "swap", "dex-aggregator", "execution", "token-safety", "policy", "guardrails"],
   "scroll-token-verdict": ["scroll", "token-safety", "honeypot", "verdict", "pre-trade"],
-  "gnosis-safe-swap": ["gnosis", "swap", "dex-aggregator", "execution", "token-safety", "policy", "guardrails"],
-  "gnosis-token-verdict": ["gnosis", "token-safety", "honeypot", "verdict", "pre-trade"],
   "bera-safe-swap": ["berachain", "swap", "dex-aggregator", "execution", "token-safety", "policy", "guardrails"],
   "bera-token-verdict": ["berachain", "token-safety", "honeypot", "verdict", "pre-trade"],
   "world-safe-swap": ["world-chain", "swap", "dex-aggregator", "execution", "token-safety", "policy", "guardrails"],
