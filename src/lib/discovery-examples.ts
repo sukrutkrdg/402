@@ -339,6 +339,15 @@ const OVERRIDES: Record<string, Record<string, string>> = {
   // BONK — a liquid Solana SPL mint with renounced authorities (a real verdict).
   "sol-token-verdict": { mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" },
   "arb-safe-swap": { sell: "USDC", buy: "ARB", amount: "10", taker: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", maxTradeUsd: "50" },
+  // The table-built EVM arm (evm-chains.ts): one safe-swap and one verdict per chain.
+  "eth-safe-swap": { sell: "USDC", buy: "LINK", amount: "10", taker: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", maxTradeUsd: "50" },
+  "op-safe-swap": { sell: "USDC", buy: "OP", amount: "10", taker: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", maxTradeUsd: "50" },
+  "bsc-safe-swap": { sell: "USDT", buy: "CAKE", amount: "10", taker: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", maxTradeUsd: "50" },
+  "polygon-safe-swap": { sell: "USDC", buy: "WBTC", amount: "10", taker: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", maxTradeUsd: "50" },
+  "eth-token-verdict": { address: "0x514910771AF9Ca656af840dff83E8264EcF986CA" },
+  "op-token-verdict": { address: "0x4200000000000000000000000000000000000042" },
+  "bsc-token-verdict": { address: "0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82" },
+  "polygon-token-verdict": { address: "0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6" },
   "sol-safe-swap": { sell: "USDC", buy: "SOL", amount: "10", taker: "4au4N6Z5rWjzS8BFw5Xk5mZgV5L6dU3uUyYQm5tuSxCt", maxTradeUsd: "50" },
   "sol-pre-trade-gate": { mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" },
   "sol-token-risk": { mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" },

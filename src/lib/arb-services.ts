@@ -8,7 +8,15 @@
 import "server-only";
 import { getAddress } from "viem";
 import { getSiteUrl } from "./config";
-import { arbTokenSecurity, type ArbSecurity } from "./arbitrum/token-security";
+import { evmTokenSecurity, type ArbSecurity } from "./arbitrum/token-security";
+
+/** The chain a token-safety read runs on: GoPlus chain id, response key, display name. */
+export interface EvmTokenChain {
+  goplusId: string;
+  key: string;
+  name: string;
+}
+const ARBITRUM: EvmTokenChain = { goplusId: "42161", key: "arbitrum", name: "Arbitrum" };
 
 type Verdict = "SAFE" | "CAUTION" | "AVOID" | "UNKNOWN";
 
@@ -19,15 +27,15 @@ const HEADLINE: Record<Verdict, string> = {
   UNKNOWN: "Not verified — the security read could not run. Re-check before trading.",
 };
 
-function addressOf(params: Record<string, string>): string {
+function addressOf(params: Record<string, string>, chain: EvmTokenChain = ARBITRUM): string {
   const raw = (params.address || params.token || "").trim();
-  if (!/^0x[0-9a-fA-F]{40}$/.test(raw)) throw new Error("Provide a valid 0x… Arbitrum token address (address=)");
+  if (!/^0x[0-9a-fA-F]{40}$/.test(raw)) throw new Error(`Provide a valid 0x… ${chain.name} token address (address=)`);
   return getAddress(raw);
 }
 
 const now = () => new Date().toISOString();
-const unverified = (address: string, extra: Record<string, unknown>) =>
-  ({ address, chain: "arbitrum" as const, ...extra, receipt: { refundable: true }, checkedAt: now() });
+const unverified = (address: string, extra: Record<string, unknown>, chain: EvmTokenChain = ARBITRUM) =>
+  ({ address, chain: chain.key, ...extra, receipt: { refundable: true }, checkedAt: now() });
 
 /** Build the AVOID / CAUTION / positives lists from a GoPlus Arbitrum security read. */
 function assess(s: ArbSecurity) {
@@ -60,9 +68,14 @@ function assess(s: ArbSecurity) {
 
 /** arb-token-verdict — SAFE / CAUTION / AVOID for any Arbitrum token. */
 export async function arbTokenVerdict(params: Record<string, string>) {
-  const address = addressOf(params);
-  const s = await arbTokenSecurity(address);
-  if (!s) return { ...unverified(address, { verdict: "UNKNOWN", confidence: "low", headline: HEADLINE.UNKNOWN, reasons: ["GoPlus could not be read this call — treat as UNVERIFIED, not safe."], recommendedMaxSizeUsd: null, detail: {} }), card: `${address.slice(0, 6)}…${address.slice(-4)} → UNKNOWN`, cardUrl: `${getSiteUrl()}/brand/verdict?v=UNKNOWN&addr=${address}` };
+  return evmTokenVerdict(ARBITRUM, params);
+}
+
+/** token-verdict for any EVM chain GoPlus covers. */
+export async function evmTokenVerdict(chain: EvmTokenChain, params: Record<string, string>) {
+  const address = addressOf(params, chain);
+  const s = await evmTokenSecurity(chain.goplusId, address);
+  if (!s) return { ...unverified(address, { verdict: "UNKNOWN", confidence: "low", headline: HEADLINE.UNKNOWN, reasons: ["GoPlus could not be read this call — treat as UNVERIFIED, not safe."], recommendedMaxSizeUsd: null, detail: {} }, chain), card: `${address.slice(0, 6)}…${address.slice(-4)} → UNKNOWN`, cardUrl: `${getSiteUrl()}/brand/verdict?v=UNKNOWN&addr=${address}` };
 
   const { avoid, caution, positives } = assess(s);
   const verdict: Verdict = avoid.length ? "AVOID" : caution.length ? "CAUTION" : "SAFE";
@@ -75,7 +88,7 @@ export async function arbTokenVerdict(params: Record<string, string>) {
 
   return {
     address,
-    chain: "arbitrum" as const,
+    chain: chain.key,
     verdict,
     confidence,
     headline: HEADLINE[verdict],
@@ -105,14 +118,18 @@ export async function arbTokenVerdict(params: Record<string, string>) {
 
 /** arb-sellability — honeypot / can-you-sell for an Arbitrum token. */
 export async function arbSellability(params: Record<string, string>) {
-  const address = addressOf(params);
-  const s = await arbTokenSecurity(address);
-  if (!s) return unverified(address, { sellable: null, note: "GoPlus did not answer — not charged; retry shortly." });
+  return evmSellability(ARBITRUM, params);
+}
+
+export async function evmSellability(chain: EvmTokenChain, params: Record<string, string>) {
+  const address = addressOf(params, chain);
+  const s = await evmTokenSecurity(chain.goplusId, address);
+  if (!s) return unverified(address, { sellable: null, note: "GoPlus did not answer — not charged; retry shortly." }, chain);
   const honeypot = s.isHoneypot === true || s.cannotSellAll === true;
   const sellable = honeypot ? false : s.isHoneypot === false ? true : null;
   return {
     address,
-    chain: "arbitrum" as const,
+    chain: chain.key,
     sellable,
     honeypot,
     sellTaxPct: s.sellTaxPct,
@@ -129,14 +146,18 @@ export async function arbSellability(params: Record<string, string>) {
 
 /** arb-token-risk — the GoPlus risk flags for an Arbitrum token, as a list. */
 export async function arbTokenRisk(params: Record<string, string>) {
-  const address = addressOf(params);
-  const s = await arbTokenSecurity(address);
-  if (!s) return unverified(address, { flags: null, note: "GoPlus did not answer — not charged; retry shortly." });
+  return evmTokenRisk(ARBITRUM, params);
+}
+
+export async function evmTokenRisk(chain: EvmTokenChain, params: Record<string, string>) {
+  const address = addressOf(params, chain);
+  const s = await evmTokenSecurity(chain.goplusId, address);
+  if (!s) return unverified(address, { flags: null, note: "GoPlus did not answer — not charged; retry shortly." }, chain);
   const { avoid, caution, positives } = assess(s);
   const level = avoid.length ? "high" : caution.length >= 3 ? "high" : caution.length ? "medium" : "low";
   return {
     address,
-    chain: "arbitrum" as const,
+    chain: chain.key,
     level,
     headline: `Risk ${level} — ${avoid.length} terminal, ${caution.length} caution flag(s).`,
     terminal: avoid,

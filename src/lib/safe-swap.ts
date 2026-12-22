@@ -203,10 +203,12 @@ export function guardTransaction(
   q: Quote,
   requestedAmount: string,
   taker: string,
-  chain: { id: number; name: string } = { id: 8453, name: "Base" },
+  chain: { id: number; name: string; lcx?: boolean } = { id: 8453, name: "Base" },
   slippageBps: number = q.slippageBps ?? 100,
 ): Check[] {
   const to = lc(q.transaction.to);
+  // Where LCX was not found on-chain, only 0x's AllowanceHolder is a known target.
+  const targets = chain.lcx === false ? new Set([ALLOWANCE_HOLDER]) : SWAP_TARGETS;
   const value = uint(q.transaction.value || "0");
   const sellingEth = lc(q.sell.address) === NATIVE;
   const x = Number(q.sell.amount);
@@ -216,7 +218,7 @@ export function guardTransaction(
   const quotedMin = uint(q.buy.minAmountBaseUnits);
   const floor = quoted === null ? null : slippageFloor(quoted, slippageBps);
   return [
-    { rule: "known swap contract", ok: SWAP_TARGETS.has(to), detail: `transaction targets ${q.transaction.to}` },
+    { rule: "known swap contract", ok: targets.has(to), detail: `transaction targets ${q.transaction.to}` },
     { rule: `${chain.name} mainnet`, ok: Number(q.transaction.chainId) === chain.id, detail: `chainId ${q.transaction.chainId}` },
     { rule: "sent from your wallet", ok: lc(q.transaction.from) === lc(taker), detail: `from ${q.transaction.from}` },
     {
