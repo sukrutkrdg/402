@@ -19,7 +19,8 @@ export const POLICY_SAFE_SWAPS: ReadonlySet<string> = new Set([
 ]);
 
 /** Swap services a policy-bound child is refused (they do not enforce the policy). */
-export const POLICY_REFUSED_SWAPS: ReadonlySet<string> = new Set(["base-swap", "base-swap-validity", "stock-safe-swap", "pre-trade-bundle"]);
+/** near-swap (a deposit address) and bridge-route (a ready-to-send tx) move funds too, so a bound child is refused them. */
+export const POLICY_REFUSED_SWAPS: ReadonlySet<string> = new Set(["base-swap", "base-swap-validity", "stock-safe-swap", "pre-trade-bundle", "near-swap", "bridge-route"]);
 
 /** True when the call must read the child's swap policy first. pre-trade-bundle counts only when it quotes a swap (taker set). */
 export function isPolicySwapService(id: string, hasTaker: boolean): boolean {

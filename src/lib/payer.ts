@@ -154,10 +154,13 @@ export function paymentReplayId(headers: { get(name: string): string | null }): 
       return n.toLowerCase();
     }
   };
+  // Same precedence as the facilitator: when permit2Authorization is present it is
+  // what gets verified and settled, and authorization is ignored. Checking EIP-3009
+  // first let one Permit2 payment carry a dummy authorization per copy and get its
+  // own replay lock each time.
+  if (p.permit2Authorization !== undefined && p.permit2Authorization !== null) return evm(p.permit2Authorization, asUint);
   const viaEip3009 = evm(p.authorization, (n) => n.toLowerCase());
   if (viaEip3009) return viaEip3009;
-  const viaPermit2 = evm(p.permit2Authorization, asUint);
-  if (viaPermit2) return viaPermit2;
 
   if (typeof p.transaction === "string" && p.transaction.trim()) {
     const bytes = Buffer.from(p.transaction.trim(), "base64");

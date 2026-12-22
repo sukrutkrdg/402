@@ -267,7 +267,9 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
    * unpaid belongs.
    */
   const presented = req.headers.get("x-credit-token") || "";
-  const prepaid = isCreditTokenShape(presented);
+  // buy-credits never takes the credit path, so a token header there must not
+  // buy the prepaid ceiling (or dodge the unknown-token counter): it stays per IP.
+  const prepaid = isCreditTokenShape(presented) && service.id !== "buy-credits";
   // Rotating made-up tokens would give each request its own prepaid ceiling.
   // An IP that keeps presenting unknown tokens is refused here, before any KV.
   const blockedUntil = badTokenBlock.get(clientIp(req)) ?? 0;

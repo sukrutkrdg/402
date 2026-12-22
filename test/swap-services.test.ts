@@ -20,7 +20,7 @@ describe("fleet swap-policy coverage", () => {
   });
 
   it("refuses the unguarded swaps, and counts pre-trade-bundle only when it quotes a swap", () => {
-    for (const id of ["base-swap", "base-swap-validity", "stock-safe-swap"]) expect(POLICY_REFUSED_SWAPS.has(id)).toBe(true);
+    for (const id of ["base-swap", "base-swap-validity", "stock-safe-swap", "near-swap", "bridge-route"]) expect(POLICY_REFUSED_SWAPS.has(id)).toBe(true);
     expect(isPolicySwapService("pre-trade-bundle", false)).toBe(false);
     expect(isPolicySwapService("pre-trade-bundle", true)).toBe(true);
     expect(isPolicySwapService("token-verdict", false)).toBe(false);

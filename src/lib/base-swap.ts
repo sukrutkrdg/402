@@ -161,6 +161,10 @@ export async function swapOn(chain: SwapChain, params: Record<string, string>) {
   const [sell, buy] = await Promise.all([resolve(params.sell || params.from, "sell", chain), resolve(params.buy || params.to, "buy", chain)]);
   if (sell.address.toLowerCase() === buy.address.toLowerCase()) throw new Error("sell and buy are the same token");
   let sellAmount: bigint;
+  // viem rounds extra decimals; the guard then sees a different amount and STOPs a
+  // paid call. Refuse it here instead, before any charge.
+  const frac = /\.(\d+)$/.exec((params.amount || "").trim())?.[1]?.replace(/0+$/, "") ?? "";
+  if (frac.length > sell.decimals) throw new Error(`amount has more than ${sell.decimals} decimals, the most ${sell.symbol} allows`);
   try {
     sellAmount = parseUnits((params.amount || "").trim(), sell.decimals);
   } catch {
