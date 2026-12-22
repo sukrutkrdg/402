@@ -79,7 +79,7 @@ export async function preTradeGate(params: Record<string, string>) {
   const honeypotChecked = riskSources ? riskSources.some((s) => /goplus/i.test(s)) : sec.isHoneypot !== undefined;
   const unavailable: string[] = [];
   if (!risk) unavailable.push("token-risk");
-  else if (!honeypotChecked) unavailable.push("token-risk honeypot source (GoPlus)");
+  else if (!honeypotChecked) unavailable.push("GoPlus has no honeypot simulation for this token (common for upgradeable proxies) — sellability not proven");
   else if (risk.degraded === true || risk.riskLevel === "unknown") unavailable.push("token-risk chain reads");
   if (!sell) unavailable.push("sellability");
   else if (sell.canSell === null || sell.canSell === undefined) unavailable.push("sellability verdict");
