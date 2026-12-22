@@ -17,6 +17,9 @@ export const FEATURED_SERVICE_IDS = [
 
 type ConsoleComponent = ComponentType<{ serviceId: string; onClose: () => void }>;
 
+/** Categories that are a chain, not a topic: grouped under "Chains" in the filter. */
+const CHAIN_CATEGORIES = new Set(["Solana", "NEAR", "Arbitrum", "Ethereum", "Optimism", "BNB Chain", "Polygon", "Avalanche", "Linea", "Unichain", "Sonic", "Scroll", "Berachain", "World Chain", "Robinhood"]);
+
 const CATEGORY_ORDER = [
   "B20",
   "NEAR",
@@ -162,9 +165,16 @@ export function ServiceCatalog({
           <span className="sr-only">Filter by category</span>
           <select value={activeCategory} onChange={(event) => setCategory(event.target.value)}>
             <option value="all">All categories</option>
-            {categories.map((item) => (
-              <option key={item} value={item}>{item}</option>
-            ))}
+            <optgroup label="Topics">
+              {categories.filter((item) => !CHAIN_CATEGORIES.has(item)).map((item) => (
+                <option key={item} value={item}>{item}</option>
+              ))}
+            </optgroup>
+            <optgroup label="Chains">
+              {categories.filter((item) => CHAIN_CATEGORIES.has(item)).map((item) => (
+                <option key={item} value={item}>{item}</option>
+              ))}
+            </optgroup>
           </select>
         </label>
       </div>
