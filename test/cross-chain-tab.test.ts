@@ -115,3 +115,19 @@ describe("/api/swap/cross-preview", () => {
     expect((await get("from=USDC@base&to=USDC@base&amount=1")).status).toBe(400);
   });
 });
+
+describe("when 1Click's market makers are not quoting", () => {
+  const noMaker = () => new Response(JSON.stringify({ message: "Quoting for this pair is not available" }), { status: 400 });
+  it("the preview says it is temporary, as a 503", async () => {
+    stubNear({ tokens: TOKENS, quote: noMaker });
+    const r = await preview(new NextRequest("https://402.com.tr/api/swap/cross-preview?from=USDC@base&to=SOL@sol&amount=10", { headers: { "x-forwarded-for": ip() } }));
+    expect(r.status).toBe(503);
+    expect((await r.json()).error).toMatch(/market makers are not quoting this pair right now.*retry in a few minutes/);
+  });
+  it("so does the deposit-address quote", async () => {
+    stubNear({ tokens: TOKENS, quote: noMaker });
+    const r = await POST(new NextRequest("https://402.com.tr/api/swap/quote", { method: "POST", headers: { "x-forwarded-for": ip() }, body: JSON.stringify({ from: "USDC@base", to: "SOL@sol", amount: "5", recipient: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", refundTo: "0x973a31858f4d2125f48c880542da11a2796f12d6" }) }));
+    expect(r.status).toBe(503);
+    expect((await r.json()).error).toMatch(/usually temporary/);
+  });
+});

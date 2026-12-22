@@ -57,7 +57,7 @@ export async function GET(req: NextRequest) {
     );
   } catch (e) {
     const msg = (e as Error).message.replace(/ ?—? ?not charged,?/i, "").trim();
-    const upstream = /unavailable|unreachable|retry shortly/i.test(msg);
+    const upstream = /unavailable|unreachable|retry shortly|retry in a few minutes/i.test(msg);
     return NextResponse.json({ error: msg.replace(/^No quote: /, "") }, { status: upstream ? 503 : 400 });
   }
 }

@@ -62,6 +62,10 @@ export interface QuoteResult {
   timeEstimateSec: number | null;
 }
 
+/** 1Click's answer when no market maker quotes the pair right now: an outage on their side, usually brief. */
+export const NO_MAKER = /quoting for this pair is not available/i;
+export const NO_MAKER_MESSAGE = "NEAR Intents market makers are not quoting this pair right now (usually temporary) — not charged, retry in a few minutes";
+
 /** One dry EXACT_INPUT quote. Shared by near-pre-trade-gate. Throws with a caller-readable message. */
 export async function dryQuote(from: IntentsToken, to: IntentsToken, amountBase: string, appFees?: { recipient: string; fee: number }[]): Promise<QuoteResult> {
   const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json" };
@@ -106,6 +110,7 @@ export async function dryQuote(from: IntentsToken, to: IntentsToken, amountBase:
     // 4xx: the pair or amount (too small, no route) — the caller can change it.
     // 401/403/429 are about us (key, quota), not the pair: an outage, not an answer.
     const ours = res.status === 401 || res.status === 403 || res.status === 429;
+    if (NO_MAKER.test(msg)) throw new Error(NO_MAKER_MESSAGE);
     throw new Error(res.status >= 400 && res.status < 500 && !ours ? `No quote: ${msg}` : `NEAR Intents unavailable (${res.status}) — not charged, retry shortly`);
   }
   const q = j.quote;
