@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { NETWORK_LABEL, NETWORKS } from "@/components/network-labels";
+import { NETWORK_LABEL, NETWORK_SHORT, NETWORKS } from "@/components/network-labels";
 
 describe("shared UI metadata", () => {
   it("uses one network label in the header and footer", () => {
@@ -8,7 +8,9 @@ describe("shared UI metadata", () => {
     expect(NETWORK_LABEL).toContain("Robinhood");
     const header = readFileSync(new URL("../src/components/ui/Header.tsx", import.meta.url), "utf8");
     const footer = readFileSync(new URL("../src/components/ui/Footer.tsx", import.meta.url), "utf8");
-    expect(header).toContain("{NETWORK_LABEL}");
+    expect(header).toContain("title={NETWORK_LABEL}");
+    expect(header).toContain("{NETWORK_SHORT}");
+    expect(NETWORK_SHORT).toBe("Base · Solana · +11 chains");
     expect(footer).toContain("{NETWORK_LABEL}");
     expect(header).toContain("brand-networks-full");
     expect(header).toContain("brand-networks-short");
