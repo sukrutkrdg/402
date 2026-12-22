@@ -32,6 +32,10 @@ const CHECKER = "https://buildercode-checker.vercel.app/";
 // Category display order — earlier index = rendered first.
 // "Web" sits high on purpose: it's the category that isn't crypto, and it's the
 // one a non-crypto agent operator can recognise on the first screen.
+// EVM chains with a couple of services each: one "EVM chains" chip opens them,
+// so the filter row stays readable as chains are added.
+const EVM_CHAIN_CATEGORIES = ["Arbitrum", "Ethereum", "Optimism", "BNB Chain", "Polygon", "Avalanche", "Linea", "Unichain", "Sonic", "Scroll", "Berachain", "World Chain"];
+const EVM_GROUP = "EVM chains";
 const CATEGORY_ORDER = ["B20", "NEAR", "Solana", "Arbitrum", "Ethereum", "Optimism", "BNB Chain", "Polygon", "Avalanche", "Linea", "Unichain", "Sonic", "Scroll", "Berachain", "World Chain", "Robinhood", "Web", "Files", "Compliance", "Business", "AI", "Onchain", "Accounts", "Lending", "Markets", "Data", "Utility", "Fun"];
 
 // The AI synthesis suite — the differentiated moat, featured up top.
@@ -431,6 +435,7 @@ export default function Marketplace({ services }: { services: ServiceMeta[] }) {
   const [token, setToken] = useState("");
   const [search, setSearch] = useState("");
   const [cat, setCat] = useState<string | null>(null);
+  const [chainCat, setChainCat] = useState<string | null>(null);
   const [agentModalOpen, setAgentModalOpen] = useState(false);
 
   // Default to false until status loads so the Pay button can't be clicked early.
@@ -451,7 +456,10 @@ export default function Marketplace({ services }: { services: ServiceMeta[] }) {
 
   const q = search.trim().toLowerCase();
   const visible = services.filter((s) => {
-    if (cat && s.category !== cat) return false;
+    if (cat === EVM_GROUP) {
+      if (!EVM_CHAIN_CATEGORIES.includes(s.category)) return false;
+      if (chainCat && s.category !== chainCat) return false;
+    } else if (cat && s.category !== cat) return false;
     if (q) {
       const matchText = `${s.name} ${s.tagline} ${s.description} ${s.category} ${s.id} ${s.tags?.join(" ") ?? ""}`.toLowerCase();
       if (!matchText.includes(q)) return false;
@@ -459,7 +467,12 @@ export default function Marketplace({ services }: { services: ServiceMeta[] }) {
     return true;
   });
   const groups = groupByCategory(visible);
-  const cats = CATEGORY_ORDER.filter((c) => services.some((s) => s.category === c));
+  const present = CATEGORY_ORDER.filter((c) => services.some((s) => s.category === c));
+  const chainCats = present.filter((c) => EVM_CHAIN_CATEGORIES.includes(c));
+  // The EVM chain group takes the place of its first member in the chip row.
+  const cats = present.flatMap((c) => (!EVM_CHAIN_CATEGORIES.includes(c) ? [c] : c === chainCats[0] ? [EVM_GROUP] : []));
+  const chipCount = (c: string) =>
+    c === EVM_GROUP ? services.filter((s) => EVM_CHAIN_CATEGORIES.includes(s.category)).length : services.filter((s) => s.category === c).length;
   const flagship = services.find((s) => s.id === "token-verdict");
   // Retention services — set once, get pinged later (recurring value).
   const alertSuite = ["rug-monitor", "price-alert", "token-unlock"]
@@ -778,13 +791,13 @@ export default function Marketplace({ services }: { services: ServiceMeta[] }) {
         />
         <div className="flex flex-wrap gap-1.5">
           <button
-            onClick={() => setCat(null)}
+            onClick={() => { setCat(null); setChainCat(null); }}
             className={`pill ${cat === null ? "border-base-blue/50 bg-base-blue/15 text-sky-200" : "hover:text-white"}`}
           >
             🌟 All ({services.length})
           </button>
           {cats.map((c) => {
-            const count = services.filter((s) => s.category === c).length;
+            const count = chipCount(c);
             const emojiMap: Record<string, string> = {
               B20: "🚨",
               NEAR: "Ⓝ",
@@ -801,6 +814,7 @@ export default function Marketplace({ services }: { services: ServiceMeta[] }) {
               Scroll: "📜",
               Berachain: "🐻",
               "World Chain": "🌍",
+              [EVM_GROUP]: "⛓️",
               Robinhood: "🏛️",
               Web: "🌐",
               Files: "📁",
@@ -819,7 +833,8 @@ export default function Marketplace({ services }: { services: ServiceMeta[] }) {
             return (
               <button
                 key={c}
-                onClick={() => setCat(c === cat ? null : c)}
+                onClick={() => { setCat(c === cat ? null : c); setChainCat(null); }}
+                aria-expanded={c === EVM_GROUP ? cat === EVM_GROUP : undefined}
                 className={`pill ${c === cat ? "border-base-blue/50 bg-base-blue/15 text-sky-200" : "hover:text-white"}`}
               >
                 {emoji}{c} ({count})
@@ -827,6 +842,19 @@ export default function Marketplace({ services }: { services: ServiceMeta[] }) {
             );
           })}
         </div>
+        {cat === EVM_GROUP && (
+          <div className="flex flex-wrap gap-1.5 border-l-2 border-base-blue/40 pl-2" role="group" aria-label="EVM chains">
+            {chainCats.map((c) => (
+              <button
+                key={c}
+                onClick={() => setChainCat(c === chainCat ? null : c)}
+                className={`pill text-[11px] ${c === chainCat ? "border-base-blue/50 bg-base-blue/15 text-sky-200" : "hover:text-white"}`}
+              >
+                {c} ({services.filter((s) => s.category === c).length})
+              </button>
+            ))}
+          </div>
+        )}
         {q && (
           <p className="text-[11px] text-gray-500">
             {visible.length} match{visible.length === 1 ? "" : "es"} for “{search}”
