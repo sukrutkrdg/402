@@ -16,6 +16,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ed25519 } from "@noble/curves/ed25519";
 import { saveNotifTarget, removeNotifTarget } from "@/lib/miniapp-notify";
 import { kvIncr } from "@/lib/kv";
+import { clientIp } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ interface EventPayload {
 
 export async function POST(req: NextRequest) {
   // Light per-IP rate limit — this endpoint is unauthenticated by design.
-  const ip = (req.headers.get("x-forwarded-for") ?? "?").split(",")[0].trim();
+  const ip = clientIp(req); // the platform-set address, not a spoofable left-most XFF entry
   const day = new Date().toISOString().slice(0, 10);
   const n = await kvIncr(`fcwebhook:${ip}:${day}`, 60 * 60 * 24);
   if (n !== null && n > 60) return NextResponse.json({ error: "rate_limited" }, { status: 429 });

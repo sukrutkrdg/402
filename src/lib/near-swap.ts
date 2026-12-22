@@ -136,6 +136,20 @@ export async function nearSwap(params: Record<string, string>) {
     if (NO_MAKER.test(body.message || "")) throw new Error(NO_MAKER_MESSAGE);
     throw new Error(`No swap: ${body.message || `1Click answered ${status}`} — not charged`);
   }
+  // The EVM, Solana and stock swaps decode what they hand out; this one hands out a deposit
+  // address, so hold the quote to the request: exactly the amount asked in, and a minimum
+  // out inside the slippage asked (1 base unit of rounding slack).
+  const big = (v: unknown) => {
+    try {
+      return BigInt(String(v));
+    } catch {
+      return null;
+    }
+  };
+  const qIn = big(q.amountIn), qOut = big(q.amountOut), qMin = big(q.minAmountOut);
+  if (qIn === null || qIn !== BigInt(amount)) throw new Error(`Refused: the NEAR Intents quote takes ${q.amountIn} base units, not the ${amount} asked — not charged`);
+  if (qOut === null || qMin === null || qMin <= 0n || qMin * 10000n + 10000n < qOut * BigInt(10000 - slippage))
+    throw new Error("Refused: the NEAR Intents quote's minimum out is outside the slippage asked — not charged");
 
   const num = (v: unknown) => (v === undefined || v === null || v === "" ? null : Number(v));
   // Book it for /stats — except the daily discovery probe, which quotes to intents.near and never deposits.

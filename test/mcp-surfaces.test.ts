@@ -55,10 +55,11 @@ describe("mcp tool surfaces", () => {
     const listed = mcpToolList();
     expect(card.tools).toHaveLength(listed.length);
     expect(card.tools.map((t: { name: string }) => t.name)).toEqual(listed.map((t) => t.name));
-    // The registry scores the card, so assert the scored fields on the card
-    // itself rather than trusting that it shares a builder.
+    // The card carries input schema and annotations; outputSchema lives only on the
+    // live tools/list (it pushed the card past the 256 KB indexers read).
     for (const t of card.tools) {
-      expect(t.outputSchema, `card: ${t.name} has no outputSchema`).toBeTruthy();
+      expect(t.inputSchema, `card: ${t.name} has no inputSchema`).toBeTruthy();
+      expect(t.outputSchema, `card: ${t.name} still carries outputSchema`).toBeUndefined();
       expect(t.annotations, `card: ${t.name} has no annotations`).toBeTruthy();
     }
   });

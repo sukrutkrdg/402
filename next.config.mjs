@@ -3,6 +3,7 @@ import { envFingerprint } from "./scripts/env-fingerprint.mjs";
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  poweredByHeader: false,
   // Published by /api/health so the Ignored Build Step can tell an env-only
   // redeploy apart from a no-op one (see scripts/env-fingerprint.mjs).
   env: { BUILD_ENV_FP: envFingerprint() },
@@ -36,6 +37,17 @@ const nextConfig = {
     // and browsers from anywhere — allow CORS explicitly. Gated/spend endpoints
     // (revenue, usage, payments, buy, cron) are deliberately NOT listed.
     return [
+      {
+        // Every page and API answer. Framing is NOT restricted here: the Farcaster /
+        // Base App mini app embeds the site, and the wallet's own confirmation is the
+        // clickjacking backstop for anything that moves funds.
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+        ],
+      },
       {
         source: "/api/:path(catalog|openapi|llms|status|public-stats|mcp-manifest|mcp-server-card)",
         headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],

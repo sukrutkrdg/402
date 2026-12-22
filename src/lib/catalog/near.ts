@@ -178,6 +178,7 @@ export const NEAR_SERVICES: ServiceDef[] = [
         { name: "refundTo", label: "Your address on the origin chain (refunds)", placeholder: "alice.near", required: true },
         { name: "slippage", label: "Slippage in bps (optional, default 100)", placeholder: "100" },
         { name: "depositType", label: "INTENTS to pay from a NEAR Intents balance (optional)", placeholder: "ORIGIN_CHAIN" },
+        { name: "force", label: "1 to quote a token that near-token-safety rates STOP (optional, at your own risk)", placeholder: "" },
       ],
       handler: nearSwap,
     },
@@ -190,7 +191,10 @@ export const NEAR_SERVICES: ServiceDef[] = [
       price: "$0.002",
       icon: "🔁",
       category: "NEAR",
-      params: [{ name: "depositAddress", label: "Deposit address from near-swap", placeholder: "0x… or …near", required: true }],
+      params: [
+        { name: "depositAddress", label: "Deposit address from near-swap", placeholder: "0x… or …near", required: true },
+        { name: "depositMemo", label: "Deposit memo, when near-swap returned one (optional)", placeholder: "" },
+      ],
       handler: nearSwapStatus,
     },
   {

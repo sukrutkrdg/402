@@ -25,7 +25,7 @@ const QUOTE = {
     amountOut: "19900000000000000000000000",
     amountOutFormatted: "19.9",
     amountOutUsd: "99.5",
-    minAmountOut: "19700000000000000000000000",
+    minAmountOut: "19701000000000000000000000",
     deadline: "2026-09-26T18:00:00Z",
     timeEstimate: 20,
   },
@@ -38,7 +38,7 @@ describe("nearSwap", () => {
     const r = await nearSwap({ from: "USDC", to: "NEAR", amount: "100", recipient: "alice.near", refundTo: "alice.near" });
     expect(sent).toMatchObject({ dry: false, swapType: "EXACT_INPUT", originAsset: "nep141:usdc.near", destinationAsset: "nep141:wrap.near", amount: "100000000", recipientType: "DESTINATION_CHAIN", refundType: "ORIGIN_CHAIN" });
     expect(sent.appFees).toBeUndefined();
-    expect(r).toMatchObject({ deposit: { address: "dep123.near", amount: "100", asset: "USDC" }, amountOut: "19.9", minAmountOut: "19.7", distributionFeeBps: 0 });
+    expect(r).toMatchObject({ deposit: { address: "dep123.near", amount: "100", asset: "USDC" }, amountOut: "19.9", minAmountOut: "19.701", distributionFeeBps: 0 });
     expect(r.next[1]).toContain("near-swap-status?depositAddress=dep123.near");
   });
 
@@ -55,7 +55,7 @@ describe("nearSwap", () => {
   it("refuses to hand out a deposit address for a STOP token unless forced", async () => {
     stubNear({ tokens: TOKENS, accounts: {}, quote: () => QUOTE });
     await expect(nearSwap({ from: "USDC", to: "ghost.near", amount: "10", recipient: "alice.near", refundTo: "alice.near" })).rejects.toThrow(/Refused.*not charged/);
-    const r = await nearSwap({ from: "USDC", to: "ghost.near", amount: "10", recipient: "alice.near", refundTo: "alice.near", force: "1" });
+    const r = await nearSwap({ from: "USDC", to: "ghost.near", amount: "100", recipient: "alice.near", refundTo: "alice.near", force: "1" });
     expect(r.tokenSafety?.verdict).toBe("STOP");
   });
 
@@ -92,5 +92,16 @@ describe("nearSwapStatus", () => {
   it("an unknown deposit address is an answer, not an error", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ message: "not found" }), { status: 404 })));
     expect(await nearSwapStatus({ depositAddress: "0x0000000000000000000000000000000000000000" })).toMatchObject({ status: "NOT_FOUND", done: false });
+  });
+});
+
+describe("nearSwap holds the 1Click quote to the request", () => {
+  it("refuses a quote whose minimum out is outside the slippage asked", async () => {
+    stubNear({ tokens: TOKENS, quote: () => ({ ...QUOTE, quote: { ...QUOTE.quote, minAmountOut: "18000000000000000000000000" } }) });
+    await expect(nearSwap({ from: "USDC", to: "NEAR", amount: "100", recipient: "alice.near", refundTo: "alice.near" })).rejects.toThrow(/minimum out is outside the slippage asked — not charged/);
+  });
+  it("refuses a quote for a different amount in", async () => {
+    stubNear({ tokens: TOKENS, quote: () => ({ ...QUOTE, quote: { ...QUOTE.quote, amountIn: "1000000000" } }) });
+    await expect(nearSwap({ from: "USDC", to: "NEAR", amount: "100", recipient: "alice.near", refundTo: "alice.near" })).rejects.toThrow(/not the 100000000 asked — not charged/);
   });
 });
