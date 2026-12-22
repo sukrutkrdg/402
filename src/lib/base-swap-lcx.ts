@@ -26,7 +26,7 @@
  */
 
 import "server-only";
-import { createPublicClient, decodeFunctionData, erc20Abi, http, type Address, type Hex } from "viem";
+import { createPublicClient, decodeFunctionData, erc20Abi, http, type Address, type Hex, type PublicClient } from "viem";
 import { arbitrum, base } from "viem/chains";
 import { baseTransport } from "./base-transport";
 import type { ZeroExQuote } from "./base-swap";
@@ -40,7 +40,8 @@ const ZERO = "0x0000000000000000000000000000000000000000";
  */
 const ROUTER = "0x0000000000b1ae06c96aB73FF4360d7AeAaB56F0";
 /** Chains this module quotes on. */
-export type LcxChainId = 8453 | 42161;
+/** 8453 (Base), 42161 (Arbitrum) or any EVM chain in evm-chains.ts whose LCX contracts were checked on-chain. */
+export type LcxChainId = number;
 /**
  * LCX's fee contract on Base and Arbitrum, the same address on both (its `core()` is ROUTER on both, checked on-chain). A swap that names an
  * integrator LCX has registered goes through it; accepted only when base-swap
@@ -181,9 +182,10 @@ interface LcxAllowance {
 }
 
 /** The taker's balance of what it sells; null when the read fails (unknown, as with 0x). */
-async function balanceOf(token: string, owner: string, chainId: LcxChainId): Promise<bigint | null> {
-  const client =
-    chainId === 42161
+async function balanceOf(token: string, owner: string, chainId: LcxChainId, own?: () => PublicClient): Promise<bigint | null> {
+  const client = own
+    ? own()
+    : chainId === 42161
       ? createPublicClient({ chain: arbitrum, transport: http(process.env.ARBITRUM_RPC_URL || undefined, { timeout: 8000 }) })
       : createPublicClient({ chain: base, transport: baseTransport(8000) });
   const read =
@@ -209,8 +211,12 @@ export async function lcxBaseQuote(p: {
   integrator: string | null;
   /** BASE_SWAP_FEE_BPS: LCX may not charge more than this. */
   maxFeeBps: number;
-  /** 8453 (Base, the default) or 42161 (Arbitrum). */
+  /** 8453 (Base, the default), 42161 (Arbitrum) or another checked EVM chain. */
   chainId?: LcxChainId;
+  /** The chain's RPC client for the balance read; Base and Arbitrum have built-in ones. */
+  client?: () => PublicClient;
+  /** For messages ("not an Ethereum transaction"). */
+  chainName?: string;
 }): Promise<ZeroExQuote & { feeBps: number }> {
   const chainId: LcxChainId = p.chainId ?? 8453;
   const tokenIn = toLcx(p.sellToken);
@@ -227,7 +233,7 @@ export async function lcxBaseQuote(p: {
     }),
     // The same integrator as the swap, so LCX names the contract that swap goes through.
     fetch(`${API}/allowance?${new URLSearchParams({ chainId: String(chainId), token: tokenIn, taker: p.taker, amount: amountIn, ...(p.integrator ? { integrator: p.integrator } : {}) })}`, { headers: auth, signal }),
-    balanceOf(tokenIn, p.taker, chainId),
+    balanceOf(tokenIn, p.taker, chainId, p.client),
   ]);
   const r = (await swapRes.json().catch(() => ({}))) as LcxSwap;
   if (!swapRes.ok || r.success !== true) throw new Error(`LCX Liberty DEX: ${r.code || swapRes.status}`);
@@ -242,7 +248,7 @@ export async function lcxBaseQuote(p: {
     throw new Error(`LCX Liberty DEX transaction refused: ${why}`);
   }
   if (!q?.input || !int(q.output?.amount) || !int(q.output.minimumAmount) || !tx?.to || !tx.data || tx.routerDeployed !== true) refuse("no transaction");
-  if (q.chainId !== chainId || tx.chainId !== chainId) refuse(chainId === 42161 ? "not an Arbitrum transaction" : "not a Base transaction");
+  if (q.chainId !== chainId || tx.chainId !== chainId) refuse(`not a${/^[AEIOU]/.test(p.chainName ?? (chainId === 42161 ? "Arbitrum" : "Base")) ? "n" : ""} ${p.chainName ?? (chainId === 42161 ? "Arbitrum" : "Base")} transaction`);
   // The router, or the fee contract when we named a fee recipient; the spenders must be that same contract.
   const viaFeeContract = Boolean(p.integrator) && eq(tx.to, FEE_CONTRACT);
   if (!(eq(tx.to, ROUTER) || viaFeeContract) || !eq(q.spender, tx.to) || !eq(spender, tx.to)) refuse("transaction or spender is not the LCX router");

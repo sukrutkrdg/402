@@ -48,22 +48,30 @@ const toPct = (v: unknown): number | null => {
 };
 const ZERO = "0x0000000000000000000000000000000000000000";
 
+/** The same read for any EVM chain GoPlus covers (evm-chains.ts). */
+export type EvmSecurity = ArbSecurity;
+
 /** GoPlus token_security on Arbitrum. Secondary — null on any failure (not fatal). */
 const inflight = new Map<string, Promise<ArbSecurity | null>>();
 
 export async function arbTokenSecurity(addr: string): Promise<ArbSecurity | null> {
-  const key = addr.toLowerCase();
+  return evmTokenSecurity(ARBITRUM_CHAIN_ID, addr);
+}
+
+/** GoPlus token_security on any EVM chain id it covers. null on any failure (not fatal). */
+export async function evmTokenSecurity(chainId: string, addr: string): Promise<EvmSecurity | null> {
+  const key = `${chainId}:${addr.toLowerCase()}`;
   const pending = inflight.get(key);
   if (pending) return pending;
-  const p = fetchArbTokenSecurity(addr).finally(() => {
+  const p = fetchArbTokenSecurity(addr, chainId).finally(() => {
     inflight.delete(key);
   });
   inflight.set(key, p);
   return p;
 }
 
-async function fetchArbTokenSecurity(addr: string): Promise<ArbSecurity | null> {
-  const url = `https://api.gopluslabs.io/api/v1/token_security/${ARBITRUM_CHAIN_ID}?contract_addresses=${addr}`;
+async function fetchArbTokenSecurity(addr: string, chainId: string = ARBITRUM_CHAIN_ID): Promise<ArbSecurity | null> {
+  const url = `https://api.gopluslabs.io/api/v1/token_security/${chainId}?contract_addresses=${addr}`;
   try {
     const headers = await goPlusHeaders();
     let r = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });

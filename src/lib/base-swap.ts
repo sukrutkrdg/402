@@ -52,10 +52,18 @@ export const BASE_MAJORS: Record<string, { address: string; decimals: number }> 
 
 /** One EVM chain this swap path quotes on. */
 export interface SwapChain {
-  id: 8453 | 42161;
+  /** EVM chain id: 8453 Base, 42161 Arbitrum, or an entry of evm-chains.ts. */
+  id: number;
   /** "Base", "Arbitrum": used in messages. */
   name: string;
-  key: "base" | "arbitrum";
+  /** "base", "arbitrum", "ethereum"…: the response's chain field and the log tag. */
+  key: string;
+  /**
+   * LCX Liberty DEX quotes on this chain. Default true (Base, Arbitrum). false where LCX's router
+   * and fee contract were not found at their Base addresses on-chain: 0x serves alone, and the
+   * guard accepts only 0x's AllowanceHolder as a target.
+   */
+  lcx?: boolean;
   majors: Record<string, { address: string; decimals: number }>;
   /** How a symbol is shown when it differs from its key (USDBC → USDbC). */
   display?: Record<string, string>;
@@ -141,7 +149,7 @@ export async function baseSwap(params: Record<string, string>) {
 /** The swap on one chain: 0x, LCX Liberty DEX or the better of the two (BASE_SWAP_PROVIDER). */
 export async function swapOn(chain: SwapChain, params: Record<string, string>) {
   const key = process.env.ZEROX_API_KEY || "";
-  const provider = baseSwapProvider();
+  const provider = chain.lcx === false ? "0x" : baseSwapProvider();
   if (!key && (provider !== "lcx" || !process.env.LCX_API_KEY?.trim())) {
     throw new Error(`${chain.name} swaps are not configured on this server (ZEROX_API_KEY) — not charged`);
   }
@@ -202,7 +210,7 @@ export async function swapOn(chain: SwapChain, params: Record<string, string>) {
   // LCX Liberty DEX beside 0x. "lcx" asks 0x only if LCX fails; "best" and compare
   // ask both at once. Any LCX failure (no_route, insufficient_liquidity, a check in
   // base-swap-lcx.ts) leaves 0x serving; with 0x failing too, 0x's error stands.
-  const compare = Boolean(process.env.LCX_API_KEY) && process.env.BASE_SWAP_COMPARE === "1";
+  const compare = chain.lcx !== false && Boolean(process.env.LCX_API_KEY) && process.env.BASE_SWAP_COMPARE === "1";
   const failed = (e: unknown) => (e instanceof Error ? e : new Error(String(e)));
   const lcxAsk =
     provider !== "0x" || compare
@@ -217,6 +225,7 @@ export async function swapOn(chain: SwapChain, params: Record<string, string>) {
           integrator: fee?.recipient ?? null,
           maxFeeBps: fee?.bps ?? 0,
           chainId: chain.id,
+          ...(chain.key === "base" || chain.key === "arbitrum" ? {} : { client: chain.client, chainName: chain.name }),
         }).catch(failed)
       : null;
   const zxAsk = provider === "lcx" && !compare ? null : quote0x().catch(failed);
@@ -241,7 +250,7 @@ export async function swapOn(chain: SwapChain, params: Record<string, string>) {
     const diff = vsBps(big(lcxQ?.buyAmount), big(zxQ?.buyAmount));
     const minDiff = vsBps(big(lcxQ?.minBuyAmount), big(zxQ?.minBuyAmount));
     console.log(
-      `[${chain.key === "base" ? "base-swap" : "arb-swap"}] compare ${JSON.stringify({ sell: sell.symbol, buy: buy.symbol, amount: formatUnits(sellAmount, sell.decimals), provider, served: viaLcx ? "lcx" : "0x", zeroEx: out(zx, fee?.bps ?? 0), lcx: out(lcx, lcxQ?.feeBps ?? 0), lcxVs0xBps: diff, lcxVs0xMinBps: minDiff })}`,
+      `[${chain.key === "base" ? "base-swap" : chain.key === "arbitrum" ? "arb-swap" : `${chain.key}-swap`}] compare ${JSON.stringify({ sell: sell.symbol, buy: buy.symbol, amount: formatUnits(sellAmount, sell.decimals), provider, served: viaLcx ? "lcx" : "0x", zeroEx: out(zx, fee?.bps ?? 0), lcx: out(lcx, lcxQ?.feeBps ?? 0), lcxVs0xBps: diff, lcxVs0xMinBps: minDiff })}`,
     );
   }
   const q = viaLcx ? lcxQ : zxQ;
