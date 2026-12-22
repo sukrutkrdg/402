@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { getAddress, type Hex } from "viem";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/zeroex-settler", () => ({ zeroExSettlers: async () => new Set(["0x5555555555555555555555555555555555555555"]) }));
 
 import { EVM_CHAINS } from "@/lib/evm-chains";
 import { evmSafeSwap, swapChainOf } from "@/lib/evm-swap";

@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const verdictMock = vi.fn();
 const swapMock = vi.fn();
+const settlersMock = vi.fn(async (): Promise<Set<string> | null> => new Set(["0x5555555555555555555555555555555555555555"]));
 
+vi.mock("@/lib/zeroex-settler", () => ({ zeroExSettlers: () => settlersMock() }));
 vi.mock("@/lib/token-verdict", () => ({ tokenVerdict: (p: Record<string, string>) => verdictMock(p) }));
 vi.mock("@/lib/base-swap", async () => {
   const real = await vi.importActual<typeof import("@/lib/base-swap")>("@/lib/base-swap");
@@ -44,6 +46,27 @@ beforeEach(() => {
 });
 
 describe("safe-swap", () => {
+  it("STOP, not billed: 0x's Settler registry unreadable — no transaction to an unconfirmed contract", async () => {
+    verdictMock.mockResolvedValue({ ...OWNER_CLEAN, verdict: "SAFE", confidence: "high", reasons: ["clean"], recommendedMaxSizeUsd: 5000 });
+    swapMock.mockResolvedValue(quote());
+    settlersMock.mockResolvedValueOnce(null);
+    const r = await safeSwap({ sell: "USDC", buy: TOKEN, amount: "100", taker: TAKER });
+    expect(r.decision).toBe("STOP");
+    expect(r.transaction).toBeNull();
+    expect(r.reason).toMatch(/registry could not be read/);
+    expect(r).toMatchObject({ charged: false, receipt: { refundable: true } });
+  });
+
+  it("STOP, billed: the quote names a Settler the registry does not list", async () => {
+    verdictMock.mockResolvedValue({ ...OWNER_CLEAN, verdict: "SAFE", confidence: "high", reasons: ["clean"], recommendedMaxSizeUsd: 5000 });
+    swapMock.mockResolvedValue(quote());
+    settlersMock.mockResolvedValueOnce(new Set(["0x7130a552999c7e2cae6b38f9336e90c457abd47d"]));
+    const r = await safeSwap({ sell: "USDC", buy: TOKEN, amount: "100", taker: TAKER });
+    expect(r.decision).toBe("STOP");
+    expect(r.reason).toMatch(/not in 0x's registry/);
+    expect(r).not.toHaveProperty("charged");
+  });
+
   it("GO: a SAFE token within policy returns the transaction", async () => {
     verdictMock.mockResolvedValue({ ...OWNER_CLEAN, verdict: "SAFE", confidence: "high", reasons: ["clean"], recommendedMaxSizeUsd: 5000 });
     swapMock.mockResolvedValue(quote());

@@ -17,6 +17,7 @@
  */
 
 import { decodeFunctionData, type Hex } from "viem";
+import { zeroExSettlers } from "./zeroex-settler";
 import { BASE_CHAIN, baseSwap, baseSwapFee, type SwapChain } from "./base-swap";
 import { lcxCalldataProblem, slippageFloor } from "./base-swap-lcx";
 import { tokenVerdict } from "./token-verdict";
@@ -63,7 +64,7 @@ const uint = (v: unknown): bigint | null => (typeof v === "string" && /^\d+$/.te
 
 /** What a swap's calldata was decoded to, or why it could not be. */
 export type DecodedSwap =
-  | { ok: true; provider: "0x" | "lcx"; recipient: string; minOut: bigint; detail: string }
+  | { ok: true; provider: "0x" | "lcx"; recipient: string; minOut: bigint; detail: string; settler?: string }
   | { ok: false; problem: string };
 
 /**
@@ -71,9 +72,8 @@ export type DecodedSwap =
  * the token and amount sold, the token bought and the recipient. Anything that does not decode, or
  * that decodes to something else, is a problem — never a pass.
  *
- * 0x: the Settler address is not pinned (0x redeploys it and publishes the current one in its
- * on-chain registry, which a synchronous guard does not read). What bounds a hostile target is
- * AllowanceHolder itself: it lets `operator` pull only `amount` of `token`, for one call to
+ * 0x: the Settler is held to 0x's on-chain registry by guardTransaction (the `settlers` the caller
+ * read with zeroExSettlers), not here. AllowanceHolder bounds the call as well: it lets `operator` pull only `amount` of `token`, for one call to
  * `target`, so operator must equal target and token/amount must be exactly the sale.
  * Native ETH (or BNB, POL…) sold through AllowanceHolder: 0x encodes the token as the zero address
  * (seen in real Ethereum mainnet swaps on 2026-12-22, e.g. 0x4e7ab071…daf9, 0x3aaa9149…d512), with
@@ -108,7 +108,7 @@ export function decodeSwap(q: Quote, taker: string): DecodedSwap {
     }
     const [{ recipient, buyToken, minAmountOut }] = settle.args;
     if (lc(buyToken) !== lc(q.buy.address)) return { ok: false, problem: `Settler checks ${buyToken} received, not the token bought (${q.buy.address})` };
-    return { ok: true, provider: "0x", recipient, minOut: minAmountOut, detail: `AllowanceHolder → Settler ${target}` };
+    return { ok: true, provider: "0x", recipient, minOut: minAmountOut, detail: `AllowanceHolder → Settler ${target}`, settler: lc(target) };
   }
 
   if (SWAP_TARGETS.has(to)) {
@@ -210,6 +210,11 @@ export function guardTransaction(
   taker: string,
   chain: { id: number; name: string; lcx?: boolean } = { id: 8453, name: "Base" },
   slippageBps: number = q.slippageBps ?? 100,
+  /**
+   * The Settlers 0x's registry lists on this chain (zeroExSettlers), null when it could not be read.
+   * A 0x route passes only when its target is one of them; left out, a 0x route fails (never a pass).
+   */
+  settlers?: Set<string> | null,
 ): Check[] {
   const to = lc(q.transaction.to);
   // Where LCX was not found on-chain, only 0x's AllowanceHolder is a known target.
@@ -231,6 +236,21 @@ export function guardTransaction(
       ok: d.ok,
       detail: d.ok ? `${d.detail}: sells exactly ${q.sell.amountBaseUnits} of ${q.sell.address} for ${q.buy.address}` : d.problem,
     },
+    ...(to === ALLOWANCE_HOLDER
+      ? [
+          {
+            rule: "0x Settler listed in 0x's on-chain registry",
+            ok: d.ok && !!d.settler && !!settlers && settlers.has(d.settler),
+            detail: !d.ok
+              ? "calldata not decoded"
+              : !settlers
+                ? "0x's Settler registry could not be read: not sending to an unconfirmed contract"
+                : settlers.has(d.settler ?? "")
+                  ? `Settler ${d.settler} is the registry's current or previous one`
+                  : `Settler ${d.settler} is not in 0x's registry (${[...settlers].join(", ")})`,
+          },
+        ]
+      : []),
     {
       // The decoded recipient: Settler's slippage recipient, or the LCX swap's recipient.
       rule: "pays out to your wallet",
@@ -403,10 +423,14 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
 
   // 3. The swap, then a guard over its transaction. force is never passed: a honeypot stays refused.
   const quote = (await cfg.swap({ sell, buy, amount, taker, slippage: String(slippage) })) as unknown as Quote;
-  const guard = guardTransaction(quote, amount, taker, chain, slippage);
+  // A 0x route: read which Settler 0x's registry lists on this chain (cached 10 min).
+  const settlers = lc(quote.transaction?.to) === ALLOWANCE_HOLDER ? await zeroExSettlers(cfg.chain.id, cfg.chain.client) : undefined;
+  const guard = guardTransaction(quote, amount, taker, chain, slippage, settlers);
   checks.push(...guard);
   const bad = guard.filter((c) => !c.ok);
   if (bad.length) {
+    // Only the registry being unreadable failed: our outage, not an answer about the swap. Not billed.
+    const registryGap = settlers === null && bad.every((c) => c.rule.startsWith("0x Settler"));
     return {
       decision: "STOP" as const,
       reason: `transaction guard: ${bad.map((c) => `${c.rule} (${c.detail})`).join("; ")}`,
@@ -414,6 +438,7 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
       checks,
       transaction: null,
       checkedAt: new Date().toISOString(),
+      ...(registryGap ? { charged: false, receipt: { refundable: true } } : {}),
     };
   }
   if (quote.insufficientBalance) {

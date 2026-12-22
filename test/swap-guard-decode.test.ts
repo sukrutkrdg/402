@@ -39,7 +39,7 @@ function q(o: Over = {}, quote: Partial<Quote> = {}): Quote {
   };
 }
 const failed = (quote: Quote, amount = "10", slippage = 100) =>
-  guardTransaction(quote, amount, TAKER, { id: 8453, name: "Base" }, slippage)
+  guardTransaction(quote, amount, TAKER, { id: 8453, name: "Base" }, slippage, new Set([SETTLER.toLowerCase()]))
     .filter((c) => !c.ok)
     .map((c) => `${c.rule}: ${c.detail}`);
 
@@ -149,5 +149,24 @@ describe("slippageFloor", () => {
     expect(slippageFloor(10_000_000n, 100)).toBe(9_900_000n - 1_000n - 1n);
     expect(slippageFloor(OUT, 100) <= MIN).toBe(true);
     expect(slippageFloor(1n, 100)).toBe(0n);
+  });
+});
+
+describe("0x Settler held to 0x's on-chain registry", () => {
+  const settlerRule = (quote: Quote, settlers: Set<string> | null | undefined) =>
+    guardTransaction(quote, "10", TAKER, { id: 8453, name: "Base" }, 100, settlers).find((c) => c.rule.startsWith("0x Settler"));
+
+  it("passes when the target is the registry's current or previous Settler", () => {
+    expect(settlerRule(q(), new Set([SETTLER.toLowerCase(), OTHER]))?.ok).toBe(true);
+  });
+  it("STOP: a target the registry does not list (a hostile contract named by a bad quote)", () => {
+    const r = settlerRule(q({ target: OTHER as `0x${string}` }), new Set([SETTLER.toLowerCase()]))!;
+    expect(r.ok).toBe(false);
+    expect(r.detail).toMatch(/not in 0x's registry/);
+  });
+  it("STOP: the registry could not be read, or was never checked", () => {
+    expect(settlerRule(q(), null)?.ok).toBe(false);
+    expect(settlerRule(q(), null)?.detail).toMatch(/could not be read/);
+    expect(settlerRule(q(), undefined)?.ok).toBe(false);
   });
 });
