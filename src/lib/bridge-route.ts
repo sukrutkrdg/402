@@ -105,8 +105,9 @@ export async function bridgeRoute(params: Record<string, string>) {
   }
 
   const e = body.estimate;
-  const toDec = body.action?.toToken?.decimals ?? (DECIMALS[toToken.toUpperCase()] ?? 18);
-  const toAmountHuman = e.toAmount ? Number(BigInt(e.toAmount) * 1_000_000n / 10n ** BigInt(toDec)) / 1_000_000 : null;
+  // LiFi names the output token decimals; without them the amount is unknown, never guessed.
+  const toDec = body.action?.toToken?.decimals;
+  const toAmountHuman = e.toAmount && typeof toDec === "number" ? Number(BigInt(e.toAmount) * 1_000_000n / 10n ** BigInt(toDec)) / 1_000_000 : null;
   const sumUsd = (arr?: Array<{ amountUSD?: string }>) => (arr ?? []).reduce((s, x) => s + (Number(x.amountUSD) || 0), 0);
   const gasUsd = +sumUsd(e.gasCosts).toFixed(4);
   const feeUsd = +sumUsd(e.feeCosts).toFixed(4);
