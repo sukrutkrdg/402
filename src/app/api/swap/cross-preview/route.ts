@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
     const ta = resolveAsset(tokens, to);
     if ("error" in fa || "error" in ta) throw new Error(("error" in fa ? fa : (ta as { error: string })).error);
     const base = parseUnits(amount, fa.decimals);
-    if (!base) throw new Error(`Enter an amount of ${a.token.sym}.`);
+    if (!base) throw new Error(`Enter an amount of ${a.token.sym} with at most ${fa.decimals} decimals.`);
     const fee = swapFee();
     const r = await dryQuote(fa, ta, base, fee ? [{ recipient: fee.recipient, fee: fee.bps }] : undefined);
     return NextResponse.json(
