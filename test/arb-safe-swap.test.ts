@@ -8,6 +8,7 @@ vi.mock("@/lib/arb-services", () => ({ arbTokenVerdict: (p: Record<string, strin
 
 import { LCX_ROUTER_ABI } from "@/lib/base-swap-lcx";
 import { arbOwnerView, arbSafeSwap, arbSwap } from "@/lib/arb-swap";
+import { isRefundable } from "@/lib/envelope";
 import type { ArbSecurity } from "@/lib/arbitrum/token-security";
 
 const TAKER: Hex = "0x1111111111111111111111111111111111111111";
@@ -180,6 +181,25 @@ describe("arbSafeSwap", () => {
     securityMock.mockResolvedValue(null);
     const r = await arbSafeSwap({ sell: "USDC", buy: TOKEN, amount: "10", taker: TAKER });
     expect(r.decision).toBe("STOP");
+    // Unreadable data is not billed: the gateway refunds refundable outputs.
+    expect(isRefundable(r)).toBe(true);
+  });
+
+  it("a STOP on a rule the caller set (real data) is billed", async () => {
+    best();
+    const calls = stub(lcxAnswer());
+    verdictMock.mockResolvedValue({ verdict: "CAUTION", confidence: "high", reasons: ["tax"], recommendedMaxSizeUsd: null });
+    securityMock.mockResolvedValue(SEC({ slippageModifiable: true }));
+    const r = await arbSafeSwap({ sell: "USDC", buy: TOKEN, amount: "10", taker: TAKER });
+    expect(r.decision).toBe("STOP");
+    expect(isRefundable(r)).toBe(false);
+    expect(calls.length).toBe(0);
+  });
+
+  it("an amount with more decimals than the token is refused before any charge", async () => {
+    best();
+    stub(lcxAnswer());
+    await expect(arbSafeSwap({ sell: "USDC", buy: "WETH", amount: "1.0000005", taker: TAKER })).rejects.toThrow(/more than 6 decimals/);
   });
 
   it("maxTradeUsd counts USDT as dollars", async () => {

@@ -386,6 +386,10 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
   };
   const failed = checks.filter((c) => !c.ok);
   if (failed.length) {
+    // A STOP caused by data we could not read (GoPlus gave no verdict, or owner
+    // powers were unreadable) is not billed: the gateway refunds refundable outputs.
+    const sellSwitchUnread = blockMutableSellControls && !buyMajor && (!ownerView?.status || ownerView.status === "unverified");
+    const dataGap = verdict.verdict === "UNKNOWN" || (sellSwitchUnread && failed.some((c) => c.rule === "owner cannot switch selling off after you buy"));
     return {
       decision: "STOP" as const,
       reason: failed.map((c) => `${c.rule}: ${c.detail}`).join("; "),
@@ -393,6 +397,7 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
       checks,
       transaction: null,
       checkedAt: new Date().toISOString(),
+      ...(dataGap ? { charged: false, receipt: { refundable: true } } : {}),
     };
   }
 

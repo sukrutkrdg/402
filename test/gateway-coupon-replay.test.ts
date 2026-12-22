@@ -187,6 +187,23 @@ describe("B: one signed payment, one handler run", () => {
     expect(b).toBe(a);
   });
 
+  it("a Permit2 payment keeps one identity whatever dummy EIP-3009 authorization rides along", () => {
+    const permit2 = (dummyNonce: string) =>
+      Buffer.from(JSON.stringify({
+        x402Version: 2,
+        accepted: { scheme: "exact", network: "eip155:8453" },
+        payload: {
+          signature: "0x" + "99".repeat(65),
+          permit2Authorization: { from: PAYER, nonce: "12345", deadline: "9999999999" },
+          authorization: { from: "0x" + dummyNonce.slice(2, 42).padEnd(40, "0"), nonce: dummyNonce },
+        },
+      })).toString("base64");
+    const a = paymentReplayId(new Headers({ "payment-signature": permit2("0x" + "ab".repeat(32)) }));
+    const b = paymentReplayId(new Headers({ "payment-signature": permit2("0x" + "cd".repeat(32)) }));
+    expect(a).toBe(`evm:eip155:8453:${PAYER.toLowerCase()}:12345`);
+    expect(b).toBe(a);
+  });
+
   it("an already-settled payment sent again under the v1 header name is refused", async () => {
     const first = await call("ai-token-report", `address=${TOKEN}`, { "payment-signature": payment(nonce) });
     expect(first.status).toBe(200);

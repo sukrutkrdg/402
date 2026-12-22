@@ -35,7 +35,7 @@ const servicesFor = (c: EvmChainDef): ServiceDef[] => {
       icon: "🛡️",
       category: c.name,
       params: [
-        { name: "sell", label: "Token you sell", placeholder: "USDC", required: true },
+        { name: "sell", label: `Token you sell (symbol: ${c.examples} or 0x address)`, placeholder: c.display?.[c.usdStables[0]] ?? c.usdStables[0], required: true },
         { name: "buy", label: `Token you buy (symbol or 0x ${c.name} address)`, placeholder: c.exampleToken.symbol, required: true },
         { name: "amount", label: "Amount you sell", placeholder: "100", required: true },
         { name: "taker", label: "Your wallet (signs the swap)", placeholder: "0x…", required: true },

@@ -17,6 +17,8 @@ vi.mock("@/lib/kv", () => ({
   kvConfigured: () => true,
   kvGet: vi.fn(async (k: string) => store.get(k) ?? null),
   kvGetMany: vi.fn(async (keys: string[]) => keys.map((k) => store.get(k) ?? null)),
+  kvGetManyResult: vi.fn(async (keys: string[]) => ({ ok: true, value: keys.map((k) => store.get(k) ?? null) })),
+  kvGetResult: vi.fn(async (k: string) => ({ ok: true, value: store.get(k) ?? null })),
   kvSet: vi.fn(async (k: string, v: string) => void store.set(k, v)),
   kvIncrBy: vi.fn(async (k: string, by: number) => {
     const n = Number(store.get(k) ?? 0) + by;

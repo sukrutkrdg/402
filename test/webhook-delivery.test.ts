@@ -7,6 +7,8 @@ const sets = new Map<string, Set<string>>();
 vi.mock("@/lib/kv", () => ({
   kvConfigured: () => true,
   kvGet: vi.fn(async (k: string) => store.get(k) ?? null),
+  kvGetResult: vi.fn(async (k: string) => ({ ok: true, value: store.get(k) ?? null })),
+  kvGetManyResult: vi.fn(async (keys: string[]) => ({ ok: true, value: keys.map((k) => store.get(k) ?? null) })),
   kvSet: vi.fn(async (k: string, v: string) => void store.set(k, v)),
   kvSAdd: vi.fn(async (k: string, m: string) => void (sets.get(k) ?? sets.set(k, new Set()).get(k)!).add(m)),
   kvSRem: vi.fn(async (k: string, m: string) => void sets.get(k)?.delete(m)),
