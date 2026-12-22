@@ -88,16 +88,7 @@ export default function AgentsPage() {
         <p className="text-sm text-gray-400">
           Nothing to install at all? The same server is hosted at{" "}
           <code className="codechip">https://402.com.tr/mcp</code> (Streamable HTTP, one tool per service) — paste
-          that URL into any connector field. It is also listed on{" "}
-          <a
-            href="https://smithery.ai/servers/sukrutkrdg/x402-bazaar-mcp"
-            className="underline hover:text-gray-200"
-            target="_blank"
-            rel="noopener"
-          >
-            Smithery
-          </a>
-          .
+          that URL into any connector field.
         </p>
         <p className="text-sm text-gray-400">
           When you want more than the daily free call, add either a credit token (no wallet) or a
@@ -276,7 +267,7 @@ const s = await (await fetch(
           ), restart, and the tools appear. With no env at all it runs on the free tier;
           set <code className="codechip">X402_CREDIT_TOKEN</code> (from buy-credits, recommended) or{" "}
           <code className="codechip">AGENT_PRIVATE_KEY</code> (Base wallet with USDC — the key never
-          leaves your machine) for paid calls. Also on the official MCP Registry &amp; Smithery.
+          leaves your machine) for paid calls. Also on the official MCP Registry.
         </p>
         <p className="text-xs text-gray-500">
           Once bound, tell your agent to <strong className="text-gray-300">bind these first</strong>:{" "}
