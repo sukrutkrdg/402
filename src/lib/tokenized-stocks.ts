@@ -380,18 +380,23 @@ export async function findStock(address: string): Promise<TokenizedStock | null>
   return (await stockRoster()).find((s) => s.token === a) ?? null;
 }
 
-/** Match by ticker (AAPL), on-chain symbol (AAPLc) or address. */
+/**
+ * Match by ticker (AAPL), on-chain symbol (AAPLc, with its lowercase "c") or address.
+ *
+ * The ticker wins and the "c" form is only read with its lowercase c: matching
+ * case-insensitively turned a real ticker into a different company — "SGC"
+ * (Superior Group) resolved to SGc (Sweetgreen), "BAC" would be Boeing. An
+ * unknown ticker now finds nothing instead of a neighbour.
+ */
 export async function findStockBySymbol(raw: string): Promise<TokenizedStock | null> {
   const q = (raw || "").trim();
   if (/^0x[0-9a-fA-F]{40}$/.test(q)) return findStock(q);
-  const up = q.toUpperCase();
   const roster = await stockRoster();
-  return (
-    roster.find((s) => s.sym.toUpperCase() === up) ??
-    roster.find((s) => s.ticker.toUpperCase() === up) ??
-    (up.endsWith("C") ? roster.find((s) => s.ticker.toUpperCase() === up.slice(0, -1)) : undefined) ??
-    null
-  );
+  const up = q.toUpperCase();
+  const byTicker = roster.find((s) => s.ticker.toUpperCase() === up);
+  if (byTicker) return byTicker;
+  if (!/^[A-Z0-9.\-]+c$/.test(q)) return null;
+  return roster.find((s) => s.sym === q) ?? roster.find((s) => s.ticker.toUpperCase() === q.slice(0, -1)) ?? null;
 }
 
 export function tokenizedStockFor(address: string): TokenizedStock | null {

@@ -12,6 +12,7 @@
  * SAFE. Fully isolated: nothing in the Base/NEAR paths imports this. Not advice.
  */
 import "server-only";
+import { signedCardUrl } from "./verdict-card";
 import { getSiteUrl } from "./config";
 import { readSplMint, rugcheckSummary, jupiterSell, jupiterShield, type SplMint } from "./solana/token-reads";
 
@@ -118,8 +119,7 @@ export async function solTokenVerdict(params: Record<string, string>) {
 
   const short = `${mint.slice(0, 4)}…${mint.slice(-4)}`;
   const card = `${short} → ${verdict} (${confidence} confidence). ${reasons[0] ?? ""}`;
-  const cardUrl =
-    `${getSiteUrl()}/brand/verdict?v=${verdict}&conf=${confidence}&reason=${encodeURIComponent(reasons[0] ?? "")}`;
+  const cardUrl = signedCardUrl({ v: verdict, conf: confidence, reason: reasons[0] });
 
   return {
     mint,
@@ -160,7 +160,7 @@ function degraded(mint: string) {
     recommendedMaxSizeUsd: null,
     detail: {},
     card: `${mint.slice(0, 4)}…${mint.slice(-4)} → UNKNOWN (not verified)`,
-    cardUrl: `${getSiteUrl()}/brand/verdict?v=UNKNOWN`,
+    cardUrl: signedCardUrl({ v: "UNKNOWN" }),
     receipt: { confidence: { band: "low" }, refundable: true }, // not charged
     checkedAt: new Date().toISOString(),
   };

@@ -205,6 +205,11 @@ describe("guardSolanaTransaction", () => {
     refusedBy(usdcToSol({ route }), /output lands/, /pays into 9WzD/);
   });
 
+  it("STOP: the destination override is behind a lookup table (never falls back to the taker ATA)", () => {
+    const route = { program: P.JUP, accounts: [P.TOKEN, TAKER, usdcAta, wsolAta, LUT(ATTACKER), LUT(SOL_MINT), P.JUP, P.EVT, P.JUP], data: routeData(ROUTE, IN, OUT) };
+    refusedBy(usdcToSol({ route }), /output lands/, /cannot be read/);
+  });
+
   it("STOP: the destination is behind a lookup table (cannot verify)", () => {
     const route = { program: P.JUP, accounts: [P.TOKEN, TAKER, usdcAta, LUT(wsolAta), P.JUP, LUT(SOL_MINT), P.JUP, P.EVT, P.JUP], data: routeData(ROUTE, IN, OUT) };
     refusedBy(usdcToSol({ route }), /output lands/, /cannot be read/);

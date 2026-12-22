@@ -21,6 +21,15 @@ export const dynamic = "force-dynamic";
 
 const ALLOWED_METHODS = new Set(["pm_getPaymasterStubData", "pm_getPaymasterData"]);
 const DAILY_SPONSOR_CAP = 10; // sponsored ops per sender per day
+// The sender is client-chosen (a fresh counterfactual wallet costs nothing), so the
+// real ceilings are per IP and global. A revoke screen never needs more than a
+// handful of calls; a batch that does is not a revoke.
+const IP_DAILY_CAP = 30;
+const GLOBAL_DAILY_CAP = 400;
+const MAX_CALLS = 20;
+/** Gas an approve(spender, 0) needs, with room; the call gas is capped by the call count. */
+const GAS_PER_CALL = 80_000n;
+const GAS_BASE = 100_000n;
 
 // Smart-wallet batch entrypoints we understand (Coinbase Smart Wallet / common 4337).
 const EXEC_ABI = [
@@ -65,24 +74,40 @@ function isZeroApprove(data: string): boolean {
   return /^0{64}$/.test(body.slice(64)); // amount == 0
 }
 
-/** Sponsor only if every inner call is a zero-value approve(spender,0). */
-function isRevokeOnly(callData: string): boolean {
-  if (!callData || callData === "0x") return false;
+/**
+ * How many revokes the call data is, or 0 when it is anything else: sponsor only
+ * if every inner call is a zero-value approve(spender,0), at most MAX_CALLS of them.
+ */
+function revokeCalls(callData: string): number {
+  if (!callData || callData === "0x") return 0;
   // Bare approve(spender,0) (some wallets pass the call directly).
-  if (isZeroApprove(callData)) return true;
+  if (isZeroApprove(callData)) return 1;
   try {
     const decoded = decodeFunctionData({ abi: EXEC_ABI, data: callData as `0x${string}` });
     if (decoded.functionName === "execute") {
       const [, value, data] = decoded.args as [string, bigint, string];
-      return value === 0n && isZeroApprove(data);
+      return value === 0n && isZeroApprove(data) ? 1 : 0;
     }
     if (decoded.functionName === "executeBatch") {
       const calls = decoded.args[0] as ReadonlyArray<{ value: bigint; data: string }>;
-      return calls.length > 0 && calls.every((c) => c.value === 0n && isZeroApprove(c.data));
+      return calls.length > 0 && calls.length <= MAX_CALLS && calls.every((c) => c.value === 0n && isZeroApprove(c.data)) ? calls.length : 0;
     }
-    return false;
+    return 0;
   } catch {
-    return false; // opaque/unknown callData → never sponsor
+    return 0; // opaque/unknown callData → never sponsor
+  }
+}
+
+/**
+ * The caller picks the gas fields. approve(x, 0) is cheap, so a call gas limit far
+ * above what n of them need means the "token" burns gas on our paymaster.
+ */
+function callGasOk(callGasLimit: unknown, calls: number): boolean {
+  if (callGasLimit === undefined || callGasLimit === null || callGasLimit === "") return true; // stub: filled in later
+  try {
+    return BigInt(String(callGasLimit)) <= GAS_BASE + GAS_PER_CALL * BigInt(calls);
+  } catch {
+    return false;
   }
 }
 
@@ -104,9 +129,11 @@ export async function POST(req: NextRequest) {
 
   if (!body.method || !ALLOWED_METHODS.has(body.method)) return reject("method not sponsored");
 
-  const userOp = (body.params?.[0] ?? {}) as { sender?: string; callData?: string };
+  const userOp = (body.params?.[0] ?? {}) as { sender?: string; callData?: string; callGasLimit?: string };
   const callData = (userOp.callData ?? "").toLowerCase();
-  if (!isRevokeOnly(callData)) return reject("only approve(spender, 0) revokes are sponsored");
+  const calls = revokeCalls(callData);
+  if (!calls) return reject(`only approve(spender, 0) revokes are sponsored (at most ${MAX_CALLS} per operation)`);
+  if (!callGasOk(userOp.callGasLimit, calls)) return reject("call gas limit too high for revokes");
 
   // Per-sender daily cap (only on the final sponsorship call, not the stub).
   if (body.method === "pm_getPaymasterData") {
@@ -119,6 +146,10 @@ export async function POST(req: NextRequest) {
     const day = new Date().toISOString().slice(0, 10);
     const n = await kvIncr(`pm:day:${sender}:${day}`, 60 * 60 * 25);
     if (n === null || n > DAILY_SPONSOR_CAP) return reject("daily sponsorship limit reached");
+    const ipDay = await kvIncr(`pm:ipday:${clientIp(req)}:${day}`, 60 * 60 * 25);
+    if (ipDay === null || ipDay > IP_DAILY_CAP) return reject("daily sponsorship limit reached");
+    const all = await kvIncr(`pm:all:${day}`, 60 * 60 * 25);
+    if (all === null || all > GLOBAL_DAILY_CAP) return reject("sponsorship is paused for today — revoke with your own gas");
   } else {
     // Stub calls carry no sponsorship, but each one is still a proxied request
     // to the upstream (billed) paymaster RPC — cap them per IP so the stub can't

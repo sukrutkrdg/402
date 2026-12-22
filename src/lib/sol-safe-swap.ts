@@ -249,8 +249,11 @@ export function guardSolanaTransaction(b64: string, taker: string, opts: SolGuar
     let detail = "no Jupiter route to check";
     if (routes.length === 1) {
       const { ix, spec } = routes[0];
+      // An override account that exists but sits behind a lookup table cannot be read: refuse it,
+      // never fall back to the (taker-owned) destination slot — on-chain the override is what gets paid.
+      const overrideHidden = spec.override !== undefined && ix.accountIndices?.[spec.override] !== undefined && acct(ix, spec.override) === null;
       const override = spec.override !== undefined ? acct(ix, spec.override) : null;
-      const dest = override && override !== JUP_V6 ? override : acct(ix, spec.destination);
+      const dest = overrideHidden ? null : override && override !== JUP_V6 ? override : acct(ix, spec.destination);
       ok = dest !== null && opts.payoutAccounts.includes(dest);
       detail = dest === null ? "the route's destination account cannot be read (lookup table) — refused" : ok ? `the route pays into your own account ${dest}` : `the route pays into ${dest}, not your account for the token bought`;
     }
