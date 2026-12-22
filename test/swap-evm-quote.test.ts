@@ -4,7 +4,12 @@ import { NextRequest } from "next/server";
 const swapOn = vi.fn();
 const safeSwapOn = vi.fn();
 vi.mock("@/lib/base-swap", async (orig) => ({ ...(await orig<typeof import("@/lib/base-swap")>()), swapOn: (...a: unknown[]) => swapOn(...a) }));
-vi.mock("@/lib/safe-swap", async (orig) => ({ ...(await orig<typeof import("@/lib/safe-swap")>()), safeSwapOn: (...a: unknown[]) => safeSwapOn(...a) }));
+// Majors go through guardedSwapOn (the guard itself is tested in guarded-swap.test.ts).
+vi.mock("@/lib/safe-swap", async (orig) => ({
+  ...(await orig<typeof import("@/lib/safe-swap")>()),
+  safeSwapOn: (...a: unknown[]) => safeSwapOn(...a),
+  guardedSwapOn: (...a: unknown[]) => swapOn(...a),
+}));
 vi.mock("@/lib/rate-limit", async (orig) => ({
   ...(await orig<typeof import("@/lib/rate-limit")>()),
   rateLimitKv: async () => ({ ok: true, retryAfterMs: 0 }),

@@ -8,8 +8,8 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { swapOn, type SwapChain } from "@/lib/base-swap";
-import { safeSwapOn, type SafeSwapChain } from "@/lib/safe-swap";
+import type { SwapChain } from "@/lib/base-swap";
+import { guardedSwapOn, safeSwapOn, type SafeSwapChain } from "@/lib/safe-swap";
 import { ARB_SAFE } from "@/lib/arb-swap";
 import { EVM_CHAINS } from "@/lib/evm-chains";
 import { safeChainOf } from "@/lib/evm-swap";
@@ -67,7 +67,7 @@ export async function GET(req: NextRequest) {
   const day = await rateLimitKv("swapbase:all", PAGE_QUOTES_PER_DAY, 86400);
   if (!day.ok) return NextResponse.json({ error: "The page has handed out today's quotes — try again tomorrow, or use the paid API." }, { status: 429 });
   try {
-    return NextResponse.json(await swapOn(cfg.chain, params));
+    return NextResponse.json(await guardedSwapOn(cfg.chain, params));
   } catch (e) {
     return errorResponse(e);
   }

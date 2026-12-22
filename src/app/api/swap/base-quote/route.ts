@@ -13,8 +13,7 @@ const ADDR = /^0x[0-9a-fA-F]{40}$/;
 const CUSTOM_PER_DAY = 600;
 
 import { NextRequest, NextResponse } from "next/server";
-import { baseSwap } from "@/lib/base-swap";
-import { safeSwap } from "@/lib/safe-swap";
+import { guardedBaseSwap, safeSwap } from "@/lib/safe-swap";
 import { clientIp, rateLimitKv } from "@/lib/rate-limit";
 import { onBasePage, PAGE_QUOTES_PER_DAY } from "@/lib/swap-page-tokens";
 
@@ -51,7 +50,7 @@ export async function GET(req: NextRequest) {
   const day = await rateLimitKv("swapbase:all", PAGE_QUOTES_PER_DAY, 86400);
   if (!day.ok) return NextResponse.json({ error: "The page has handed out today's quotes — try again tomorrow, or use the paid API." }, { status: 429 });
   try {
-    return NextResponse.json(await baseSwap(params));
+    return NextResponse.json(await guardedBaseSwap(params));
   } catch (e) {
     const msg = (e as Error).message.replace(/ ?—? ?not charged,?/i, "").trim();
     return NextResponse.json({ error: msg }, { status: /unavailable|unreachable|retry shortly|not configured/i.test(msg) ? 503 : 400 });

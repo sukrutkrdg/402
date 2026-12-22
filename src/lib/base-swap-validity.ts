@@ -36,7 +36,7 @@
 import "server-only";
 import { createPublicClient } from "viem";
 import { base } from "viem/chains";
-import { baseSwap } from "./base-swap";
+import { guardedBaseSwap } from "./safe-swap";
 import { baseTransport } from "./base-transport";
 
 /** The comparison operators Base accepts on a predicate. */
@@ -229,7 +229,7 @@ export async function baseSwapValidity(params: Record<string, string>) {
   const { beforeBlock, ...deadlineCheck } = await resolveDeadline(params);
   const validity = buildValidityPredicates({ ...params, beforeBlock: beforeBlock ?? "" });
 
-  const swap = await baseSwap(params);
+  const swap = await guardedBaseSwap(params);
   const endpoint = sequencerEndpoint();
 
   const rpcRequest = {
