@@ -17,7 +17,7 @@
 
 import "server-only";
 import { intentsTokens, parseUnits, formatUnits } from "./near-rpc";
-import { resolveAsset } from "./near-swap-quote";
+import { NO_MAKER, NO_MAKER_MESSAGE, resolveAsset } from "./near-swap-quote";
 import { nearTokenSafety } from "./near-token-safety";
 
 const ONECLICK = "https://1click.chaindefuser.com";
@@ -133,6 +133,7 @@ export async function nearSwap(params: Record<string, string>) {
   });
   const q = body.quote;
   if (status >= 400 || !q?.depositAddress) {
+    if (NO_MAKER.test(body.message || "")) throw new Error(NO_MAKER_MESSAGE);
     throw new Error(`No swap: ${body.message || `1Click answered ${status}`} — not charged`);
   }
 
