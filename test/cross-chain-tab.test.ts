@@ -79,7 +79,7 @@ describe("/api/swap/quote on the cross-chain tab", () => {
   it("a valid pair returns the deposit with the origin contract and decimals, for the wallet-send check", async () => {
     stubNear({
       tokens: TOKENS,
-      quote: () => ({ quote: { depositAddress: "0x" + "ab".repeat(20), amountIn: "5000000", amountInFormatted: "5", amountOut: "86000000", amountOutFormatted: "0.086", minAmountOut: "85000000" } }),
+      quote: () => ({ quote: { depositAddress: "0x" + "ab".repeat(20), amountIn: "5000000", amountInFormatted: "5", amountOut: "86000000", amountOutFormatted: "0.086", minAmountOut: "85140000" } }),
     });
     const r = await POST(req({ from: "USDC@base", to: "SOL@sol", amount: "5", recipient: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", refundTo: "0x973a31858f4d2125f48c880542da11a2796f12d6" }));
     expect(r.status).toBe(200);
@@ -98,7 +98,7 @@ describe("/api/swap/cross-preview", () => {
       tokens: TOKENS,
       quote: (b) => {
         seen.push(b);
-        return { quote: { amountIn: "10000000", amountInFormatted: "10", amountInUsd: "10", amountOut: "172000000", amountOutFormatted: "0.172", amountOutUsd: "9.9", minAmountOut: "170000000", timeEstimate: 40 } };
+        return { quote: { amountIn: "10000000", amountInFormatted: "10", amountInUsd: "10", amountOut: "172000000", amountOutFormatted: "0.172", amountOutUsd: "9.9", minAmountOut: "170280000", timeEstimate: 40 } };
       },
     });
     const r = await get("from=USDC@base&to=SOL@sol&amount=10");

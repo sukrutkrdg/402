@@ -27,9 +27,12 @@ export function GET() {
   // surface Smithery scores: its publish log reads
   // `Using .well-known/mcp/server-card.json: (137 tools)`. It never calls
   // tools/list, so a correct hosted endpoint bought us nothing here.
-  // Keep outputSchema, inputSchema and annotations verbatim (Smithery scores
-  // them), but trim verbose tool descriptions so the card stays under 256 KB.
-  const tools = mcpToolList().map((t) => ({
+  // Smithery (the reason outputSchema was kept here) closed its listings on
+  // 31 Oct 2026. With 278 tools the card had grown to 266 KB, past the 256 KB
+  // that indexers read, so its tail (the newest tools) was cut off. The card
+  // keeps name, description, inputSchema and annotations; outputSchema stays on
+  // the live tools/list at /api/mcp, where a client actually calls the tools.
+  const tools = mcpToolList().map(({ outputSchema: _o, ...t }) => ({
     ...t,
     description: t.description.length > 180 ? `${t.description.slice(0, 177).trimEnd()}…` : t.description,
   }));
