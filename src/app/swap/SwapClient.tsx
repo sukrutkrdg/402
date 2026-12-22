@@ -25,6 +25,8 @@ import { CROSS_CHAINS, addressHint, addressProblem, crossAsset, crossParam, type
 import { SWAP_CHAINS } from "../app/wagmi-config";
 
 interface Quote {
+  /** When this page got the quote (ms); a quote restored from storage shows it. */
+  savedAt?: number;
   from: { symbol: string; chain: string; contract?: string | null; decimals?: number };
   to: { symbol: string; chain: string };
   deposit: { address: string; memo: string | null; chain: string; asset: string; amount: string; amountBaseUnits?: string; sendBefore: string };
@@ -343,6 +345,20 @@ export default function SwapClient() {
     return { chainId: a.chain.evmId, token: a.token, units, to: quote.deposit.address as `0x${string}` };
   }, [quote]);
 
+  // The wallet's balance of exactly what the quote asks it to send, on that chain.
+  const sendChain = SWAP_CHAINS.find((c) => c.id === walletSend?.chainId)?.id;
+  const sendNative = useBalance({ address, chainId: sendChain, query: { enabled: Boolean(address && sendChain && walletSend && !walletSend.token.contract), refetchInterval: 15_000 } });
+  const sendToken = useReadContract({
+    address: (walletSend?.token.contract ?? undefined) as `0x${string}` | undefined,
+    abi: erc20Abi,
+    functionName: "balanceOf",
+    args: address ? [address] : undefined,
+    chainId: sendChain,
+    query: { enabled: Boolean(address && sendChain && walletSend?.token.contract), refetchInterval: 15_000 },
+  });
+  const sendBalance: bigint | null = !walletSend ? null : walletSend.token.contract ? ((sendToken.data as bigint | undefined) ?? null) : (sendNative.data?.value ?? null);
+  const shortOfFunds = walletSend !== null && sendBalance !== null && sendBalance < walletSend.units;
+
   const recipientProblem = addressProblem(toChain, recipient);
   const refundProblem = addressProblem(fromChain, refundTo);
   const same = from.chain === to.chain && from.sym === to.sym;
@@ -361,7 +377,7 @@ export default function SwapClient() {
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
-      const q = { ...(j as Quote), fromParam };
+      const q = { ...(j as Quote), fromParam, savedAt: Date.now() };
       setNow(Date.now());
       setQuote(q);
       remember({ address: q.deposit.address, send: `${q.deposit.amount} ${q.deposit.asset} on ${chainName(q.deposit.chain)}`, receive: `${q.to.symbol} on ${chainName(q.to.chain)}`, toChain: q.to.chain, at: Date.now() });
@@ -498,9 +514,14 @@ export default function SwapClient() {
                 </span>
               </div>
             </div>
+            {quote.savedAt && now - quote.savedAt > 10 * 60_000 && !sent && (
+              <div className="xc-sub">
+                Saved quote from {new Date(quote.savedAt).toLocaleString()}: nothing has been deposited to this address yet. Send to it, or Start over for a fresh quote.
+              </div>
+            )}
             {walletSend && !sent && (isConnected ? (
-              <button type="button" className="swap-cta" disabled={sending} onClick={sendFromWallet}>
-                {sending ? "Confirm in your wallet…" : `Send ${quote.deposit.amount} ${quote.deposit.asset} from my wallet`}
+              <button type="button" className="swap-cta" disabled={sending || shortOfFunds} onClick={sendFromWallet}>
+                {sending ? "Confirm in your wallet…" : shortOfFunds ? `Not enough ${quote.deposit.asset} in this wallet` : `Send ${quote.deposit.amount} ${quote.deposit.asset} from my wallet`}
               </button>
             ) : (
               <button type="button" className="xc-btn" onClick={() => setConnectOpen(true)}>
