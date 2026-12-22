@@ -16,8 +16,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, Check, Wallet } from "lucide-react";
 import QRCode from "qrcode";
-import { erc20Abi, parseUnits } from "viem";
-import { useAccount, useConnect, useDisconnect, useSendTransaction, useSwitchChain, useWriteContract } from "wagmi";
+import { erc20Abi, formatUnits, parseUnits } from "viem";
+import { gasReserve } from "@/lib/amount-presets";
+import AmountPresets from "./AmountPresets";
+import { useAccount, useBalance, useConnect, useDisconnect, useReadContract, useSendTransaction, useSwitchChain, useWriteContract } from "wagmi";
 import { CROSS_CHAINS, addressHint, addressProblem, crossAsset, crossParam, type CrossChain } from "@/lib/cross-chain-page";
 import { SWAP_CHAINS } from "../app/wagmi-config";
 
@@ -201,6 +203,21 @@ export default function SwapClient() {
 
   const fromChain = chainOf(from.chain);
   const toChain = chainOf(to.chain);
+
+  // The connected wallet's balance of what it pays, on the chain it pays from (EVM chains only).
+  const payToken = fromChain.tokens.find((t) => t.sym === from.sym);
+  const balChain = SWAP_CHAINS.find((c) => c.id === fromChain.evmId)?.id;
+  const canReadBal = Boolean(isConnected && address && balChain && payToken);
+  const nativeBal = useBalance({ address, chainId: balChain, query: { enabled: canReadBal && !payToken?.contract, refetchInterval: 15_000 } });
+  const tokenBal = useReadContract({
+    address: (payToken?.contract ?? undefined) as `0x${string}` | undefined,
+    abi: erc20Abi,
+    functionName: "balanceOf",
+    args: address ? [address] : undefined,
+    chainId: balChain,
+    query: { enabled: canReadBal && Boolean(payToken?.contract), refetchInterval: 15_000 },
+  });
+  const payBalance: bigint | null = !canReadBal || !payToken ? null : payToken.contract ? ((tokenBal.data as bigint | undefined) ?? null) : (nativeBal.data?.value ?? null);
 
   // A pending swap survives a closed tab: the deposit address is how you check on it.
   useEffect(() => {
@@ -548,7 +565,24 @@ export default function SwapClient() {
       {head}
       {connectList}
       <Steps at={0} />
-      <Picker label="You pay" side={from} onChange={setFrom} sub={preview?.amountInUsd != null ? `≈ $${preview.amountInUsd.toFixed(2)}` : undefined}>
+      <Picker
+        label="You pay"
+        side={from}
+        onChange={setFrom}
+        sub={
+          preview?.amountInUsd != null || (payBalance !== null && payToken) ? (
+            <span className="flex flex-wrap items-center justify-between gap-2">
+              <span>{preview?.amountInUsd != null ? `≈ $${preview.amountInUsd.toFixed(2)}` : ""}</span>
+              {payBalance !== null && payToken && (
+                <span>
+                  Balance {Number(formatUnits(payBalance, payToken.decimals)).toLocaleString("en-US", { maximumFractionDigits: 6 })}{" "}
+                  <AmountPresets balance={payBalance} reserve={gasReserve(!payToken.contract, payToken.sym, fromChain.evmId, payToken.decimals)} decimals={payToken.decimals} onPick={setAmount} />
+                </span>
+              )}
+            </span>
+          ) : undefined
+        }
+      >
         <input className="swap-amount" inputMode="decimal" placeholder="0" aria-label="Amount to pay" value={amount} onChange={(e) => setAmount(e.target.value.replace(",", ".").replace(/[^\d.]/g, ""))} />
       </Picker>
       <div className="swap-flip-wrap">

@@ -13,6 +13,8 @@ import { useAccount, useBalance, useConnect, useDisconnect, useReadContract, use
 import { erc20Abi, formatUnits } from "viem";
 import { ArrowDown, Check, ChevronDown, ExternalLink, RefreshCw, Search, Settings2, ShieldCheck, TriangleAlert, Wallet, X } from "lucide-react";
 import { BASE_PAGE_TOKENS, BASE_PAGE_TOKEN_INFO } from "@/lib/swap-page-tokens";
+import { gasReserve } from "@/lib/amount-presets";
+import AmountPresets from "./AmountPresets";
 
 type Major = (typeof BASE_PAGE_TOKENS)[number];
 /** A listed major's symbol, or a pasted token address (lowercased 0x…). */
@@ -280,12 +282,6 @@ export default function BaseSwapClient({ net = BASE_NET }: { net?: PageNet }) {
     setBuy(sell);
     if (quote?.buy.amount) setAmount(String(Number(Number(quote.buy.amount).toPrecision(8))));
   };
-  const setMax = () => {
-    if (!balance) return;
-    // Keep a little ETH back for gas.
-    const v = sellInfo.address ? Number(balance) : Math.max(0, Number(balance) - 0.0005);
-    setAmount(String(Number(v.toPrecision(10))));
-  };
 
   async function run<T>(label: string, fn: () => Promise<T>): Promise<T | undefined> {
     setBusy(label);
@@ -429,7 +425,7 @@ export default function BaseSwapClient({ net = BASE_NET }: { net?: PageNet }) {
           {balance !== null && (
             <span>
               Balance {num(balance)}{" "}
-              <button type="button" className="swap-max" onClick={setMax}>MAX</button>
+              <AmountPresets balance={balanceRaw} reserve={gasReserve(!sellInfo.address, sellInfo.symbol, net.id, sellInfo.decimals)} decimals={sellInfo.decimals} onPick={setAmount} />
             </span>
           )}
         </div>
