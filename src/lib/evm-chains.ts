@@ -70,7 +70,7 @@ export const EVM_CHAINS: EvmChainDef[] = [
     usdStables: ["USDC", "USDT", "DAI"],
     examples: "ETH, USDC, USDT, WETH, WBTC, LINK…",
     exampleToken: { symbol: "LINK", address: "0x514910771AF9Ca656af840dff83E8264EcF986CA" },
-    listed: false,
+    listed: true,
   },
   {
     id: 10,
@@ -94,7 +94,7 @@ export const EVM_CHAINS: EvmChainDef[] = [
     usdStables: ["USDC", "USDT", "DAI"],
     examples: "ETH, USDC, USDT, WETH, WBTC, OP…",
     exampleToken: { symbol: "OP", address: "0x4200000000000000000000000000000000000042" },
-    listed: false,
+    listed: true,
   },
   {
     id: 56,
@@ -118,7 +118,7 @@ export const EVM_CHAINS: EvmChainDef[] = [
     usdStables: ["USDT", "USDC"],
     examples: "BNB, USDT, USDC, WBNB, BTCB, CAKE…",
     exampleToken: { symbol: "CAKE", address: "0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82" },
-    listed: false,
+    listed: true,
   },
   {
     id: 137,
@@ -144,7 +144,7 @@ export const EVM_CHAINS: EvmChainDef[] = [
     usdStables: ["USDC", "USDC.E", "USDT", "DAI"],
     examples: "POL, USDC, USDT, WETH, WBTC, DAI…",
     exampleToken: { symbol: "WBTC", address: "0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6" },
-    listed: false,
+    listed: true,
   },
 ];
 
