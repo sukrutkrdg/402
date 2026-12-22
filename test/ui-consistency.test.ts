@@ -4,7 +4,7 @@ import { NETWORK_LABEL, NETWORKS } from "@/components/network-labels";
 
 describe("shared UI metadata", () => {
   it("uses one network label in the header and footer", () => {
-    expect(NETWORKS).toEqual(["Base", "Arbitrum", "Ethereum", "Optimism", "BNB Chain", "Polygon", "Robinhood", "NEAR", "Solana"]);
+    expect(NETWORKS).toEqual(["Base", "Arbitrum", "Ethereum", "Optimism", "BNB Chain", "Polygon", "Avalanche", "Linea", "Unichain", "Sonic", "Robinhood", "NEAR", "Solana"]);
     expect(NETWORK_LABEL).toContain("Robinhood");
     const header = readFileSync(new URL("../src/components/ui/Header.tsx", import.meta.url), "utf8");
     const footer = readFileSync(new URL("../src/components/ui/Footer.tsx", import.meta.url), "utf8");

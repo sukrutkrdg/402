@@ -138,8 +138,9 @@ describe("index refresh spends inside a ceiling", () => {
     // $8.96 since 2026-12-18 with arb-safe-swap ($0.04): safe-swap on Arbitrum (0x + LCX Liberty DEX).
     // $9.24 since 2026-12-22 with the EVM chain table: eth-/op-/bsc-/polygon- token-verdict ($0.03)
     // and safe-swap ($0.04) — safe-swap on Ethereum, Optimism, BNB Chain and Polygon.
+    // $9.52 since 2026-12-22 with EVM batch 2 (avax-/linea-/unichain-/sonic-, +$0.28).
     // Raise it only for a listed service, never to absorb drift.
-    expect(total / 100, `worst-case cycle is ${(total / 100).toFixed(2)}`).toBeLessThan(9.27);
+    expect(total / 100, `worst-case cycle is ${(total / 100).toFixed(2)}`).toBeLessThan(9.55);
     // And the daily cap must be able to clear that inside one 21-day cycle, or
     // the refresh silently falls behind the window it exists to stay inside.
     const capCents = Number(cron.match(/MAX_SPEND_CENTS = (\d+)/)?.[1]);
