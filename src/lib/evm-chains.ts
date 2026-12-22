@@ -18,7 +18,7 @@
  */
 
 import type { Chain } from "viem";
-import { bsc, mainnet, optimism, polygon } from "viem/chains";
+import { avalanche, bsc, linea, mainnet, optimism, polygon, sonic, unichain } from "viem/chains";
 
 const NATIVE = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE";
 
@@ -145,6 +145,108 @@ export const EVM_CHAINS: EvmChainDef[] = [
     examples: "POL, USDC, USDT, WETH, WBTC, DAI…",
     exampleToken: { symbol: "WBTC", address: "0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6" },
     listed: true,
+  },
+  // Batch 2 (2026-12-22): 0x AllowanceHolder code, GoPlus token_security and every major's
+  // symbol/decimals checked on-chain. LCX Liberty DEX has no code at its Base addresses on any
+  // of them, so they route through 0x only.
+  {
+    id: 43114,
+    key: "avalanche",
+    prefix: "avax",
+    name: "Avalanche",
+    viem: avalanche,
+    rpcEnv: "AVALANCHE_RPC_URL",
+    rpcFallback: "https://avalanche-c-chain-rpc.publicnode.com",
+    goplusId: "43114",
+    lcx: false,
+    majors: {
+      AVAX: { address: NATIVE, decimals: 18 },
+      WAVAX: { address: "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7", decimals: 18 },
+      USDC: { address: "0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E", decimals: 6 },
+      USDT: { address: "0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7", decimals: 6 },
+      "WETH.E": { address: "0x49D5c2BdFfac6CE2BFdB6640F4F80f226bc10bAB", decimals: 18 },
+      "BTC.B": { address: "0x152b9d0FdC40C096757F570A51E494bd4b943E50", decimals: 8 },
+      "DAI.E": { address: "0xd586E7F844cEa2F87f50152665BCbc2C279D8d70", decimals: 18 },
+      JOE: { address: "0x6e84a6216eA6dACC71eE8E6b0a5B7322EEbC0fDd", decimals: 18 },
+    },
+    display: { "WETH.E": "WETH.e", "BTC.B": "BTC.b", "DAI.E": "DAI.e", USDT: "USDt" },
+    usdStables: ["USDC", "USDT", "DAI.E"],
+    examples: "AVAX, USDC, USDT, WAVAX, BTC.b, WETH.e, JOE…",
+    exampleToken: { symbol: "JOE", address: "0x6e84a6216eA6dACC71eE8E6b0a5B7322EEbC0fDd" },
+    // Hidden until a paid production GO call proves 0x serves this chain for us.
+    listed: false,
+  },
+  {
+    id: 59144,
+    key: "linea",
+    prefix: "linea",
+    name: "Linea",
+    viem: linea,
+    rpcEnv: "LINEA_RPC_URL",
+    rpcFallback: "https://linea-rpc.publicnode.com",
+    goplusId: "59144",
+    lcx: false,
+    majors: {
+      ETH: { address: NATIVE, decimals: 18 },
+      WETH: { address: "0xe5D7C2a44FfDDf6b295A15c148167daaAf5Cf34f", decimals: 18 },
+      USDC: { address: "0x176211869cA2b568f2A7D4EE941E073a821EE1ff", decimals: 6 },
+      USDT: { address: "0xA219439258ca9da29E9Cc4cE5596924745e12B93", decimals: 6 },
+      WBTC: { address: "0x3aAB2285ddcDdaD8edf438C1bAB47e1a9D05a9b4", decimals: 8 },
+      DAI: { address: "0x4AF15ec2A0BD43Db75dd04E62FAA3B8EF36b00d5", decimals: 18 },
+    },
+    usdStables: ["USDC", "USDT", "DAI"],
+    examples: "ETH, USDC, USDT, WETH, WBTC, DAI…",
+    exampleToken: { symbol: "WBTC", address: "0x3aAB2285ddcDdaD8edf438C1bAB47e1a9D05a9b4" },
+    // Hidden until a paid production GO call proves 0x serves this chain for us.
+    listed: false,
+  },
+  {
+    id: 130,
+    key: "unichain",
+    prefix: "unichain",
+    name: "Unichain",
+    viem: unichain,
+    rpcEnv: "UNICHAIN_RPC_URL",
+    rpcFallback: "https://unichain-rpc.publicnode.com",
+    goplusId: "130",
+    lcx: false,
+    majors: {
+      ETH: { address: NATIVE, decimals: 18 },
+      WETH: { address: "0x4200000000000000000000000000000000000006", decimals: 18 },
+      USDC: { address: "0x078D782b760474a361dDA0AF3839290b0EF57AD6", decimals: 6 },
+      USDT0: { address: "0x9151434b16b9763660705744891fA906F660EcC5", decimals: 6 },
+      UNI: { address: "0x8f187aA05619a017077f5308904739877ce9eA21", decimals: 18 },
+    },
+    display: { USDT0: "USD₮0" },
+    usdStables: ["USDC", "USDT0"],
+    examples: "ETH, USDC, USDT0, WETH, UNI…",
+    exampleToken: { symbol: "UNI", address: "0x8f187aA05619a017077f5308904739877ce9eA21" },
+    // Hidden until a paid production GO call proves 0x serves this chain for us.
+    listed: false,
+  },
+  {
+    id: 146,
+    key: "sonic",
+    prefix: "sonic",
+    name: "Sonic",
+    viem: sonic,
+    rpcEnv: "SONIC_RPC_URL",
+    rpcFallback: "https://sonic-rpc.publicnode.com",
+    goplusId: "146",
+    lcx: false,
+    majors: {
+      S: { address: NATIVE, decimals: 18 },
+      WS: { address: "0x039e2fB66102314Ce7b64Ce5Ce3E5183bc94aD38", decimals: 18 },
+      USDC: { address: "0x29219dd400f2Bf60E5a23d13Be72B486D4038894", decimals: 6 },
+      USDT: { address: "0x6047828dc181963ba44974801FF68e538dA5eaF9", decimals: 6 },
+      WETH: { address: "0x50c42dEAcD8Fc9773493ED674b675bE577f2634b", decimals: 18 },
+    },
+    display: { WS: "wS" },
+    usdStables: ["USDC", "USDT"],
+    examples: "S, USDC, USDT, wS, WETH…",
+    exampleToken: { symbol: "WETH", address: "0x50c42dEAcD8Fc9773493ED674b675bE577f2634b" },
+    // Hidden until a paid production GO call proves 0x serves this chain for us.
+    listed: false,
   },
 ];
 
