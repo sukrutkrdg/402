@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAccount, useConnect, useDisconnect, useReadContract, useSendTransaction, useSwitchChain, useWriteContract, usePublicClient } from "wagmi";
 import { erc20Abi, formatUnits } from "viem";
+import AmountPresets from "./AmountPresets";
 import { Check, ChevronDown, ExternalLink, RefreshCw, ShieldCheck, TriangleAlert, Wallet } from "lucide-react";
 
 const BASE_ID = 8453;
@@ -275,8 +276,16 @@ export default function StockSwapClient() {
       <div className="swap-box">
         <div className="swap-box-top">
           <span>{side === "buy" ? "You pay (USDC)" : `You sell (${ticker || "shares"})`}</span>
-          {side === "buy" && usdc !== null && <span>Balance {num(Number(usdc))}</span>}
-          {side === "sell" && shares !== null && <span>Balance {num(Number(shares), 8)}</span>}
+          {side === "buy" && usdc !== null && (
+            <span>
+              Balance {num(Number(usdc))} <AmountPresets balance={usdcBal.data as bigint | undefined} decimals={6} onPick={setAmount} />
+            </span>
+          )}
+          {side === "sell" && shares !== null && (
+            <span>
+              Balance {num(Number(shares), 8)} <AmountPresets balance={stockBal.data as bigint | undefined} decimals={8} onPick={setAmount} />
+            </span>
+          )}
         </div>
         <div className="swap-box-row">
           <input
