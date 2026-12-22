@@ -18,7 +18,7 @@
 
 import { decodeFunctionData, type Hex } from "viem";
 import { zeroExSettlers } from "./zeroex-settler";
-import { BASE_CHAIN, baseSwap, baseSwapFee, type SwapChain } from "./base-swap";
+import { BASE_CHAIN, baseSwap, baseSwapFee, swapOn, type SwapChain } from "./base-swap";
 import { lcxCalldataProblem, slippageFloor } from "./base-swap-lcx";
 import { tokenVerdict } from "./token-verdict";
 
@@ -332,6 +332,37 @@ async function usdValueOfSale(cfg: SafeSwapChain, sell: string, amount: string, 
   } catch {
     return null;
   }
+}
+
+/**
+ * The plain swap (base-swap, the /swap page's quotes), held to the same transaction guard as
+ * safe-swap: known target, this chain, from the taker, calldata decoded to exactly this sale,
+ * payout to the taker, minimum out within slippage, approval only for the target, the 0x
+ * Settler in 0x's registry. A route that fails is refused (not charged), never handed out.
+ * No verdict or owner policy here: that is what safe-swap adds.
+ */
+export async function guardedSwapOn(chain: SwapChain, params: Record<string, string>) {
+  const raw = await swapOn(chain, params);
+  const quote = raw as unknown as Quote;
+  const taker = (params.taker || "").trim();
+  const slippage = params.slippage ? Number(params.slippage) : 100;
+  const settlers = lc(quote.transaction?.to) === ALLOWANCE_HOLDER ? await zeroExSettlers(chain.id, chain.client) : undefined;
+  const checks = guardTransaction(quote, (params.amount || "").trim(), taker, chain, slippage, settlers);
+  const bad = checks.filter((c) => !c.ok);
+  if (bad.length) {
+    const ours = settlers === null && bad.every((c) => c.rule.startsWith("0x Settler"));
+    throw new Error(
+      ours
+        ? "0x's Settler registry could not be read, so the route cannot be confirmed — not charged, retry shortly"
+        : `Refused: the route's transaction failed the guard (${bad.map((c) => `${c.rule}: ${c.detail}`).join("; ")}) — not charged`,
+    );
+  }
+  return { ...raw, guard: checks.map((c) => c.rule) };
+}
+
+/** base-swap: the guarded plain swap on Base. */
+export async function guardedBaseSwap(params: Record<string, string>) {
+  return guardedSwapOn(BASE_CHAIN, params);
 }
 
 export async function safeSwap(params: Record<string, string>) {

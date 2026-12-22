@@ -39,8 +39,7 @@ import { contractDanger } from "../contract-danger";
 import { lpLock } from "../lp-lock";
 import { clankerTokenAudit } from "../clanker-audit";
 import { deployerReputation } from "../deployer-rep";
-import { baseSwap } from "../base-swap";
-import { safeSwap } from "../safe-swap";
+import { guardedBaseSwap, safeSwap } from "../safe-swap";
 import { bridgeRoute } from "../bridge-route";
 import { bridgeStatus } from "../bridge-status";
 import { baseSwapValidity } from "../base-swap-validity";
@@ -702,7 +701,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
         { name: "slippage", label: "Slippage in bps (optional, default 100)", placeholder: "100" },
         { name: "force", label: "Pass 1 to quote a token that failed the sellability check anyway", placeholder: "0 | 1" },
       ],
-      handler: baseSwap,
+      handler: guardedBaseSwap,
     },
   {
       id: "safe-swap",
