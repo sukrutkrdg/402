@@ -18,7 +18,7 @@
  */
 
 import type { Chain } from "viem";
-import { avalanche, bsc, linea, mainnet, optimism, polygon, sonic, unichain } from "viem/chains";
+import { avalanche, berachain, bsc, gnosis, linea, mainnet, optimism, polygon, scroll, sonic, unichain, worldchain } from "viem/chains";
 
 const NATIVE = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE";
 
@@ -247,6 +247,107 @@ export const EVM_CHAINS: EvmChainDef[] = [
     exampleToken: { symbol: "WETH", address: "0x50c42dEAcD8Fc9773493ED674b675bE577f2634b" },
     // Paid production GO 10/10 via 0x, 2026-12-22.
     listed: true,
+  },
+  // Batch 3 (2026-12-22): same on-chain checks (AllowanceHolder code, GoPlus, every major's
+  // symbol/decimals). Berachain HONEY left out: the address we had read back as "BUSD".
+  {
+    id: 534352,
+    key: "scroll",
+    prefix: "scroll",
+    name: "Scroll",
+    viem: scroll,
+    rpcEnv: "SCROLL_RPC_URL",
+    rpcFallback: "https://scroll-rpc.publicnode.com",
+    goplusId: "534352",
+    lcx: false,
+    majors: {
+      ETH: { address: NATIVE, decimals: 18 },
+      WETH: { address: "0x5300000000000000000000000000000000000004", decimals: 18 },
+      USDC: { address: "0x06eFdBFf2a14a7c8E15944D1F4A48F9F95F663A4", decimals: 6 },
+      USDT: { address: "0xf55BEC9cafDbE8730f096Aa55dad6D22d44099Df", decimals: 6 },
+      WBTC: { address: "0x3C1BCa5a656e69edCD0D4E36BEbb3FcDAcA60Cf1", decimals: 8 },
+      DAI: { address: "0xcA77eB3fEFe3725Dc33bccB54eDEFc3D9f764f97", decimals: 18 },
+      SCR: { address: "0xd29687c813D741E2F938F4aC377128810E217b1b", decimals: 18 },
+    },
+    usdStables: ["USDC", "USDT", "DAI"],
+    examples: "ETH, USDC, USDT, WETH, WBTC, SCR…",
+    exampleToken: { symbol: "SCR", address: "0xd29687c813D741E2F938F4aC377128810E217b1b" },
+    // Hidden until a paid production GO call proves 0x serves this chain for us.
+    listed: false,
+  },
+  {
+    id: 100,
+    key: "gnosis",
+    prefix: "gnosis",
+    name: "Gnosis",
+    viem: gnosis,
+    rpcEnv: "GNOSIS_RPC_URL",
+    rpcFallback: "https://gnosis-rpc.publicnode.com",
+    goplusId: "100",
+    lcx: false,
+    majors: {
+      XDAI: { address: NATIVE, decimals: 18 },
+      WXDAI: { address: "0xe91D153E0b41518A2Ce8Dd3D7944Fa863463a97d", decimals: 18 },
+      USDC: { address: "0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83", decimals: 6 },
+      "USDC.E": { address: "0x2a22f9c3b484c3629090FeED35F17Ff8F88f76F0", decimals: 6 },
+      USDT: { address: "0x4ECaBa5870353805a9F068101A40E0f32ed605C6", decimals: 6 },
+      WETH: { address: "0x6A023CCd1ff6F2045C3309768eAd9E68F978f6e1", decimals: 18 },
+      GNO: { address: "0x9C58BAcC331c9aa871AFD802DB6379a98e80CEdb", decimals: 18 },
+    },
+    display: { XDAI: "xDAI", "USDC.E": "USDC.e" },
+    usdStables: ["USDC", "USDC.E", "USDT", "WXDAI"],
+    examples: "xDAI, USDC, USDT, WXDAI, WETH, GNO…",
+    exampleToken: { symbol: "GNO", address: "0x9C58BAcC331c9aa871AFD802DB6379a98e80CEdb" },
+    // Hidden until a paid production GO call proves 0x serves this chain for us.
+    listed: false,
+  },
+  {
+    id: 80094,
+    key: "berachain",
+    prefix: "bera",
+    name: "Berachain",
+    viem: berachain,
+    rpcEnv: "BERACHAIN_RPC_URL",
+    rpcFallback: "https://berachain-rpc.publicnode.com",
+    goplusId: "80094",
+    lcx: false,
+    majors: {
+      BERA: { address: NATIVE, decimals: 18 },
+      WBERA: { address: "0x6969696969696969696969696969696969696969", decimals: 18 },
+      "USDC.E": { address: "0x549943e04f40284185054145c6E4e9568C1D3241", decimals: 6 },
+      USDT0: { address: "0x779Ded0c9e1022225f8E0630b35a9b54bE713736", decimals: 6 },
+      WETH: { address: "0x2F6F07CDcf3588944Bf4C42aC74ff24bF56e7590", decimals: 18 },
+      WBTC: { address: "0x0555E30da8f98308EdB960aa94C0Db47230d2B9c", decimals: 8 },
+    },
+    display: { "USDC.E": "USDC.e", USDT0: "USD₮0" },
+    usdStables: ["USDC.E", "USDT0"],
+    examples: "BERA, USDC.e, USDT0, WBERA, WETH, WBTC…",
+    exampleToken: { symbol: "WBTC", address: "0x0555E30da8f98308EdB960aa94C0Db47230d2B9c" },
+    // Hidden until a paid production GO call proves 0x serves this chain for us.
+    listed: false,
+  },
+  {
+    id: 480,
+    key: "worldchain",
+    prefix: "world",
+    name: "World Chain",
+    viem: worldchain,
+    rpcEnv: "WORLDCHAIN_RPC_URL",
+    rpcFallback: "https://worldchain-mainnet.g.alchemy.com/public",
+    goplusId: "480",
+    lcx: false,
+    majors: {
+      ETH: { address: NATIVE, decimals: 18 },
+      WETH: { address: "0x4200000000000000000000000000000000000006", decimals: 18 },
+      USDC: { address: "0x79A02482A880bCE3F13e09Da970dC34db4CD24d1", decimals: 6 },
+      WLD: { address: "0x2cFc85d8E48F8EAB294be644d9E25C3030863003", decimals: 18 },
+      WBTC: { address: "0x03C7054BCB39f7b2e5B2c7AcB37583e32D70Cfa3", decimals: 8 },
+    },
+    usdStables: ["USDC"],
+    examples: "ETH, USDC, WETH, WLD, WBTC…",
+    exampleToken: { symbol: "WLD", address: "0x2cFc85d8E48F8EAB294be644d9E25C3030863003" },
+    // Hidden until a paid production GO call proves 0x serves this chain for us.
+    listed: false,
   },
 ];
 
