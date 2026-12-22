@@ -10,9 +10,10 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { useAccount, useConnect, useDisconnect, useReadContract, useSendTransaction, useSwitchChain, useWriteContract, usePublicClient } from "wagmi";
-import { erc20Abi, formatUnits } from "viem";
+import { useAccount, useBalance, useConnect, useDisconnect, useReadContract, useSendTransaction, useSwitchChain, useWriteContract, usePublicClient } from "wagmi";
+import { erc20Abi, formatUnits, parseUnits } from "viem";
 import AmountPresets from "./AmountPresets";
+import { gasReserve } from "@/lib/amount-presets";
 import { Check, ChevronDown, ExternalLink, RefreshCw, ShieldCheck, TriangleAlert, Wallet } from "lucide-react";
 
 const BASE_ID = 8453;
@@ -53,6 +54,9 @@ export default function StockSwapClient() {
   const client = usePublicClient({ chainId: BASE_ID });
 
   const [side, setSide] = useState<"buy" | "sell">("buy");
+  /** What a buy is paid with: USDC, or ETH (priced by Chainlink, routed in one transaction). */
+  const [payWith, setPayWith] = useState<"USDC" | "ETH">("USDC");
+  const payEth = side === "buy" && payWith === "ETH";
   const [ticker, setTicker] = useState("NVDA");
   const [amount, setAmount] = useState("");
   const [notUs, setNotUs] = useState(false);
@@ -83,6 +87,8 @@ export default function StockSwapClient() {
     chainId: BASE_ID,
     query: { enabled: Boolean(address && stockAddr) },
   });
+  const ethBal = useBalance({ address, chainId: BASE_ID, query: { enabled: Boolean(address && payEth) } });
+  const eth = ethBal.data ? formatUnits(ethBal.data.value, 18) : null;
   const usdc = usdcBal.data !== undefined ? formatUnits(usdcBal.data as bigint, 6) : null;
   const shares = stockBal.data !== undefined ? formatUnits(stockBal.data as bigint, 8) : null;
 
@@ -100,7 +106,7 @@ export default function StockSwapClient() {
     const t = setTimeout(async () => {
       try {
         const qs = new URLSearchParams({
-          sell: side === "buy" ? "USDC" : ticker.trim(),
+          sell: side === "buy" ? payWith : ticker.trim(),
           buy: side === "buy" ? ticker.trim() : "USDC",
           amount: amount.trim(),
           taker: address,
@@ -118,7 +124,7 @@ export default function StockSwapClient() {
       }
     }, 900);
     return () => clearTimeout(t);
-  }, [side, ticker, amount, address, isConnected, notUs, nonce]);
+  }, [side, payWith, ticker, amount, address, isConnected, notUs, nonce]);
 
   useEffect(() => {
     setDone(null);
@@ -154,7 +160,8 @@ export default function StockSwapClient() {
     if (!tx.data.toLowerCase().includes(address.slice(2).toLowerCase())) throw new Error("Refused: the trade does not pay out to your wallet.");
     if (Number(tx.chainId) !== BASE_ID) throw new Error("Refused: the trade is not for Base.");
     if (tx.to.toLowerCase() !== DIAMOND) throw new Error(`Refused: the trade targets an unknown contract (${tx.to}).`);
-    if (BigInt(tx.value || "0") !== 0n) throw new Error("Refused: the trade would also send ETH.");
+    const wantValue = payEth ? parseUnits(amount.trim(), 18) : 0n;
+    if (BigInt(tx.value || "0") !== wantValue) throw new Error(payEth ? "Refused: the trade would send a different amount of ETH than you entered." : "Refused: the trade would also send ETH.");
     if (a.needsApproval && a.needsApproval.spender.toLowerCase() !== DIAMOND) throw new Error("Refused: the approval is for an unknown spender.");
   };
 
@@ -184,7 +191,7 @@ export default function StockSwapClient() {
       const hash = await sendTransactionAsync({
         to: tx.to as `0x${string}`,
         data: tx.data as `0x${string}`,
-        value: 0n,
+        value: BigInt(tx.value || "0"),
         ...(tx.gas ? { gas: BigInt(tx.gas) } : {}),
         chainId: BASE_ID,
       });
@@ -194,6 +201,7 @@ export default function StockSwapClient() {
       setDone(hash);
       setAmount("");
       usdcBal.refetch();
+      ethBal.refetch();
       stockBal.refetch();
     });
 
@@ -275,8 +283,24 @@ export default function StockSwapClient() {
 
       <div className="swap-box">
         <div className="swap-box-top">
-          <span>{side === "buy" ? "You pay (USDC)" : `You sell (${ticker || "shares"})`}</span>
-          {side === "buy" && usdc !== null && (
+          {side === "buy" ? (
+            <span className="flex items-center gap-1">
+              You pay
+              {(["USDC", "ETH"] as const).map((p) => (
+                <button key={p} type="button" className={`swap-pill ${payWith === p ? "is-on" : ""}`} style={{ padding: ".05rem .5rem" }} onClick={() => { setPayWith(p); setAmount(""); }} aria-pressed={payWith === p}>
+                  {p}
+                </button>
+              ))}
+            </span>
+          ) : (
+            <span>{`You sell (${ticker || "shares"})`}</span>
+          )}
+          {payEth && eth !== null && (
+            <span>
+              Balance {num(Number(eth))} <AmountPresets balance={ethBal.data?.value} reserve={gasReserve(true, "ETH", BASE_ID, 18)} decimals={18} onPick={setAmount} />
+            </span>
+          )}
+          {side === "buy" && !payEth && usdc !== null && (
             <span>
               Balance {num(Number(usdc))} <AmountPresets balance={usdcBal.data as bigint | undefined} decimals={6} onPick={setAmount} />
             </span>
@@ -292,7 +316,7 @@ export default function StockSwapClient() {
             className="swap-amount"
             inputMode="decimal"
             placeholder="0"
-            aria-label={side === "buy" ? "USDC to spend" : "Shares to sell"}
+            aria-label={side === "buy" ? `${payWith} to spend` : "Shares to sell"}
             value={amount}
             onChange={(e) => setAmount(e.target.value.replace(",", ".").replace(/[^\d.]/g, ""))}
           />
