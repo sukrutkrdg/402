@@ -64,7 +64,7 @@ export interface QuoteResult {
 
 /** 1Click's answer when no market maker quotes the pair right now: an outage on their side, usually brief. */
 export const NO_MAKER = /quoting for this pair is not available/i;
-export const NO_MAKER_MESSAGE = "NEAR Intents market makers are not quoting this pair right now (usually temporary) — not charged, retry in a few minutes";
+export const NO_MAKER_MESSAGE = "NEAR Intents market makers are not quoting this pair right now (usually temporary). Retry in a few minutes — not charged";
 
 /** One dry EXACT_INPUT quote. Shared by near-pre-trade-gate. Throws with a caller-readable message. */
 export async function dryQuote(from: IntentsToken, to: IntentsToken, amountBase: string, appFees?: { recipient: string; fee: number }[]): Promise<QuoteResult> {
