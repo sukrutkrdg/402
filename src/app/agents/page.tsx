@@ -11,7 +11,7 @@ export const metadata = pageMetadata({
   path: "/agents",
   title: "For Agents & Developers — x402 Bazaar",
   description:
-    "Connect AI agents to pay-per-call APIs for token safety, market data and onchain intelligence. No API keys or sign-up: use the free daily tier, a prepaid credit token, or pay USDC over x402. MCP-ready.",
+    "Connect AI agents to guarded swaps (tokens, tokenized stocks & ETFs, cross-chain) and pay-per-call APIs for token safety, market data and onchain intelligence. No API keys or sign-up: use the free daily tier, a prepaid credit token, or pay USDC over x402. MCP-ready.",
 });
 
 const SITE_URL = getSiteUrl();

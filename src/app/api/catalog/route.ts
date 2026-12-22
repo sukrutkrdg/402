@@ -26,7 +26,7 @@ export function GET() {
     {
     name: "x402 Bazaar",
     description:
-      "Pay-per-call API marketplace & data feeds for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood, NEAR and Solana — fresh-launch feeds (Base & Solana new-pairs and safe-launches, delta-pollable via ?since=<cursor> for a tight sniper loop), ERC-20 and SPL token safety, wallet intel, swaps and AI reports. Call any endpoint over HTTP; pay a USDC micro-payment via x402 on Base or Solana, or with a credit token bought from NEAR (no keys, no accounts). Every payment is attributed onchain with Builder Codes.",
+      "Guarded swaps for AI agents — safe-swap (Base + 12 more EVM chains), sol-safe-swap, stock-safe-swap (tokenized stocks & ETFs, pay USDC or ETH) and near-swap (cross-chain) return a transaction only after the token and the route pass checks; a refused swap is not charged. Plus a pay-per-call API marketplace & data feeds for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood, NEAR and Solana — fresh-launch feeds (Base & Solana new-pairs and safe-launches, delta-pollable via ?since=<cursor> for a tight sniper loop), ERC-20 and SPL token safety, wallet intel, swaps and AI reports. Call any endpoint over HTTP; pay a USDC micro-payment via x402 on Base or Solana, or with a credit token bought from NEAR (no keys, no accounts). Every payment is attributed onchain with Builder Codes.",
     x402Version: 2,
     protocol: "x402",
     network: "eip155:8453",

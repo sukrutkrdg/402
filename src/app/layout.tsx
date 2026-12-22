@@ -33,9 +33,9 @@ const frameEmbed = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: "x402 Bazaar — Pay-per-call API marketplace for agents on Base, Solana & 14 more chains",
+  title: "x402 Bazaar — Guarded swaps & token checks for AI agents on Base, Solana & 14 more chains",
   description:
-    "A pay-per-call API marketplace for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood, NEAR and Solana, powered by x402 and Base Builder Codes. Check SPL tokens on Solana and ERC-20s on Base; every payment settles in USDC, attributed onchain via ERC-8021.",
+    "Guarded swaps for AI agents — tokens, tokenized stocks & ETFs and cross-chain, every route checked before the agent signs — plus pay-per-call token safety and onchain data for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood, NEAR and Solana, powered by x402 and Base Builder Codes. Check SPL tokens on Solana and ERC-20s on Base; every payment settles in USDC, attributed onchain via ERC-8021.",
   applicationName: "x402 Bazaar",
   other: {
     // Base App verification / discovery tag. Distinct from the x402 Builder Code.
