@@ -113,6 +113,11 @@ const JUP_V6 = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
 const SYSTEM = "11111111111111111111111111111111";
 const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
+/** Most priority fee (lamports) a swap may carry: 0.005 SOL. Jupiter is asked for at most 0.002. */
+export const MAX_PRIORITY_LAMPORTS = 5_000_000n;
+export const ASK_PRIORITY_LAMPORTS = 2_000_000;
+/** Solana's ceiling on compute units per transaction, used when no limit is set. */
+const MAX_COMPUTE_UNITS = 1_400_000n;
 
 /**
  * The Jupiter v6 instructions an ExactIn /swap builds, by Anchor discriminator,
@@ -178,12 +183,20 @@ export function guardSolanaTransaction(b64: string, taker: string, opts: SolGuar
   };
 
   const refused: string[] = [];
+  let cuLimit: bigint | null = null;
+  let cuPrice = 0n; // micro-lamports per compute unit
   const routes: { ix: RawIx; spec: (typeof JUP_ROUTES)[string] }[] = [];
   ixs.forEach((ix, n) => {
     const program = programs[n];
     const data = ix.data ?? new Uint8Array();
     const where = `instruction ${n + 1}`;
-    if (program === COMPUTE_BUDGET) return;
+    if (program === COMPUTE_BUDGET) {
+      const tag = data.length ? data[0] : -1;
+      if (tag === 2 && data.length >= 5) cuLimit = BigInt(Buffer.from(data.subarray(1, 5)).readUInt32LE(0));
+      else if (tag === 3 && data.length >= 9) cuPrice = u64le(data, 1);
+      else if (tag !== 1 && tag !== 4) refused.push(`${where}: compute-budget instruction ${tag}`);
+      return;
+    }
     if (program === SYSTEM) {
       // Only wrapping SOL: Transfer (tag 2) from the taker into the taker's own wSOL account.
       const tag = data.length >= 4 ? Buffer.from(data.subarray(0, 4)).readUInt32LE(0) : -1;
@@ -223,6 +236,11 @@ export function guardSolanaTransaction(b64: string, taker: string, opts: SolGuar
     { rule: "you pay the fee", ok: keys[0] === taker, detail: `fee payer ${keys[0]}` },
     { rule: "only Jupiter and system programs", ok: foreign.length === 0, detail: foreign.length ? `unexpected: ${[...new Set(foreign)].join(", ")}` : `${new Set(programs).size} programs, all known` },
     { rule: "no transfers, approvals or authority changes outside the route", ok: refused.length === 0, detail: refused.length ? refused.join("; ") : "only compute budget, wrap/unwrap and account setup" },
+    (() => {
+      const lamports = (cuPrice * (cuLimit ?? MAX_COMPUTE_UNITS) + 999_999n) / 1_000_000n;
+      const sol = (Number(lamports) / 1e9).toFixed(6);
+      return { rule: "priority fee at most 0.005 SOL", ok: lamports <= MAX_PRIORITY_LAMPORTS, detail: lamports <= MAX_PRIORITY_LAMPORTS ? `${sol} SOL` : `${sol} SOL priority fee — refused` };
+    })(),
     { rule: "calls Jupiter once", ok: routes.length === 1, detail: routes.length === 1 ? `Jupiter v6 ${routes[0].spec.name}` : `${routes.length} Jupiter route instructions` },
   ];
 
@@ -365,7 +383,7 @@ export async function solSafeSwap(params: Record<string, string>) {
   const sRes = await fetch(`${JUP}/swap`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ quoteResponse: quote, userPublicKey: taker, wrapAndUnwrapSol: true, dynamicComputeUnitLimit: true, ...(feeAccount ? { feeAccount } : {}) }),
+    body: JSON.stringify({ quoteResponse: quote, userPublicKey: taker, wrapAndUnwrapSol: true, dynamicComputeUnitLimit: true, prioritizationFeeLamports: { priorityLevelWithMaxLamports: { maxLamports: ASK_PRIORITY_LAMPORTS, priorityLevel: "high" } }, ...(feeAccount ? { feeAccount } : {}) }),
     signal: AbortSignal.timeout(15000),
   });
   const swap = (await sRes.json().catch(() => ({}))) as { swapTransaction?: string; lastValidBlockHeight?: number; simulationError?: unknown };

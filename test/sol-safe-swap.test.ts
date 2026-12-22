@@ -276,3 +276,28 @@ describe("sol-safe-swap end to end (Jupiter mocked)", () => {
     spy.mockRestore();
   });
 });
+
+describe("guardSolanaTransaction: priority fee cap", () => {
+  const withBudget = (limit: number, microLamports: bigint): Ix[] => {
+    const l = Buffer.alloc(4);
+    l.writeUInt32LE(limit);
+    return [{ program: P.CB, data: [2, ...l] }, { program: P.CB, data: [3, ...u64(microLamports)] }, ...usdcToSol().slice(2)];
+  };
+  const fee = (ixs: Ix[]) => guardSolanaTransaction(buildTx(ixs), TAKER, solOpts()).find((c) => c.rule.startsWith("priority fee"))!;
+  it("passes Jupiter's usual fee (about 0.00005 SOL)", () => {
+    expect(fee(withBudget(75_000, 690_000n)).ok).toBe(true);
+  });
+  it("refuses a priority fee above 0.005 SOL", () => {
+    const c = fee(withBudget(1_400_000, 10_000_000n)); // 0.014 SOL
+    expect(c.ok).toBe(false);
+    expect(c.detail).toMatch(/0\.014000 SOL priority fee — refused/);
+  });
+  it("with no unit limit set, prices the fee at Solana's 1.4M ceiling", () => {
+    const ixs: Ix[] = [{ program: P.CB, data: [3, ...u64(5_000_000n)] }, ...usdcToSol().slice(2)]; // 0.007 SOL at 1.4M CU
+    expect(fee(ixs).ok).toBe(false);
+  });
+  it("refuses an unknown compute-budget instruction", () => {
+    const ixs: Ix[] = [{ program: P.CB, data: [9] }, ...usdcToSol().slice(2)];
+    expect(failed(guardSolanaTransaction(buildTx(ixs), TAKER, solOpts())).map((c) => c.detail).join()).toMatch(/compute-budget instruction 9/);
+  });
+});
