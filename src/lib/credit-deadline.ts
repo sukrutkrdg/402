@@ -15,6 +15,14 @@
 /** Below the route's maxDuration (60s), leaving room for the refund and the response. */
 export const CREDIT_HANDLER_DEADLINE_MS = 50_000;
 
+/**
+ * The x402 rail settles AFTER the handler, on the response, so a handler that
+ * hangs to maxDuration is killed before settlement: the buyer is not charged but
+ * gets a bare platform 504. Its deadline is shorter than the credit one so the
+ * facilitator settlement of an answer that lands just in time still fits.
+ */
+export const X402_HANDLER_DEADLINE_MS = 45_000;
+
 export class CreditDeadlineError extends Error {
   constructor(public readonly ms: number) {
     super(`Handler did not finish within ${Math.round(ms / 1000)}s`);
