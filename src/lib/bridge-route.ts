@@ -16,6 +16,7 @@
  */
 
 import "server-only";
+import { withBuilderCode } from "./builder-attribution";
 
 const LIFI = "https://li.quest/v1/quote";
 
@@ -126,7 +127,7 @@ export async function bridgeRoute(params: Record<string, string>) {
     estTimeMinutes: e.executionDuration != null ? Math.round(e.executionDuration / 60) : null,
     cost: { gasUsd, bridgeFeeUsd: feeUsd, totalUsd: +(gasUsd + feeUsd).toFixed(4) },
     transaction: hasRealSender && body.transactionRequest
-      ? { chainId: body.transactionRequest.chainId ?? fromChain, to: body.transactionRequest.to, data: body.transactionRequest.data, value: body.transactionRequest.value ?? "0", gas: body.transactionRequest.gasLimit ?? null }
+      ? { chainId: body.transactionRequest.chainId ?? fromChain, to: body.transactionRequest.to, data: body.transactionRequest.data ? withBuilderCode(body.transactionRequest.data) : body.transactionRequest.data, value: body.transactionRequest.value ?? "0", gas: body.transactionRequest.gasLimit ?? null }
       : null,
     steps: [
       hasRealSender
