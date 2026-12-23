@@ -71,6 +71,15 @@ function isCacheEnabled(): boolean {
   return true;
 }
 
+/**
+ * The shared KV layer is used only for entries that live at least this long.
+ * Every miss cost a KV GET and SET (2 commands) for a 45-120s entry that
+ * another instance rarely got to reuse, and quotes re-run on the /swap page
+ * multiplied that into most of the free database's monthly cap
+ * (2026-12-23). Short entries stay in per-instance memory.
+ */
+export const KV_L2_MIN_TTL_SEC = 300;
+
 export async function cached<T>(
   key: string,
   ttlSec: number,
@@ -95,7 +104,7 @@ export async function cached<T>(
       }
     }
 
-    try {
+    if (ttlSec >= KV_L2_MIN_TTL_SEC) try {
       const hit = await kvGet(key);
       if (hit !== null) {
         const parsed = JSON.parse(hit) as { at?: number; v?: T } | T;
@@ -120,10 +129,12 @@ export async function cached<T>(
     if (v !== null) {
       const now = Date.now();
       memSet(key, now, ttlSec, staleGraceSec, v);
-      try {
-        await kvSet(key, JSON.stringify({ at: now, v }), ttlSec + staleGraceSec);
-      } catch {
-        /* best-effort */
+      if (ttlSec >= KV_L2_MIN_TTL_SEC) {
+        try {
+          await kvSet(key, JSON.stringify({ at: now, v }), ttlSec + staleGraceSec);
+        } catch {
+          /* best-effort */
+        }
       }
       return v;
     }

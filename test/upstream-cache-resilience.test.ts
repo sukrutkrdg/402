@@ -169,3 +169,29 @@ describe("upstream-cache resilience & 429 protection", () => {
     expect(p2).toEqual(p1);
   });
 });
+
+// 2026-12-23: short-lived entries no longer touch KV (a GET + SET per miss
+// spent most of the free database's monthly cap).
+describe("upstream-cache KV layer", () => {
+  beforeEach(() => {
+    process.env.ENABLE_UPSTREAM_CACHE_IN_TESTS = "true";
+    clearUpstreamCache();
+  });
+  afterEach(() => {
+    delete process.env.ENABLE_UPSTREAM_CACHE_IN_TESTS;
+    clearUpstreamCache();
+  });
+
+  it("keeps entries shorter than KV_L2_MIN_TTL_SEC in memory only", async () => {
+    const kv = await import("@/lib/kv");
+    const { KV_L2_MIN_TTL_SEC } = await import("@/lib/upstream-cache");
+    vi.mocked(kv.kvGet).mockClear();
+    vi.mocked(kv.kvSet).mockClear();
+    await cached("short:key", 45, async () => ({ a: 1 }));
+    expect(kv.kvGet).not.toHaveBeenCalled();
+    expect(kv.kvSet).not.toHaveBeenCalled();
+    await cached("long:key", KV_L2_MIN_TTL_SEC, async () => ({ a: 1 }));
+    expect(kv.kvGet).toHaveBeenCalledTimes(1);
+    expect(kv.kvSet).toHaveBeenCalledTimes(1);
+  });
+});
