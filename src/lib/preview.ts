@@ -36,3 +36,27 @@ export function toPreview(data: unknown): Record<string, unknown> {
   }
   return out;
 }
+
+/**
+ * The decision itself — what a verdict-style call is bought for. A preview used
+ * to carry it (verdict/decision were "headline scalars"), so after the one free
+ * call a day the whole token-verdict answer kept coming back for free on every
+ * input: cached repeats unlimited, new tokens 12 a minute. Owner's call
+ * (2026-12-23): the preview shows that there IS an answer and how many reasons
+ * back it, never the answer. The daily free call still returns it in full.
+ */
+const DECISION_KEYS = new Set(["verdict", "decision", "confidence", "headline", "recommendedMaxSizeUsd", "maxSafeExitUsd"]);
+
+/** A preview with the decision withheld. Also applied to cached previews written before this rule. */
+export function toTeaser(data: unknown): Record<string, unknown> {
+  const out = toPreview(data);
+  let withheld = false;
+  for (const k of Object.keys(out)) {
+    if (DECISION_KEYS.has(k)) {
+      delete out[k];
+      withheld = true;
+    }
+  }
+  if (withheld) out.verdictLocked = true;
+  return out;
+}
