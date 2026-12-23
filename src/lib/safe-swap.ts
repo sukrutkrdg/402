@@ -21,6 +21,7 @@ import { zeroExSettlers } from "./zeroex-settler";
 import { BASE_CHAIN, baseSwap, baseSwapFee, swapOn, type SwapChain } from "./base-swap";
 import { lcxCalldataProblem, slippageFloor } from "./base-swap-lcx";
 import { tokenVerdict } from "./token-verdict";
+import { priceImpactCheck } from "./market-price-check";
 
 type Verdict = "SAFE" | "CAUTION" | "AVOID" | "UNKNOWN";
 const RANK: Record<Verdict, number> = { SAFE: 3, CAUTION: 2, UNKNOWN: 1, AVOID: 0 };
@@ -387,6 +388,10 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
   const blockMutableSellControls = !/^(1|true|yes)$/i.test((params.allowMutableSellControls || "").trim());
   const maxTradeUsd = positive(params.maxTradeUsd, "maxTradeUsd");
   const maxSlippageBps = positive(params.maxSlippageBps, "maxSlippageBps");
+  // How much the swap may lose against independent market prices (DexScreener).
+  // Default 10%: well above fees + normal impact, well below a drained-pool route.
+  const maxMarketLossPct = params.maxMarketLossPct ? Number(params.maxMarketLossPct) : 10;
+  if (!Number.isFinite(maxMarketLossPct) || maxMarketLossPct < 0.5 || maxMarketLossPct > 90) throw new Error("maxMarketLossPct is a percent: 0.5–90 (default 10)");
   const slippage = params.slippage ? Number(params.slippage) : 100;
   const allow = (params.allowTokens || "")
     .split(",")
@@ -500,6 +505,25 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
       transaction: null,
       checkedAt: new Date().toISOString(),
       ...(registryGap ? { charged: false, receipt: { refundable: true } } : {}),
+    };
+  }
+  // The guard held the route to its own quote; this holds the quote to the market.
+  const market = await priceImpactCheck({
+    chainId: chain.key,
+    weth: chain.majors.WETH?.address ?? "",
+    sell: { address: quote.sell.address, amount: quote.sell.amount },
+    buy: { address: quote.buy.address, amount: quote.buy.amount },
+    maxLossPct: maxMarketLossPct,
+  });
+  checks.push(market);
+  if (!market.ok) {
+    return {
+      decision: "STOP" as const,
+      reason: `${market.rule}: ${market.detail}`,
+      ...base,
+      checks,
+      transaction: null,
+      checkedAt: new Date().toISOString(),
     };
   }
   if (quote.insufficientBalance) {
