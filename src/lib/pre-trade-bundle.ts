@@ -39,6 +39,7 @@ import { findStock } from "./tokenized-stocks";
 import { ESTABLISHED_LIQUIDITY_USD } from "./established";
 import { clankerTokenAudit } from "./clanker-audit";
 import { knownIssuer, type KnownIssuer } from "./known-issuers";
+import { launchpadOrigin, launchTaxLine, type LaunchpadOrigin } from "./launchpad-origin";
 import { goPlusSecurity, dexTokenPairs } from "./upstream-cache";
 import type { baseSwap } from "./base-swap";
 
@@ -141,7 +142,7 @@ export function issuerPowersOnly(o: OwnerPowersOut, issuer: KnownIssuer | null, 
   return o.powers.every((p) => p.severity === "medium" || issuer.expectedPowers.includes(p.flag));
 }
 
-export function viewOwner(o: OwnerPowersOut, established = false, ownerlessOnChain = false, issuer: KnownIssuer | null = null, gateClean = false): CheckView {
+export function viewOwner(o: OwnerPowersOut, established = false, ownerlessOnChain = false, issuer: KnownIssuer | null = null, gateClean = false, launchpad: LaunchpadOrigin | null = null): CheckView {
   const saw = {
     verdict: o.verdict,
     ownerAddress: o.ownerAddress,
@@ -175,6 +176,9 @@ export function viewOwner(o: OwnerPowersOut, established = false, ownerlessOnCha
     if (established && ownerlessOnChain && (o.ownerAddress === null || o.ownerAddress === undefined)) {
       return { status: "clean", decision: o.verdict, saw, reason: "no owner: the contract has no owner()/getOwner() on chain, and the token is established" };
     }
+    if (launchpad && ownerlessOnChain && (o.ownerAddress === null || o.ownerAddress === undefined)) {
+      return { status: "clean", decision: o.verdict, saw: { ...saw, launchpad: launchpad.launchpad, factory: launchpad.factory }, reason: `no owner: ${launchpad.basis}; no owner()/getOwner() on chain` };
+    }
     return { status: "unverified", decision: o.verdict, saw, reason: "GoPlus row lacked owner_address — ownership was not actually observed" };
   }
   if (o.verdict === "renounced_clean") {
@@ -187,6 +191,9 @@ export function viewOwner(o: OwnerPowersOut, established = false, ownerlessOnCha
       // is established. GoPlus alone omitting the field proves nothing.
       if (established && ownerlessOnChain) {
         return { status: "clean", decision: o.verdict, saw, reason: "no owner: the contract has no owner()/getOwner() on chain, and the token is established" };
+      }
+      if (launchpad && ownerlessOnChain && (o.ownerAddress === null || o.ownerAddress === undefined)) {
+        return { status: "clean", decision: o.verdict, saw: { ...saw, launchpad: launchpad.launchpad, factory: launchpad.factory }, reason: `no owner: ${launchpad.basis}; no owner()/getOwner() on chain` };
       }
       return { status: "unverified", decision: o.verdict, saw, reason: "GoPlus row lacked owner_address or is_open_source — 'renounced, no powers' was not actually observed" };
     }
@@ -303,13 +310,15 @@ export async function preTradeBundle(params: Record<string, string>) {
   // b20-gate, and its exit (pool depth, premium) by the gate's stock path.
   const stock = await findStock(address).catch(() => null);
 
-  const [gateR, b20R, ownerR, dumpR, clankerR] = await Promise.allSettled([
+  const [gateR, b20R, ownerR, dumpR, clankerR, launchR] = await Promise.allSettled([
     preTradeGate(tradeSizeUsd !== null ? { address, amountUsd: String(tradeSizeUsd) } : { address }),
     b20Gate({ address }),
     stock ? Promise.resolve(null) : ownerPowers({ address }),
     stable || stock ? Promise.resolve(null) : dumpRiskCore({ address }),
     clankerTokenAudit({ address }),
+    stock ? Promise.resolve(null) : launchpadOrigin(address),
   ]);
+  const launchpad = launchR.status === "fulfilled" ? launchR.value : null;
 
   // The core gate is the one check this product cannot answer without. It only
   // throws on its own input validation, but if it ever does, nothing is billed.
@@ -332,7 +341,7 @@ export async function preTradeBundle(params: Record<string, string>) {
     ownerPowers: stock
       ? stockNotApplicable(b20R, stock.sym, "owner-powers is a GoPlus read of an ERC-20 owner; a B20 stock has none — its issuer's powers are listed by b20-gate (issuerControls)")
       : ownerR.status === "fulfilled" && ownerR.value
-        ? viewOwner(ownerR.value, gateR.value.established === true, gateR.value.ownerless === true, knownIssuer(address), gateView.status === "clean")
+        ? viewOwner(ownerR.value, gateR.value.established === true, gateR.value.ownerless === true, knownIssuer(address), gateView.status === "clean", launchpad)
         : failed(ownerR),
     dumpRisk: stock
       ? stockNotApplicable(b20R, stock.sym, "holders of a tokenized stock are pools, lenders and Coinbase's authorised participants; exit depth and premium are checked by pre-trade-gate's stock path")
@@ -360,11 +369,15 @@ export async function preTradeBundle(params: Record<string, string>) {
     clankerView = c.view;
     if (c.positive) positives.push(c.positive);
     if (c.note) notes.push(c.note);
-    if (c.unverified) unverified.push({ check: "clanker-token-audit", reason: c.unverified, gating: false });
+    // A Clanker v5 launch is confirmed by the v5 factory itself (launchpad-origin);
+    // the older factories clanker-token-audit reads have no record of it.
+    if (c.unverified && !launchpad?.launchpad.startsWith("Clanker")) unverified.push({ check: "clanker-token-audit", reason: c.unverified, gating: false });
   } else {
     clankerView = { status: "info", decision: null, saw: {}, reason: `informational check failed to run: ${errText(clankerR)}` };
     unverified.push({ check: "clanker-token-audit", reason: clankerView.reason, gating: false });
   }
+
+  if (launchpad) positives.push(launchTaxLine(launchpad));
 
   const gatingViews = GATING.map(([k, name]) => ({ name, v: checks[k] }));
   const stops = gatingViews.filter((x) => x.v.status === "stop");
@@ -487,6 +500,7 @@ export async function preTradeBundle(params: Record<string, string>) {
     ...(degraded ? { degraded: true } : {}),
     unverified,
     checks: { ...checks, clankerTokenAudit: clankerView },
+    ...(launchpad ? { launchpad } : {}),
     observedRisks,
     positives,
     notes,

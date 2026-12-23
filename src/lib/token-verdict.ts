@@ -41,12 +41,21 @@ export async function tokenVerdict(params: Record<string, string>) {
   const verdict: Verdict =
     b.decision === "STOP" ? "AVOID" : b.degraded ? "UNKNOWN" : FROM_DECISION[b.decision] ?? "UNKNOWN";
   const confidence = b.receipt?.confidence?.band ?? "low";
+  // UNKNOWN names the checks that could not run: "came back clean" would be
+  // false there, and it is the line an integrator shows its user.
+  const notVerified = b.unverified
+    .filter((u) => u.gating)
+    .map((u) => `[${u.check}] not verified: ${u.reason}`);
   const reasons =
     b.observedRisks.length > 0
-      ? b.observedRisks.slice(0, 4)
-      : b.positives.length > 0
-        ? b.positives.slice(0, 3)
-        : ["Every applicable safety check ran and came back clean."];
+      ? [...b.observedRisks, ...(verdict === "UNKNOWN" ? notVerified : [])].slice(0, 4)
+      : verdict === "UNKNOWN"
+        ? notVerified.length > 0
+          ? notVerified.slice(0, 4)
+          : ["One or more safety checks could not run."]
+        : b.positives.length > 0
+          ? b.positives.slice(0, 3)
+          : ["Every applicable safety check ran and came back clean."];
   const recommendedMaxSizeUsd =
     verdict === "UNKNOWN"
       ? null
@@ -76,6 +85,8 @@ export async function tokenVerdict(params: Record<string, string>) {
       positives: b.positives,
       sizing: b.sizing,
     },
+    /** Launchpad factory and the pool's trading tax, when a known launchpad launched it. */
+    ...("launchpad" in b && b.launchpad ? { launchpad: b.launchpad } : {}),
     /** A one-line, shareable summary. */
     card,
     /** A 1200×630 PNG of this verdict, ready to embed or post. */
