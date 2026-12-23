@@ -29,6 +29,7 @@
  */
 
 import "server-only";
+import { withBuilderCode } from "./builder-attribution";
 import { createPublicClient, erc20Abi, formatUnits, parseUnits, getAddress, type Address, type PublicClient } from "viem";
 import { base } from "viem/chains";
 import { baseTransport } from "./base-transport";
@@ -326,7 +327,8 @@ export async function swapOn(chain: SwapChain, params: Record<string, string>) {
       chainId: chain.id,
       from: taker,
       to: q.transaction.to,
-      data: q.transaction.data,
+      // Our ERC-8021 Builder Code, so Base credits the swap to this app. The guards strip it first.
+      data: withBuilderCode(q.transaction.data),
       value: q.transaction.value ?? "0",
       gas: q.transaction.gas ?? null,
     },
