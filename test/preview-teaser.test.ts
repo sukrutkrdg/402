@@ -41,4 +41,15 @@ describe("toTeaser", () => {
     const t = toTeaser({ symbol: "ABC", score: 42, level: "MEDIUM", flags: [1] });
     expect(t).toEqual({ symbol: "ABC", score: 42, level: "MEDIUM", flagsCount: 1 });
   });
+
+  it("never leaks the verdict through card or cardUrl (audit 2026-12-23)", () => {
+    const t = toTeaser({
+      ...full,
+      card: "0x4ed4…efed → CAUTION (high confidence). a",
+      cardUrl: "https://402.com.tr/brand/verdict?v=CAUTION&addr=0x4ed4&sig=x",
+    });
+    expect(t).not.toHaveProperty("card");
+    expect(t).not.toHaveProperty("cardUrl");
+    expect(JSON.stringify(t)).not.toMatch(/SAFE|CAUTION|AVOID|UNKNOWN/);
+  });
 });

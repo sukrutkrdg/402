@@ -19,6 +19,67 @@ import "server-only";
 import { withBuilderCode } from "./builder-attribution";
 
 const LIFI = "https://li.quest/v1/quote";
+/**
+ * LiFi's Diamond: the one contract a bridge transaction from us may target, and
+ * the only approval spender. Same address on most chains; Linea, Unichain and
+ * Berachain have their own (li.quest/v1/chains diamondAddress, read 2026-12-23).
+ */
+export const LIFI_DIAMOND = "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae";
+const LIFI_DIAMOND_ON: Record<number, string> = {
+  59144: "0xde1e598b81620773454588b85d6b5d4eec32573e",
+  130: "0x864b314d4c5a0399368609581d3e8933a63b9232",
+  80094: "0xf909c4ae16622898b885b89d7f839e0244851c66",
+};
+export function lifiDiamondOn(chainId: number): string {
+  return LIFI_DIAMOND_ON[chainId] ?? LIFI_DIAMOND;
+}
+
+export interface BridgeQuote {
+  action?: { fromToken?: { address?: string }; fromAmount?: string; fromAddress?: string; toAddress?: string };
+  estimate?: { approvalAddress?: string };
+  transactionRequest?: { to?: string; from?: string; data?: string; value?: string; chainId?: number };
+}
+export interface BridgeCheck {
+  rule: string;
+  ok: boolean;
+  detail: string;
+}
+
+/**
+ * Pure: guard the LiFi bridge transaction before we hand it out. It used to be
+ * returned as LiFi sent it, with no check on where it goes, who receives, how
+ * much or what to approve (audit 2026-12-23).
+ */
+export function guardBridgeTransaction(q: BridgeQuote, want: { fromChain: number; fromAmount: string; sender: string }): BridgeCheck[] {
+  const tx = q.transactionRequest ?? {};
+  const lc = (s?: string) => (s ?? "").toLowerCase();
+  const sender = lc(want.sender);
+  const native = /^0x(0{40}|e{40})$/.test(lc(q.action?.fromToken?.address));
+  const diamond = lifiDiamondOn(want.fromChain);
+  let value = -1n;
+  try {
+    value = BigInt(tx.value ?? "0");
+  } catch {
+    value = -1n;
+  }
+  return [
+    { rule: "known bridge contract (LiFi Diamond)", ok: lc(tx.to) === diamond, detail: `transaction targets ${tx.to ?? "nothing"}` },
+    { rule: "source chain", ok: Number(tx.chainId ?? want.fromChain) === want.fromChain, detail: `chainId ${tx.chainId ?? "?"}` },
+    { rule: "sent from your wallet", ok: !tx.from || lc(tx.from) === sender, detail: `from ${tx.from ?? "?"}` },
+    {
+      rule: "delivers to your own address",
+      ok: lc(q.action?.toAddress) === sender && lc(tx.data).includes(sender.slice(2)),
+      detail: `receiver ${q.action?.toAddress ?? "unknown"}`,
+    },
+    { rule: "sends exactly the amount asked", ok: q.action?.fromAmount === want.fromAmount, detail: `sends ${q.action?.fromAmount ?? "?"} base units` },
+    native
+      ? { rule: "sends exactly the native coin bridged", ok: value.toString() === want.fromAmount, detail: `value ${value} wei` }
+      : { rule: "no native coin sent with a token bridge", ok: value === 0n, detail: `value ${tx.value ?? "0"} wei` },
+    ...(native
+      ? []
+      : [{ rule: "approval only for the bridge contract", ok: lc(q.estimate?.approvalAddress) === diamond, detail: `approval spender ${q.estimate?.approvalAddress ?? "none given"}` }]),
+  ];
+}
 
 /** Chains an agent is likely to bridge between, name → id. Numeric ids pass through. */
 export const CHAINS: Record<string, number> = {
@@ -100,9 +161,9 @@ export async function bridgeRoute(params: Record<string, string>) {
   }
   const body = (await res.json().catch(() => ({}))) as {
     message?: string; tool?: string;
-    action?: { fromToken?: { symbol?: string; decimals?: number }; toToken?: { symbol?: string; decimals?: number } };
-    estimate?: { toAmount?: string; executionDuration?: number; fromAmountUSD?: string; toAmountUSD?: string; gasCosts?: Array<{ amountUSD?: string }>; feeCosts?: Array<{ amountUSD?: string }> };
-    transactionRequest?: { to?: string; data?: string; value?: string; chainId?: number; gasLimit?: string };
+    action?: { fromToken?: { symbol?: string; decimals?: number; address?: string }; toToken?: { symbol?: string; decimals?: number }; fromAmount?: string; fromAddress?: string; toAddress?: string };
+    estimate?: { approvalAddress?: string; toAmount?: string; executionDuration?: number; fromAmountUSD?: string; toAmountUSD?: string; gasCosts?: Array<{ amountUSD?: string }>; feeCosts?: Array<{ amountUSD?: string }> };
+    transactionRequest?: { to?: string; from?: string; data?: string; value?: string; chainId?: number; gasLimit?: string };
   };
   if (!res.ok || !body.estimate) {
     throw new Error(`No bridge route: ${body.message || `LiFi ${res.status}`}${res.status >= 500 ? " — retry shortly" : ""}`);
@@ -116,6 +177,10 @@ export async function bridgeRoute(params: Record<string, string>) {
   const gasUsd = +sumUsd(e.gasCosts).toFixed(4);
   const feeUsd = +sumUsd(e.feeCosts).toFixed(4);
   const hasRealSender = fromAddress !== "0x0000000000000000000000000000000000000001";
+  const guard = hasRealSender && body.transactionRequest ? guardBridgeTransaction(body, { fromChain, fromAmount, sender: fromAddress }) : null;
+  const failed = guard ? guard.filter((c) => !c.ok) : [];
+  const safeTx = guard !== null && failed.length === 0;
+  const nativeIn = /^0x(0{40}|e{40})$/i.test(body.action?.fromToken?.address ?? "");
 
   return {
     from: { chain: fromChain, token: body.action?.fromToken?.symbol ?? fromToken },
@@ -126,13 +191,18 @@ export async function bridgeRoute(params: Record<string, string>) {
     sendUsd: e.fromAmountUSD ? Number(e.fromAmountUSD) : null,
     estTimeMinutes: e.executionDuration != null ? Math.round(e.executionDuration / 60) : null,
     cost: { gasUsd, bridgeFeeUsd: feeUsd, totalUsd: +(gasUsd + feeUsd).toFixed(4) },
-    transaction: hasRealSender && body.transactionRequest
+    guard,
+    // Handed out only when every guard rule held; the Builder Code goes only on a tx to the LiFi Diamond.
+    transaction: safeTx && body.transactionRequest
       ? { chainId: body.transactionRequest.chainId ?? fromChain, to: body.transactionRequest.to, data: body.transactionRequest.data ? withBuilderCode(body.transactionRequest.data) : body.transactionRequest.data, value: body.transactionRequest.value ?? "0", gas: body.transactionRequest.gasLimit ?? null }
       : null,
+    needsApproval: safeTx && !nativeIn ? { token: body.action?.fromToken?.address ?? fromToken, spender: lifiDiamondOn(fromChain), amountBaseUnits: fromAmount } : null,
     steps: [
-      hasRealSender
-        ? `Send the transaction below from ${fromAddress} on chain ${fromChain}. It routes through ${body.tool ?? "the bridge"} and delivers to the same address on chain ${toChain}.`
-        : `Re-run with fromAddress=<your wallet> to get the ready-to-send transaction — this quote used a placeholder sender.`,
+      !hasRealSender
+        ? `Re-run with fromAddress=<your wallet> to get the ready-to-send transaction — this quote used a placeholder sender.`
+        : !safeTx
+          ? `No transaction returned: the route failed the guard (${failed.map((c) => `${c.rule}: ${c.detail}`).join("; ") || "no transaction from the router"}). Do not build one yourself from this quote.`
+          : `${nativeIn ? "" : `First approve exactly ${fromAmount} base units to the LiFi Diamond (${lifiDiamondOn(fromChain)}) — never to any other address. `}Then send the transaction below from ${fromAddress} on chain ${fromChain}. It routes through ${body.tool ?? "the bridge"} and delivers to the same address on chain ${toChain}.`,
       "Re-quote immediately before executing: routes, output and fees move continuously.",
       `Trust check: this routes through "${body.tool ?? "?"}". Bridging is only as safe as the bridge — confirm you are willing to use it for this size.`,
     ],

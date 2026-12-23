@@ -1,5 +1,6 @@
 import { kvGet, kvSet, kvIncr } from "@/lib/kv";
 import { tokenVerdict } from "@/lib/token-verdict";
+import { clientIp, rateLimit, rateLimitKv } from "@/lib/rate-limit";
 
 /**
  * Embeddable SVG verdict badge. A platform drops one line next to any Base token:
@@ -24,6 +25,11 @@ const CACHE_TTL = 600;
 /** Global cap on fresh verdict computations per minute, so badge <img> traffic
  *  can't run the paid safety stack without bound. Legit embeds are cache hits. */
 const COMPUTE_CAP_PER_MIN = 20;
+/** Fresh computations one IP may trigger per 10 minutes. A page with a few
+ *  badges is served from cache after its first load; walking new addresses to
+ *  harvest verdicts is not (audit 2026-12-23). */
+const IP_COMPUTE_CAP = 5;
+const IP_WINDOW_SEC = 600;
 
 function esc(s: string): string {
   return s.replace(
@@ -54,6 +60,7 @@ function badgeSvg(label: string, value: string, color: string): string {
 export async function GET(req: Request): Promise<Response> {
   const addr = (new URL(req.url).searchParams.get("address") || "").trim();
   let verdict: Verdict = "UNKNOWN";
+  let capped = false;
 
   if (/^0x[0-9a-fA-F]{40}$/.test(addr)) {
     const key = `embed:verdict:${addr.toLowerCase()}`;
@@ -64,12 +71,15 @@ export async function GET(req: Request): Promise<Response> {
       } else {
         const minute = Math.floor(Date.now() / 60000);
         const n = await kvIncr(`embed:badge:rl:${minute}`, 90).catch(() => null);
-        if (n === null || n <= COMPUTE_CAP_PER_MIN) {
+        // KV unreachable → a per-instance cap, never "no cap" (it used to run
+        // the paid stack unmetered whenever KV was down).
+        const globalOk = n === null ? rateLimit("embed:badge:global", COMPUTE_CAP_PER_MIN, 60_000).ok : n <= COMPUTE_CAP_PER_MIN;
+        const ipOk = globalOk && (await rateLimitKv(`embed:badge:ip:${clientIp(req)}`, IP_COMPUTE_CAP, IP_WINDOW_SEC)).ok;
+        if (globalOk && ipOk) {
           const r = await tokenVerdict({ address: addr });
           verdict = (r.verdict as Verdict) ?? "UNKNOWN";
           await kvSet(key, `${verdict}|${r.confidence ?? ""}`, CACHE_TTL).catch(() => {});
-        }
-        // Over the per-minute cap → serve UNKNOWN without computing.
+        } else capped = true; // over a cap → UNKNOWN without computing, and not CDN-cached
       }
     } catch {
       verdict = "UNKNOWN";
@@ -79,7 +89,7 @@ export async function GET(req: Request): Promise<Response> {
   return new Response(badgeSvg("token-verdict", verdict, COLOR[verdict]), {
     headers: {
       "content-type": "image/svg+xml; charset=utf-8",
-      "cache-control": "public, max-age=300, s-maxage=600, stale-while-revalidate=86400",
+      "cache-control": capped ? "no-store" : "public, max-age=300, s-maxage=600, stale-while-revalidate=86400",
     },
   });
 }

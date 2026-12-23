@@ -31,6 +31,13 @@ import { effectivePriceFor, paramsFrom } from "@/lib/effective-price";
 import { isRefundable } from "@/lib/envelope";
 import { onchainRedeemMessage } from "@/lib/onchain-proof";
 
+/** Permit2 and the x402 Permit2 proxies (exact, upto) — a settlement, never a wallet transfer. */
+const PERMIT2_SETTLEMENT_CONTRACTS = new Set([
+  "0x000000000022d473030f116ddee9f6b43ac78ba3",
+  "0x402085c248eea27d92e8b30b2c58ed07f9e20001",
+  "0x4020a4f3b7b90cca423b9fabcc0ce57c6c240002",
+]);
+
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
@@ -143,6 +150,20 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
       await kvDel(usedKey);
       return NextResponse.json(
         { error: "That transaction is an x402 settlement, not a wallet transfer — it cannot be redeemed here. Send a normal USDC transfer to the seller and redeem that hash." },
+        { status: 400 },
+      );
+    }
+
+    // Same for a Permit2 settlement: x402 also settles through Permit2 (the
+    // facilitator calls the x402 Permit2 proxy, which pulls USDC via Permit2),
+    // and that leaves a plain Transfer with no AuthorizationUsed — so one x402
+    // payment could be redeemed here a second time (audit 2026-12-23). A wallet
+    // transfer never touches these contracts.
+    const touched = [receipt.to, ...receipt.logs.map((l) => l.address)].map((x) => (x ?? "").toLowerCase());
+    if (touched.some((x) => PERMIT2_SETTLEMENT_CONTRACTS.has(x))) {
+      await kvDel(usedKey);
+      return NextResponse.json(
+        { error: "That transaction is an x402 (Permit2) settlement, not a wallet transfer — it cannot be redeemed here. Send a normal USDC transfer to the seller and redeem that hash." },
         { status: 400 },
       );
     }

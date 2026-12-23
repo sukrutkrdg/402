@@ -108,10 +108,12 @@ const hookAbi = [
  */
 const FULL = 10n ** 24n;
 
-/** Total tax of one side (quote-currency part plus burned part), in percent.
+/** Total tax of one side (quote-currency part plus burned part, plus any
+ *  launch-time anti-sniper surcharge — charged on top, exactly when a fresh
+ *  token is checked), in percent.
  *  Null when the value is outside 0–100%, i.e. the scale is not the one above. */
-export function taxPct(rate: { quoteRate: bigint; burnRate: bigint }): number | null {
-  const total = rate.quoteRate + rate.burnRate;
+export function taxPct(rate: { quoteRate: bigint; burnRate: bigint; surchargeRate?: bigint }): number | null {
+  const total = rate.quoteRate + rate.burnRate + (rate.surchargeRate ?? 0n);
   if (total < 0n || total > FULL) return null;
   return Number((total * 1_000_000n) / FULL) / 10_000;
 }
@@ -281,6 +283,24 @@ export async function launchpadOrigin(address: string): Promise<LaunchpadOrigin 
 }
 
 /** One line for reports: the launchpad, its tax (if any) and where it is taken. */
+/**
+ * The pool tax gates like a token tax (pre-trade-gate: sell tax >=20% is a risk,
+ * >=50% a STOP). It lives in the hook, so the token sell simulation reads 0%;
+ * listing a 60% hook tax under "positives" let such a launch come back SAFE
+ * (audit 2026-12-23).
+ */
+export const LAUNCH_TAX_RISK_PCT = 20;
+export const LAUNCH_TAX_STOP_PCT = 50;
+export function launchTaxGate(o: LaunchpadOrigin): { status: "ok" | "unread" | "risk" | "stop"; reason: string } {
+  if (o.launchpad === "Zora") return { status: "ok", reason: launchTaxLine(o) };
+  if (o.buyTaxPct === null || o.sellTaxPct === null) return { status: "unread", reason: launchTaxLine(o) };
+  const worst = Math.max(o.buyTaxPct, o.sellTaxPct);
+  const where = `${o.launchpad} pool tax ${o.buyTaxPct}% buy / ${o.sellTaxPct}% sell (Uniswap v4 hook)`;
+  if (worst >= LAUNCH_TAX_STOP_PCT) return { status: "stop", reason: `extreme ${where}` };
+  if (worst >= LAUNCH_TAX_RISK_PCT) return { status: "risk", reason: `high ${where}` };
+  return { status: "ok", reason: launchTaxLine(o) };
+}
+
 export function launchTaxLine(o: LaunchpadOrigin): string {
   if (o.launchpad === "Zora") {
     return "Launched through Zora: recorded by the Zora coin factory; the pool's trading fee is part of any quote for it.";

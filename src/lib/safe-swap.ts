@@ -28,6 +28,24 @@ type Verdict = "SAFE" | "CAUTION" | "AVOID" | "UNKNOWN";
 const RANK: Record<Verdict, number> = { SAFE: 3, CAUTION: 2, UNKNOWN: 1, AVOID: 0 };
 
 /** 0x's AllowanceHolder (Cancun deployment; the same address on Base and Arbitrum). */
+/**
+ * The wrapped native coin per chain, which prices the native side of a swap.
+ * majors.WETH is bridged ETH on Polygon, Sonic and Berachain (and absent on BSC
+ * and Avalanche), so using it valued POL/S/BERA at the ETH price: every sale a
+ * false STOP, every buy unchecked (audit 2026-12-23).
+ */
+const WRAPPED_NATIVE: Record<string, string> = {
+  bsc: "WBNB",
+  polygon: "WPOL",
+  avalanche: "WAVAX",
+  sonic: "WS",
+  berachain: "WBERA",
+};
+export function wrappedNativeAddress(chain: { key: string; majors: Record<string, { address: string }> }): string {
+  const sym = WRAPPED_NATIVE[chain.key] ?? "WETH";
+  return chain.majors[sym]?.address ?? "";
+}
+
 export const ALLOWANCE_HOLDER = "0x0000000000001ff3684f28c67538d4d072c22734";
 /** Contracts a Base or Arbitrum swap may target (same addresses on both): 0x's AllowanceHolder, LCX Liberty DEX's router and fee contract. */
 export const SWAP_TARGETS = new Set([
@@ -511,7 +529,7 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
   // The guard held the route to its own quote; this holds the quote to the market.
   const market = await priceImpactCheck({
     chainId: chain.key,
-    weth: chain.majors.WETH?.address ?? "",
+    weth: wrappedNativeAddress(chain),
     sell: { address: quote.sell.address, amount: quote.sell.amount },
     buy: { address: quote.buy.address, amount: quote.buy.amount },
     maxLossPct: maxMarketLossPct,

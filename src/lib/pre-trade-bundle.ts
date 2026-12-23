@@ -39,7 +39,7 @@ import { findStock } from "./tokenized-stocks";
 import { ESTABLISHED_LIQUIDITY_USD } from "./established";
 import { clankerTokenAudit } from "./clanker-audit";
 import { knownIssuer, type KnownIssuer } from "./known-issuers";
-import { launchpadOrigin, launchTaxLine, type LaunchpadOrigin } from "./launchpad-origin";
+import { launchpadOrigin, launchTaxGate, type LaunchpadOrigin } from "./launchpad-origin";
 import { goPlusSecurity, dexTokenPairs } from "./upstream-cache";
 import type { baseSwap } from "./base-swap";
 
@@ -385,12 +385,19 @@ export async function preTradeBundle(params: Record<string, string>) {
     unverified.push({ check: "clanker-token-audit", reason: clankerView.reason, gating: false });
   }
 
-  if (launchpad) positives.push(launchTaxLine(launchpad));
+  // The launch pool's hook tax gates like a token tax; only a low one is a positive.
+  const launchTax = launchpad ? launchTaxGate(launchpad) : null;
+  if (launchTax?.status === "ok") positives.push(launchTax.reason);
+  else if (launchTax?.status === "unread") notes.push(launchTax.reason);
   if (launchpad?.context) notes.push(launchpad.context);
+  const taxView = (status: "stop" | "risk"): { name: string; v: CheckView } => ({
+    name: "launchpad-tax",
+    v: { status, decision: null, saw: { buyTaxPct: launchpad?.buyTaxPct ?? null, sellTaxPct: launchpad?.sellTaxPct ?? null }, reason: launchTax?.reason ?? "" },
+  });
 
   const gatingViews = GATING.map(([k, name]) => ({ name, v: checks[k] }));
-  const stops = gatingViews.filter((x) => x.v.status === "stop");
-  const risks = gatingViews.filter((x) => x.v.status === "risk");
+  const stops = [...gatingViews.filter((x) => x.v.status === "stop"), ...(launchTax?.status === "stop" ? [taxView("stop")] : [])];
+  const risks = [...gatingViews.filter((x) => x.v.status === "risk"), ...(launchTax?.status === "risk" ? [taxView("risk")] : [])];
   const gatingUnverified = unverified.filter((u) => u.gating);
 
   // STOP on any terminal flag, even from a partial read: a confirmed honeypot
