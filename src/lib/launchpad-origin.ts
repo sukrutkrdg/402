@@ -116,26 +116,56 @@ export function taxPct(rate: { quoteRate: bigint; burnRate: bigint }): number | 
   return Number((total * 1_000_000n) / FULL) / 10_000;
 }
 
+// ---- Zora coins ----
+// The Zora factory records every coin it deploys: getVersionForDeployedCoin(coin)
+// is non-zero only for those (0 = not deployed by this factory).
+// Source: github.com/ourzora/zora-protocol packages/coins-deployments/addresses/8453.json
+export const ZORA_FACTORY: Address = "0x777777751622c0d3258f214F9DF38E35BF45baF3";
+const zoraFactoryAbi = [
+  { type: "function", name: "getVersionForDeployedCoin", stateMutability: "view", inputs: [{ name: "coin", type: "address" }], outputs: [{ type: "uint8" }] },
+] as const;
+
+// ---- BaseStonk launches ----
+// No on-chain registry function; the launch transaction is the proof. BaseStonk's
+// index names the launch tx, and the tx receipt must carry an event from one of
+// BaseStonk's published Base launchers that names this token. A token that only
+// copies a BaseStonk name has no such event.
+// Source: https://docs.basestonk.io/integration/contracts (every launcher that has
+// ever launched on Base, current and retired).
+export const BASESTONK_LAUNCHERS: readonly Address[] = [
+  "0x4BC0E8c2caaB145612956652A5668864FfcC7AF7", // AdvancedLauncherV7 (current)
+  "0xEb743E4D89fBE31F5145EbC189A19E1b71dE4E3b", // AdvancedLauncherB20V6B (current B20 rail)
+  "0x80459E17eC8269f058152169e58022a70ed9F1fa", // V6
+  "0xAE31b51460dA9C7Cbf906CbaF39Ba55e47c3De42", // V5C
+  "0x1b6ceC29F67F17E484363bb9343D3F38c6A1003E", // V5B
+  "0xF505085d8db742FC0053897AC7B9B1Fa6b64d3eB", // V5
+  "0x5263E7264c817909893Aa9a00Dc2f4B433040fc1", // V4
+  "0xDE15bf7592970e2458239a308CDF727e8780C62A", // V3
+  "0x74655F443D25c5d401a582c68dEA02ACd170E12f", // V2
+  "0x445F7d3533f956FE25eAF55EbadF3d2aDE153151", // B20 v6
+  "0x7DEa3Db7988f0c70E6D51920BAE8cAFBe943e6D5", // B20 v1
+];
+const BASESTONK_API = "https://api.basestonk.io/api/v1/launchpad/tokens";
+
 export interface LaunchpadOrigin {
   launchpad: string;
+  /** The factory / launcher whose record proves the origin. */
   factory: Address;
-  hook: Address;
+  hook: Address | null;
   poolId: Hex | null;
-  /** Percent, e.g. 3 = 3%. Null when the hook could not be read. */
+  /** Percent, e.g. 3 = 3%. Null when not read or not applicable. */
   buyTaxPct: number | null;
   sellTaxPct: number | null;
+  /** Where the tax figures come from (on-chain hook, or the launchpad's own index). */
+  taxSource: string | null;
   metadataEditable: boolean | null;
   basis: string;
+  /** Launchpad-specific facts a trader should know, reported as context. */
+  context: string | null;
   source: string;
 }
 
-export async function launchpadOrigin(address: string): Promise<LaunchpadOrigin | null> {
-  let token: Address;
-  try {
-    token = getAddress(address);
-  } catch {
-    return null;
-  }
+async function fromRegistrySuites(token: Address): Promise<LaunchpadOrigin | null> {
   const hits = await Promise.allSettled(
     LAUNCHPAD_SUITES.map((s) => client.readContract({ address: s.factory, abi: factoryAbi, functionName: "isLaunchToken", args: [token] })),
   );
@@ -159,7 +189,6 @@ export async function launchpadOrigin(address: string): Promise<LaunchpadOrigin 
   } catch {
     /* origin stands; the tax is reported as unread */
   }
-
   return {
     launchpad: suite.launchpad,
     factory: suite.factory,
@@ -167,14 +196,95 @@ export async function launchpadOrigin(address: string): Promise<LaunchpadOrigin 
     poolId,
     buyTaxPct,
     sellTaxPct,
+    taxSource: buyTaxPct !== null ? "pool hook effectiveFeeRates() on chain" : null,
     metadataEditable,
     basis: `${suite.launchpad} factory ${suite.factory} answers isLaunchToken(token) = true on Base; tokens from this factory are fixed-supply ERC-20s with no owner, minter, pauser or upgrade path, and their launch liquidity is held by the pool hook`,
+    context: null,
     source: suite.source,
   };
 }
 
-/** One line for reports: the tax this pool charges and where it is taken. */
+async function fromZora(token: Address): Promise<LaunchpadOrigin | null> {
+  const version = await client.readContract({ address: ZORA_FACTORY, abi: zoraFactoryAbi, functionName: "getVersionForDeployedCoin", args: [token] });
+  if (!version) return null;
+  return {
+    launchpad: "Zora",
+    factory: ZORA_FACTORY,
+    hook: null,
+    poolId: null,
+    buyTaxPct: null,
+    sellTaxPct: null,
+    taxSource: null,
+    metadataEditable: true,
+    basis: `the Zora factory ${ZORA_FACTORY} records this coin (getVersionForDeployedCoin = ${version}); Zora coins have a fixed supply minted once at deploy and no mint, pause or blocklist function`,
+    context: "Zora coin owners can change the payout recipient and metadata, and can move the pool's liquidity only to a hook upgrade Zora itself has registered; none of these touches holders' balances.",
+    source: "https://github.com/ourzora/zora-protocol/tree/main/packages/coins",
+  };
+}
+
+/** A log names the token if the token address is one of its topics or a 32-byte word of its data. */
+export function logNamesToken(log: { topics: readonly Hex[]; data: Hex }, token: Address): boolean {
+  const word = token.slice(2).toLowerCase().padStart(64, "0");
+  if (log.topics.some((t) => t.slice(2).toLowerCase() === word)) return true;
+  const data = log.data.slice(2).toLowerCase();
+  for (let i = 0; i + 64 <= data.length; i += 64) if (data.slice(i, i + 64) === word) return true;
+  return false;
+}
+
+async function fromBaseStonk(token: Address): Promise<LaunchpadOrigin | null> {
+  const res = await fetch(`${BASESTONK_API}/${token.toLowerCase()}?chain=base`, { signal: AbortSignal.timeout(5000), headers: { accept: "application/json" } });
+  if (!res.ok) return null;
+  const rec = (await res.json()) as Record<string, unknown>;
+  const row = (rec.token && typeof rec.token === "object" ? rec.token : rec) as Record<string, unknown>;
+  const txHash = typeof row.txHash === "string" && /^0x[0-9a-fA-F]{64}$/.test(row.txHash) ? (row.txHash as Hex) : null;
+  if (!txHash || String(row.address ?? "").toLowerCase() !== token.toLowerCase()) return null;
+
+  // The proof: an event from a published BaseStonk launcher, in that tx, naming this token.
+  const receipt = await client.getTransactionReceipt({ hash: txHash });
+  if (receipt.status !== "success") return null;
+  const launchers = new Set(BASESTONK_LAUNCHERS.map((a) => a.toLowerCase()));
+  const log = receipt.logs.find((l) => launchers.has(l.address.toLowerCase()) && logNamesToken(l, token));
+  if (!log) return null;
+
+  const bps = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 10_000 ? v / 100 : null);
+  const buyTaxPct = bps(row.buyTaxBps ?? row.taxBps);
+  const sellTaxPct = bps(row.sellTaxBps ?? row.taxBps);
+  return {
+    launchpad: "BaseStonk",
+    factory: getAddress(log.address),
+    hook: null,
+    poolId: null,
+    buyTaxPct,
+    sellTaxPct,
+    taxSource: buyTaxPct !== null ? "BaseStonk index (the launch's published buyTaxBps / sellTaxBps)" : null,
+    metadataEditable: null,
+    basis: `BaseStonk launcher ${getAddress(log.address)} emitted the launch event for this token in tx ${txHash}; per BaseStonk's contracts the tax cannot be changed, trading cannot be paused, no wallet can be blocked, no tokens can be minted, and the launcher, hook and token cannot be upgraded`,
+    context: "BaseStonk pools open as single-sided liquidity above the launch price: while the token trades near that price, one very large sell can be refused whole; smaller sells go through.",
+    source: "https://docs.basestonk.io/integration/contracts",
+  };
+}
+
+/**
+ * The first launchpad that recognises this token, or null. Every source is read
+ * independently; a failed read is treated as "not recognised".
+ */
+export async function launchpadOrigin(address: string): Promise<LaunchpadOrigin | null> {
+  let token: Address;
+  try {
+    token = getAddress(address);
+  } catch {
+    return null;
+  }
+  const [registry, zora, baseStonk] = await Promise.allSettled([fromRegistrySuites(token), fromZora(token), fromBaseStonk(token)]);
+  for (const r of [registry, zora, baseStonk]) if (r.status === "fulfilled" && r.value) return r.value;
+  return null;
+}
+
+/** One line for reports: the launchpad, its tax (if any) and where it is taken. */
 export function launchTaxLine(o: LaunchpadOrigin): string {
+  if (o.launchpad === "Zora") {
+    return "Launched through Zora: recorded by the Zora coin factory; the pool's trading fee is part of any quote for it.";
+  }
   if (o.buyTaxPct === null || o.sellTaxPct === null) {
     return `Launched through ${o.launchpad}: its pool charges a trading tax in the Uniswap v4 hook (not in the token), whose current rate could not be read.`;
   }

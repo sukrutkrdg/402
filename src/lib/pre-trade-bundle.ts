@@ -142,6 +142,14 @@ export function issuerPowersOnly(o: OwnerPowersOut, issuer: KnownIssuer | null, 
   return o.powers.every((p) => p.severity === "medium" || issuer.expectedPowers.includes(p.flag));
 }
 
+/** The owner-check reason for a token a known launchpad launched. Zora coins
+ *  do have owners (with limited powers), so they are not called ownerless. */
+export function launchpadOwnerReason(l: LaunchpadOrigin): string {
+  return l.context && l.launchpad === "Zora"
+    ? `owner powers limited by design: ${l.basis}. ${l.context}`
+    : `no owner: ${l.basis}; no owner()/getOwner() on chain`;
+}
+
 export function viewOwner(o: OwnerPowersOut, established = false, ownerlessOnChain = false, issuer: KnownIssuer | null = null, gateClean = false, launchpad: LaunchpadOrigin | null = null): CheckView {
   const saw = {
     verdict: o.verdict,
@@ -177,7 +185,7 @@ export function viewOwner(o: OwnerPowersOut, established = false, ownerlessOnCha
       return { status: "clean", decision: o.verdict, saw, reason: "no owner: the contract has no owner()/getOwner() on chain, and the token is established" };
     }
     if (launchpad && ownerlessOnChain && (o.ownerAddress === null || o.ownerAddress === undefined)) {
-      return { status: "clean", decision: o.verdict, saw: { ...saw, launchpad: launchpad.launchpad, factory: launchpad.factory }, reason: `no owner: ${launchpad.basis}; no owner()/getOwner() on chain` };
+      return { status: "clean", decision: o.verdict, saw: { ...saw, launchpad: launchpad.launchpad, factory: launchpad.factory }, reason: launchpadOwnerReason(launchpad) };
     }
     return { status: "unverified", decision: o.verdict, saw, reason: "GoPlus row lacked owner_address — ownership was not actually observed" };
   }
@@ -193,7 +201,7 @@ export function viewOwner(o: OwnerPowersOut, established = false, ownerlessOnCha
         return { status: "clean", decision: o.verdict, saw, reason: "no owner: the contract has no owner()/getOwner() on chain, and the token is established" };
       }
       if (launchpad && ownerlessOnChain && (o.ownerAddress === null || o.ownerAddress === undefined)) {
-        return { status: "clean", decision: o.verdict, saw: { ...saw, launchpad: launchpad.launchpad, factory: launchpad.factory }, reason: `no owner: ${launchpad.basis}; no owner()/getOwner() on chain` };
+        return { status: "clean", decision: o.verdict, saw: { ...saw, launchpad: launchpad.launchpad, factory: launchpad.factory }, reason: launchpadOwnerReason(launchpad) };
       }
       return { status: "unverified", decision: o.verdict, saw, reason: "GoPlus row lacked owner_address or is_open_source — 'renounced, no powers' was not actually observed" };
     }
@@ -378,6 +386,7 @@ export async function preTradeBundle(params: Record<string, string>) {
   }
 
   if (launchpad) positives.push(launchTaxLine(launchpad));
+  if (launchpad?.context) notes.push(launchpad.context);
 
   const gatingViews = GATING.map(([k, name]) => ({ name, v: checks[k] }));
   const stops = gatingViews.filter((x) => x.v.status === "stop");

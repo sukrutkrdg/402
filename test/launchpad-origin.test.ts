@@ -35,6 +35,8 @@ const clankerV5: LaunchpadOrigin = {
   buyTaxPct: 2,
   sellTaxPct: 2,
   metadataEditable: true,
+  taxSource: "pool hook effectiveFeeRates() on chain",
+  context: null,
   basis: "Clanker v5 factory answers isLaunchToken(token) = true",
   source: "",
 };
@@ -100,5 +102,32 @@ describe("token-verdict UNKNOWN reasons", () => {
   it("UNKNOWN lists the checks that could not run instead of 'came back clean'", () => {
     expect(src).toContain("not verified:");
     expect(src).toMatch(/verdict === "UNKNOWN"\s*\?\s*notVerified/);
+  });
+});
+
+describe("Zora and BaseStonk recognition", () => {
+  it("a launch log names the token in a topic or a data word, and nothing else does", async () => {
+    const { logNamesToken } = await import("@/lib/launchpad-origin");
+    const tok = "0x2a05f61d75b0ef417b25d321da86a420ae4a6222" as const;
+    const word = ("0x" + tok.slice(2).padStart(64, "0")) as `0x${string}`;
+    expect(logNamesToken({ topics: ["0x" + "ab".repeat(32) as `0x${string}`, word], data: "0x" }, tok)).toBe(true);
+    expect(logNamesToken({ topics: [], data: ("0x" + "00".repeat(32) + word.slice(2)) as `0x${string}` }, tok)).toBe(true);
+    expect(logNamesToken({ topics: [word.replace(/2$/, "3") as `0x${string}`], data: "0x" }, tok)).toBe(false);
+  });
+
+  it("BaseStonk launchers are the published Base list, current and retired", async () => {
+    const { BASESTONK_LAUNCHERS, ZORA_FACTORY } = await import("@/lib/launchpad-origin");
+    expect(BASESTONK_LAUNCHERS).toContain("0x4BC0E8c2caaB145612956652A5668864FfcC7AF7");
+    expect(BASESTONK_LAUNCHERS).toContain("0x74655F443D25c5d401a582c68dEA02ACd170E12f");
+    expect(BASESTONK_LAUNCHERS).toHaveLength(11);
+    expect(ZORA_FACTORY).toBe("0x777777751622c0d3258f214F9DF38E35BF45baF3");
+  });
+
+  it("a Zora coin is reported with limited owner powers, not as ownerless", async () => {
+    const { launchpadOwnerReason } = await import("@/lib/pre-trade-bundle");
+    const zora = { ...clankerV5, launchpad: "Zora", context: "Zora coin owners can change the payout recipient" };
+    expect(launchpadOwnerReason(zora)).toMatch(/^owner powers limited by design/);
+    expect(launchpadOwnerReason(clankerV5)).toMatch(/^no owner/);
+    expect(viewOwner(owner("unknown"), false, true, null, true, zora).status).toBe("clean");
   });
 });
