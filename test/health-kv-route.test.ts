@@ -28,7 +28,7 @@ afterEach(() => {
 
 describe("/api/health/kv", () => {
   it("reports ok when KV answers, with one command and a CDN-cacheable 200", async () => {
-    const f = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ result: null }) });
+    const f = vi.fn().mockResolvedValue({ ok: true, text: async () => JSON.stringify({ result: "PONG" }) });
     const GET = await load(f);
     const res = await GET();
     expect(res.status).toBe(200);
@@ -42,13 +42,14 @@ describe("/api/health/kv", () => {
   it("reports down when Upstash refuses with HTTP 200 + error (quota hit)", async () => {
     const f = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ error: "ERR max requests limit exceeded" }),
+      text: async () => JSON.stringify({ error: "ERR max requests limit exceeded" }),
     });
     const GET = await load(f);
     const res = await GET();
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toMatchObject({ ok: false, kv: "down" });
+    expect(body.detail).toContain("max requests limit");
   });
 
   it("reports down when KV is unreachable", async () => {

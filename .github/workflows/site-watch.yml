@@ -33,8 +33,12 @@ jobs:
           probe() {
             # $1 = url, $2 = jq test. Two attempts a minute apart, so one
             # transient blip does not open an issue.
+            # The second try adds a query string, which skips the CDN copy —
+            # otherwise a cached "down" would be read twice and one blip would
+            # still open an issue.
             for i in 1 2; do
-              body=$(curl -sS --max-time 20 "$1" || true)
+              url="$1"; [ "$i" = 2 ] && url="$1?retry=$(date +%s)"
+              body=$(curl -sS --max-time 20 "$url" || true)
               if echo "$body" | jq -e "$2" >/dev/null 2>&1; then echo ok; return; fi
               [ "$i" = 1 ] && sleep 60
             done
