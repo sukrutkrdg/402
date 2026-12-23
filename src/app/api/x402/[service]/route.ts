@@ -21,7 +21,7 @@ import { NETWORK, ALL_NETWORKS, getConfig, getSiteUrl, SOLANA_NETWORK, getSolana
 import { isPolicySwapService, POLICY_REFUSED_SWAPS, POLICY_SAFE_SWAP_PATHS } from "@/lib/swap-services";
 import { consumeFree } from "@/lib/free-tier";
 import { toPreview } from "@/lib/preview";
-import { clientIp, rateLimitKv } from "@/lib/rate-limit";
+import { clientIp, rateLimit, rateLimitKv } from "@/lib/rate-limit";
 import { logUsage, srcHash } from "@/lib/usage";
 import { kvGet, kvSet, kvDel, kvIncrBy, kvSetNx, kvSetNxResult, kvEval, kvConfigured } from "@/lib/kv";
 import { tierPrice, linkCreditOwner, isCreditTokenShape, creditHandle, bookCreditSale, voidCredits, parseTier, InvalidTierError } from "@/lib/credits";
@@ -279,9 +279,24 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
       { status: 429, headers: { "retry-after": String(Math.ceil((blockedUntil - Date.now()) / 1000)) } },
     );
   }
+  // A bare request — no payment, no credit token, no free/preview ask, not
+  // first-party — only ever gets the 402 challenge: no handler, no upstream.
+  // Crawlers and indexers send ~1 of these a second across 250 services, and
+  // metering them in KV spent the whole free Upstash quota (500K commands) in
+  // days, which then failed the PAID paths closed. They get the per-instance
+  // limiter instead; everything that can run a handler keeps the global one.
+  const bareChallenge =
+    !presented &&
+    !req.headers.get("x-payment") &&
+    !req.headers.get("payment-signature") &&
+    !req.headers.get("x-warden-internal") &&
+    new URL(req.url).searchParams.get("free") !== "1" &&
+    req.headers.get("x-402-free") !== "1";
   const rl = prepaid
     ? await rateLimitKv(`x402:ck:${creditHandle(presented)}`, PREPAID_PER_MINUTE, 60)
-    : await rateLimitKv(`x402:${clientIp(req)}`, 60, 60);
+    : bareChallenge
+      ? rateLimit(`x402:bare:${clientIp(req)}`, 60, 60_000)
+      : await rateLimitKv(`x402:${clientIp(req)}`, 60, 60);
   if (!rl.ok) {
     return NextResponse.json(
       { error: `Rate limit — retry in ${Math.ceil(rl.retryAfterMs / 1000)}s` },
