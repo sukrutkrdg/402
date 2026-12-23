@@ -27,6 +27,7 @@ import "server-only";
 import { createPublicClient, erc20Abi, getAddress, parseAbi, type Address } from "viem";
 import { base } from "viem/chains";
 import { baseTransport } from "./base-transport";
+import { withBuilderCode } from "./builder-attribution";
 import { preTradeGate } from "./gate";
 import { findStockBySymbol, type TokenizedStock } from "./tokenized-stocks";
 import { quoteDecision, stockReference } from "./stock-quote-check";
@@ -325,7 +326,7 @@ export async function stockSafeSwap(params: Record<string, string>) {
     quote,
     ...(payEth ? { paidWith: { symbol: "ETH", usd: Number(payUsd!.toFixed(2)), ethUsd: eth!.price } } : {}),
     needsApproval: payEth || (ws && ws.approved) ? null : { token: getAddress(sellToken), spender: getAddress(LIFI_DIAMOND), amountBaseUnits },
-    transaction: { chainId: 8453, from: tx.from, to: tx.to, data: tx.data, value: tx.value ?? "0x0", gas: tx.gasLimit ?? null },
+    transaction: { chainId: 8453, from: tx.from, to: tx.to, data: tx.data ? withBuilderCode(tx.data) : tx.data, value: tx.value ?? "0x0", gas: tx.gasLimit ?? null },
     next:
       payEth || (ws && ws.approved)
         ? "Send `transaction` from the taker on Base within about a minute."
