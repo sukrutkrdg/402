@@ -34,6 +34,25 @@ describe("sol-safe-swap policy", () => {
     expect(r.reason).toMatch(/recommended max/);
   });
 
+  it("STOP on an unreadable mint (UNKNOWN) is not billed; a real AVOID is", async () => {
+    verdictMock.mockResolvedValue({ verdict: "UNKNOWN", confidence: "low", reasons: ["mint unreadable"], recommendedMaxSizeUsd: null });
+    const gap = (await solSafeSwap({ sell: "USDC", buy: MEME, amount: "10", taker: TAKER })) as { decision: string; receipt?: { refundable?: boolean } };
+    expect(gap.decision).toBe("STOP");
+    expect(gap.receipt?.refundable).toBe(true);
+
+    verdictMock.mockResolvedValue({ verdict: "AVOID", confidence: "high", reasons: ["freeze authority"], recommendedMaxSizeUsd: null });
+    const real = (await solSafeSwap({ sell: "USDC", buy: MEME, amount: "10", taker: TAKER })) as { decision: string; receipt?: { refundable?: boolean } };
+    expect(real.decision).toBe("STOP");
+    expect(real.receipt).toBeUndefined();
+  });
+
+  it("STOP only because a non-stable trade cannot be priced is not billed", async () => {
+    verdictMock.mockResolvedValue({ verdict: "SAFE", confidence: "high", reasons: [], recommendedMaxSizeUsd: null });
+    const r = (await solSafeSwap({ sell: "SOL", buy: MEME, amount: "1", taker: TAKER, maxTradeUsd: "50" })) as { decision: string; receipt?: { refundable?: boolean } };
+    expect(r.decision).toBe("STOP");
+    expect(r.receipt?.refundable).toBe(true);
+  });
+
   it("rejects bad input", async () => {
     await expect(solSafeSwap({ sell: "USDC", buy: "SOL", amount: "1", taker: "0xabc" })).rejects.toThrow(/taker/);
     await expect(solSafeSwap({ sell: "USDC", buy: "USDC", amount: "1", taker: TAKER })).rejects.toThrow(/same token/);

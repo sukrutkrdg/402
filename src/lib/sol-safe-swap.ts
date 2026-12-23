@@ -368,9 +368,25 @@ export async function solSafeSwap(params: Record<string, string>) {
     policy: { minVerdict, maxTradeUsd, maxSlippageBps, allowTokens: allow.length ? allow.filter((t) => t !== "__none__") : null, boundBy: params.policyBoundBy === "fleet" ? "fleet" : "caller" },
     verdict,
   };
-  const stop = (reason: string) => ({ decision: "STOP" as const, reason, ...base, checks, transaction: null, checkedAt: new Date().toISOString() });
+  // A STOP caused by data we could not read is our gap, not an answer about the
+  // swap, so it is not billed: the gateway refunds outputs marked refundable
+  // (same rule as the Base safe-swap).
+  const stop = (reason: string, ourGap = false) => ({
+    decision: "STOP" as const,
+    reason,
+    ...base,
+    checks,
+    transaction: null,
+    checkedAt: new Date().toISOString(),
+    ...(ourGap ? { charged: false, receipt: { refundable: true } } : {}),
+  });
   const failed = checks.filter((c) => !c.ok);
-  if (failed.length) return stop(failed.map((c) => `${c.rule}: ${c.detail}`).join("; "));
+  if (failed.length) {
+    // The mint could not be read (verdict UNKNOWN), or the only failure is a
+    // size limit we could not price (not selling a stablecoin).
+    const sizeUnpriced = tradeUsd === null && failed.every((c) => c.rule.startsWith("trade at most") || c.rule === "within the verdict's recommended max size");
+    return stop(failed.map((c) => `${c.rule}: ${c.detail}`).join("; "), verdict.verdict === "UNKNOWN" || sizeUnpriced);
+  }
 
   const payTo = getSolanaPayTo();
   const usdcLeg = sell.mint === SOL_MAJORS.USDC.mint || buy.mint === SOL_MAJORS.USDC.mint;
@@ -413,7 +429,9 @@ export async function solSafeSwap(params: Record<string, string>) {
     ...guard,
   );
   const bad = checks.filter((c) => !c.ok);
-  if (bad.length) return stop(`transaction guard: ${bad.map((c) => `${c.rule} (${c.detail})`).join("; ")}`);
+  // Jupiter's transaction could not even be decoded: its fault, not an answer about the swap.
+  const undecodable = bad.length > 0 && bad.every((c) => c.rule === "transaction decodes");
+  if (bad.length) return stop(`transaction guard: ${bad.map((c) => `${c.rule} (${c.detail})`).join("; ")}`, undecodable);
 
   return {
     decision: "GO" as const,
