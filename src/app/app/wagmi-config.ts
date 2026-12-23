@@ -24,7 +24,7 @@ export const wagmiConfig = createConfig({
   transports: Object.fromEntries(SWAP_CHAINS.map((c) => [c.id, http()])) as Record<(typeof SWAP_CHAINS)[number]["id"], ReturnType<typeof http>>,
   connectors: [
     farcasterMiniApp(),
-    coinbaseWallet({ appName: "x402 Bazaar", preference: "all" }),
+    coinbaseWallet({ appName: "x402 Bazaar", preference: { options: "all" } }),
     injected({ shimDisconnect: true }),
   ],
 });
