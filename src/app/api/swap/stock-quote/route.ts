@@ -11,7 +11,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { stockSafeSwap } from "@/lib/stock-safe-swap";
-import { clientCountry, clientIp, rateLimitKv } from "@/lib/rate-limit";
+import { clientCountry, clientIp, rateLimit, globalCap } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -19,9 +19,9 @@ const PER_DAY = 400;
 
 export async function GET(req: NextRequest) {
   const ip = clientIp(req);
-  const rl = await rateLimitKv(`swapstock:${ip}`, 6, 60);
+  const rl = rateLimit(`swapstock:${ip}`, 6, 60_000);
   if (!rl.ok) return NextResponse.json({ error: `Too many quotes — retry in ${Math.ceil(rl.retryAfterMs / 1000)}s` }, { status: 429 });
-  const day = await rateLimitKv("swapstock:all", PER_DAY, 86400);
+  const day = await globalCap("swapstock:all", PER_DAY, 86400);
   if (!day.ok) return NextResponse.json({ error: "The page has run today's stock checks — try again tomorrow, or use the stock-safe-swap API." }, { status: 429 });
 
   const p = req.nextUrl.searchParams;

@@ -2,12 +2,12 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { nearSwapStatus } from "@/lib/near-swap";
-import { clientIp, rateLimitKv } from "@/lib/rate-limit";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const rl = await rateLimitKv(`swapstatus:${clientIp(req)}`, 30, 60);
+  const rl = rateLimit(`swapstatus:${clientIp(req)}`, 30, 60_000);
   if (!rl.ok) return NextResponse.json({ error: "Too many checks — slow down" }, { status: 429 });
   const depositAddress = req.nextUrl.searchParams.get("depositAddress") ?? "";
   try {

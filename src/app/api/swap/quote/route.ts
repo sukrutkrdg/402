@@ -7,14 +7,14 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { nearSwap } from "@/lib/near-swap";
-import { clientIp, rateLimitKv } from "@/lib/rate-limit";
+import { clientIp, rateLimit, globalCap } from "@/lib/rate-limit";
 import { onNearPage, PAGE_QUOTES_PER_DAY } from "@/lib/swap-page-tokens";
 import { addressProblem, crossAsset } from "@/lib/cross-chain-page";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  const rl = await rateLimitKv(`swapquote:${clientIp(req)}`, 10, 60);
+  const rl = rateLimit(`swapquote:${clientIp(req)}`, 10, 60_000);
   if (!rl.ok) {
     return NextResponse.json(
       { error: `Too many quotes — retry in ${Math.ceil(rl.retryAfterMs / 1000)}s` },
@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
     const which = toA && addressProblem(toA.chain, params.recipient ?? "") ? "Receive address" : "Refund address";
     return NextResponse.json({ error: `${which}: ${bad}` }, { status: 400 });
   }
-  const day = await rateLimitKv("swapquote:all", PAGE_QUOTES_PER_DAY, 86400);
+  const day = await globalCap("swapquote:all", PAGE_QUOTES_PER_DAY, 86400);
   if (!day.ok) return NextResponse.json({ error: "The page has handed out today's quotes — try again tomorrow, or use the paid API." }, { status: 429 });
   try {
     return NextResponse.json(await nearSwap(params));

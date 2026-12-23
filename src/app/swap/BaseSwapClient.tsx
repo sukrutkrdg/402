@@ -15,6 +15,7 @@ import { ArrowDown, Check, ChevronDown, ExternalLink, RefreshCw, Search, Setting
 import { BASE_PAGE_TOKENS, BASE_PAGE_TOKEN_INFO } from "@/lib/swap-page-tokens";
 import { gasReserve } from "@/lib/amount-presets";
 import AmountPresets from "./AmountPresets";
+import { afterWhileVisible } from "./visible";
 
 type Major = (typeof BASE_PAGE_TOKENS)[number];
 /** A listed major's symbol, or a pasted token address (lowercased 0x…). */
@@ -263,8 +264,7 @@ export default function BaseSwapClient({ net = BASE_NET }: { net?: PageNet }) {
   // so nobody signs a price from minutes ago.
   useEffect(() => {
     if (!quote || busy) return;
-    const t = setTimeout(() => setNonce((n) => n + 1), 25000);
-    return () => clearTimeout(t);
+    return afterWhileVisible(25000, () => setNonce((n) => n + 1));
   }, [quote, busy]);
 
   const pick = (side: "sell" | "buy", v: Sym) => {
