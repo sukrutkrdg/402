@@ -28,6 +28,7 @@ import { createPublicClient, erc20Abi, getAddress, parseAbi, type Address } from
 import { base } from "viem/chains";
 import { baseTransport } from "./base-transport";
 import { withBuilderCode } from "./builder-attribution";
+import { stockLiquidityFor } from "./stock-liquidity-map";
 import { preTradeGate } from "./gate";
 import { findStockBySymbol, type TokenizedStock } from "./tokenized-stocks";
 import { quoteDecision, stockReference } from "./stock-quote-check";
@@ -265,6 +266,9 @@ export async function stockSafeSwap(params: Record<string, string>) {
   if (checks.some((c) => !c.ok)) return stop(checks.filter((c) => !c.ok).map((c) => `${c.rule}: ${c.detail}`).join("; "));
 
   // 1. The stock and the reference, in parallel.
+  // Market structure (venue, Aave collateral overhang, incentives): context for sizing, never a gate.
+  const marketP =
+    process.env.NODE_ENV === "test" && process.env.MERKL_IN_TESTS !== "1" ? Promise.resolve(null) : stockLiquidityFor(stock.token, stock.sym).catch(() => null);
   const [{ fair, reference }, eth] = await Promise.all([stockReference(stock.token), payEth ? ethUsd() : Promise.resolve(null)]);
   const ref = reference?.price ?? null;
   if (payEth) checks.push({ rule: "ETH/USD from Chainlink, fresh", ok: eth !== null, detail: eth ? `$${eth.price.toFixed(2)}, ${Math.round(eth.ageSec / 60)} min old` : "Chainlink ETH / USD unreadable or older than 1 h" });
@@ -318,12 +322,26 @@ export async function stockSafeSwap(params: Record<string, string>) {
   const ws = await walletState(sellToken, getAddress(taker), BigInt(amountBaseUnits));
   if (ws && !ws.enough) return stop(`wallet holds less than ${amount} ${side === "buy" ? paySym : stock.sym}`, { quote });
   const tx = q.transactionRequest!;
+  const m = await marketP;
   return {
     decision: "GO" as const,
     reason: "every check passed",
     ...head,
     checks,
     quote,
+    ...(m
+      ? {
+          market: {
+            totalLiquidityUsd: m.totalLiquidityUsd,
+            aerodromeSharePct: m.aerodromeSharePct,
+            deepestPool: m.deepestPool,
+            aaveCollateralUsd: m.aaveCollateralUsd,
+            overhangPct: m.overhangPct,
+            incentivesEndingWithin7d: m.incentives.endingWithin7d,
+            read: m.read,
+          },
+        }
+      : {}),
     ...(payEth ? { paidWith: { symbol: "ETH", usd: Number(payUsd!.toFixed(2)), ethUsd: eth!.price } } : {}),
     needsApproval: payEth || (ws && ws.approved) ? null : { token: getAddress(sellToken), spender: getAddress(LIFI_DIAMOND), amountBaseUnits },
     transaction: { chainId: 8453, from: tx.from, to: tx.to, data: tx.data ? withBuilderCode(tx.data) : tx.data, value: tx.value ?? "0x0", gas: tx.gasLimit ?? null },

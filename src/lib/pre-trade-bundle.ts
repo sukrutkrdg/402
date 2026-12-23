@@ -40,6 +40,7 @@ import { ESTABLISHED_LIQUIDITY_USD } from "./established";
 import { clankerTokenAudit } from "./clanker-audit";
 import { knownIssuer, type KnownIssuer } from "./known-issuers";
 import { launchpadOrigin, launchTaxGate, type LaunchpadOrigin } from "./launchpad-origin";
+import { incentivesFor, endingSoonNote } from "./merkl";
 import { goPlusSecurity, dexTokenPairs } from "./upstream-cache";
 import type { baseSwap } from "./base-swap";
 
@@ -318,13 +319,15 @@ export async function preTradeBundle(params: Record<string, string>) {
   // b20-gate, and its exit (pool depth, premium) by the gate's stock path.
   const stock = await findStock(address).catch(() => null);
 
-  const [gateR, b20R, ownerR, dumpR, clankerR, launchR] = await Promise.allSettled([
+  const [gateR, b20R, ownerR, dumpR, clankerR, launchR, incentivesR] = await Promise.allSettled([
     preTradeGate(tradeSizeUsd !== null ? { address, amountUsd: String(tradeSizeUsd) } : { address }),
     b20Gate({ address }),
     stock ? Promise.resolve(null) : ownerPowers({ address }),
     stable || stock ? Promise.resolve(null) : dumpRiskCore({ address }),
     clankerTokenAudit({ address }),
     stock ? Promise.resolve(null) : launchpadOrigin(address),
+    // Informational: Merkl rewards that pay for this token's liquidity and end soon.
+    stable ? Promise.resolve(null) : incentivesFor(address),
   ]);
   const launchpad = launchR.status === "fulfilled" ? launchR.value : null;
 
@@ -390,6 +393,8 @@ export async function preTradeBundle(params: Record<string, string>) {
   if (launchTax?.status === "ok") positives.push(launchTax.reason);
   else if (launchTax?.status === "unread") notes.push(launchTax.reason);
   if (launchpad?.context) notes.push(launchpad.context);
+  const incentiveNote = incentivesR.status === "fulfilled" && incentivesR.value ? endingSoonNote(incentivesR.value) : null;
+  if (incentiveNote) notes.push(incentiveNote);
   const taxView = (status: "stop" | "risk"): { name: string; v: CheckView } => ({
     name: "launchpad-tax",
     v: { status, decision: null, saw: { buyTaxPct: launchpad?.buyTaxPct ?? null, sellTaxPct: launchpad?.sellTaxPct ?? null }, reason: launchTax?.reason ?? "" },
