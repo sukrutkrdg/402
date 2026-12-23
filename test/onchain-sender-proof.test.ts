@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   verifyMessage: vi.fn(),
   kvDel: vi.fn(),
   handler: vi.fn(),
+  txTo: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913" as string,
 }));
 
 vi.mock("viem", async () => {
@@ -30,6 +31,7 @@ vi.mock("viem", async () => {
       waitForTransactionReceipt: async () => ({
         status: "success",
         blockNumber: 1n,
+        to: h.txTo,
         logs: [
           {
             address: USDC,
@@ -70,6 +72,7 @@ const call = (headers: Record<string, string> = {}) =>
 beforeEach(() => {
   vi.clearAllMocks();
   h.handler.mockResolvedValue({ verdict: "SAFE" });
+  h.txTo = USDC;
 });
 
 describe("on-chain rail: only the payer may redeem", () => {
@@ -97,5 +100,14 @@ describe("on-chain rail: only the payer may redeem", () => {
     expect(h.handler).toHaveBeenCalledTimes(1);
     expect(h.verifyMessage).toHaveBeenCalledWith({ address: PAYER, message: onchainRedeemMessage(TX), signature: SIG });
     expect(h.kvDel).not.toHaveBeenCalled();
+  });
+
+  it("refuses an x402 Permit2 settlement, even signed by its payer (audit 2026-12-23)", async () => {
+    h.verifyMessage.mockResolvedValue(true);
+    h.txTo = "0x402085c248EeA27D92E8b30b2C58ed07f9E20001"; // x402 exact Permit2 proxy
+    const res = await call({ "x-payer-signature": SIG });
+    expect(res.status).toBe(400);
+    expect(h.handler).not.toHaveBeenCalled();
+    expect(h.kvDel).toHaveBeenCalledWith(`onchain:tx:${TX}`);
   });
 });

@@ -45,7 +45,18 @@ export function toPreview(data: unknown): Record<string, unknown> {
  * (2026-12-23): the preview shows that there IS an answer and how many reasons
  * back it, never the answer. The daily free call still returns it in full.
  */
-const DECISION_KEYS = new Set(["verdict", "decision", "confidence", "headline", "recommendedMaxSizeUsd", "maxSafeExitUsd"]);
+// card / cardUrl carry the verdict too ("0x4ed4…efed → CAUTION …", "/brand/verdict?v=CAUTION…"):
+// missing them here left the preview answering for free (audit 2026-12-23).
+const DECISION_KEYS = new Set([
+  "verdict",
+  "decision",
+  "confidence",
+  "headline",
+  "recommendedMaxSizeUsd",
+  "maxSafeExitUsd",
+  "card",
+  "cardUrl",
+]);
 
 /** A preview with the decision withheld. Also applied to cached previews written before this rule. */
 export function toTeaser(data: unknown): Record<string, unknown> {

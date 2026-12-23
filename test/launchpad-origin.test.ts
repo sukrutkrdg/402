@@ -131,3 +131,30 @@ describe("Zora and BaseStonk recognition", () => {
     expect(viewOwner(owner("unknown"), false, true, null, true, zora).status).toBe("clean");
   });
 });
+
+// Audit 2026-12-23: a hook tax was always listed as a positive, so a 60% sell
+// tax launch could come back SAFE. It now gates like a token tax.
+describe("launchTaxGate", () => {
+  it("gates the hook tax at the pre-trade-gate thresholds", async () => {
+    const { launchTaxGate } = await import("@/lib/launchpad-origin");
+    const at = (buy: number | null, sell: number | null) =>
+      launchTaxGate({ ...clankerV5, buyTaxPct: buy, sellTaxPct: sell }).status;
+    expect(at(2, 2)).toBe("ok");
+    expect(at(3, 19.99)).toBe("ok");
+    expect(at(3, 20)).toBe("risk");
+    expect(at(25, 3)).toBe("risk");
+    expect(at(3, 60)).toBe("stop");
+    expect(at(null, null)).toBe("unread");
+  });
+
+  it("counts the anti-sniper surcharge in the tax", () => {
+    const pct = taxPct({ quoteRate: 3n * 10n ** 22n, burnRate: 0n, surchargeRate: 5n * 10n ** 23n });
+    expect(pct).toBe(53);
+  });
+
+  it("the bundle gates on it and no longer lists the tax as a positive unconditionally", () => {
+    const src = readFileSync("src/lib/pre-trade-bundle.ts", "utf8");
+    expect(src).toContain('launchTax?.status === "stop" ? [taxView("stop")]');
+    expect(src).not.toContain("positives.push(launchTaxLine(launchpad))");
+  });
+});
