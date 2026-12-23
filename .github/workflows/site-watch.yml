@@ -3,7 +3,8 @@ name: Site watch
 # An outside check on the two failures the app cannot report about itself:
 #   - the site not answering at all (nothing runs to send an alert), and
 #   - the KV store down or out of quota (money paths fail closed, and the
-#     in-app alerting records its incidents IN KV, so it goes quiet too).
+#     in-app alerting records its incidents IN KV, so it goes quiet too),
+#   - a swap fee switched off by a missing/mistyped env var (no error, no fee).
 # It runs on GitHub, not on Vercel, and needs no secrets. A failure opens ONE
 # issue per kind (GitHub emails the repo owner); recovery comments and closes it.
 on:
@@ -46,18 +47,22 @@ jobs:
           }
           site=$(probe "https://402.com.tr/api/health" '.ok == true')
           if [ "${site%%:*}" = "fail" ]; then
-            kv="skip"   # no point judging KV while the site itself is down
+            kv="skip"   # no point judging KV or fees while the site itself is down
+            fees="skip"
           else
             kv=$(probe "https://402.com.tr/api/health/kv" '.ok == true')
+            fees=$(probe "https://402.com.tr/api/health/fees" '.ok == true')
           fi
           echo "site=$site" >> "$GITHUB_OUTPUT"
           echo "kv=$kv" >> "$GITHUB_OUTPUT"
-          echo "site: $site"; echo "kv: $kv"
+          echo "fees=$fees" >> "$GITHUB_OUTPUT"
+          echo "site: $site"; echo "kv: $kv"; echo "fees: $fees"
 
       - name: Open or close issues
         env:
           SITE: ${{ steps.probe.outputs.site }}
           KV: ${{ steps.probe.outputs.kv }}
+          FEES: ${{ steps.probe.outputs.fees }}
         run: |
           gh label create monitor --color B60205 --description "Opened by site-watch" --force >/dev/null
           handle() {
@@ -78,3 +83,4 @@ jobs:
           }
           handle "Monitor: 402.com.tr is down" "$SITE" "https://402.com.tr/api/health did not answer ok twice in a row. Check Vercel deployments and the domain."
           handle "Monitor: KV store down" "$KV" "https://402.com.tr/api/health/kv reports the KV store is not answering. Paid credits, fleet rules, rate limits and paymaster caps fail closed until it is back. Check the Upstash console (quota / rate limit) and the UPSTASH_REDIS_REST_* env vars."
+          handle "Monitor: swap fees off" "$FEES" "https://402.com.tr/api/health/fees reports at least one swap fee is OFF (see \`off\` in the probe output). Swaps still work but pay nothing. Check BASE_SWAP_FEE_BPS / BASE_SWAP_FEE_RECIPIENT, NEAR_INTENTS_FEE_BPS / NEAR_INTENTS_FEE_RECIPIENT, SOLANA_PAY_TO / SOL_SWAP_FEE_BPS in Vercel."
