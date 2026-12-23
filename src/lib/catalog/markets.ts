@@ -7,6 +7,8 @@ import { perpFunding } from "../perp-funding";
 import { fundingRadar } from "../funding-radar";
 import { tokenizedStockPrice } from "../tokenized-stock-price";
 import { stockFairValue } from "../stock-fair-value";
+import { stockLiquidityMap } from "../stock-liquidity-map";
+import { incentiveCheck } from "../merkl";
 import { stockQuoteCheck } from "../stock-quote-check";
 import { stockSafeSwap } from "../stock-safe-swap";
 import { marketPulse } from "../market-pulse";
@@ -81,6 +83,30 @@ export const MARKETS_SERVICES: ServiceDef[] = [
         { name: "amountUsd", label: "Trade size in USD (optional)", placeholder: "1000" },
       ],
       handler: stockFairValue,
+    },
+  {
+      id: "stock-liquidity-map",
+      name: "Tokenized Stock Liquidity Map",
+      tagline: "Where NVDAc, GOOGLc… liquidity sits on Base, and the Aave collateral that would sell into it",
+      description:
+        "Sizing a tokenized-stock trade on Base: the stock's DEX depth by venue (Aerodrome vs the rest) and its deepest pool, the stock posted as Aave V4 collateral next to that depth (liquidations at a reopen gap sell into the same pools), and the Merkl campaigns paying for its liquidity or lending with their end dates. Pass symbol=NVDA. Not offered to US persons. Not financial advice.",
+      price: "$0.02",
+      icon: "🗺️",
+      category: "Markets",
+      params: [{ name: "symbol", label: "Stock (NVDA, NVDAc or token address)", placeholder: "NVDA", required: true }],
+      handler: stockLiquidityMap,
+    },
+  {
+      id: "incentive-check",
+      name: "Incentive Check (Merkl rewards on Base)",
+      tagline: "Is this token's or pool's liquidity paid for by rewards — and when does the pay stop?",
+      description:
+        "Base grows through rewards campaigns, most of them on Merkl. Depth that rewards pay for is deep until the campaign ends. Pass address= (a Base token, pool, vault or lending market): every live Merkl campaign that touches it, who pays, rewards per day, TVL, APR and end date, plus how many end within 7 days. Scheduled rewards, not a forecast. Not financial advice.",
+      price: "$0.01",
+      icon: "🎁",
+      category: "Markets",
+      params: [{ name: "address", label: "Token, pool, vault or market (0x…)", placeholder: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", required: true }],
+      handler: incentiveCheck,
     },
   {
       id: "stock-quote-check",
