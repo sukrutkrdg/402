@@ -149,6 +149,45 @@ function noteKvError(error: string) {
   console.error(`[kv] Upstash refused a command: ${error.slice(0, 200)}`);
 }
 
+/**
+ * One PING that says WHY it failed: HTTP status, Upstash's own error text, or
+ * the transport error name (timeout vs connection). For the health probe only —
+ * the reason decides whether the fix is a quota, a region or the network.
+ */
+export async function kvPing(): Promise<{ ok: boolean; ms: number; detail?: string }> {
+  const t0 = Date.now();
+  if (!kvConfigured()) return { ok: false, ms: 0, detail: "unconfigured" };
+  countCommands(1);
+  if (REDIS_URL_ENV) {
+    try {
+      const r = await redisCommand(["PING"]);
+      return { ok: r === "PONG", ms: Date.now() - t0, detail: r === "PONG" ? undefined : `redis: ${String(r).slice(0, 80)}` };
+    } catch (err) {
+      return { ok: false, ms: Date.now() - t0, detail: `redis ${(err as Error).name}: ${(err as Error).message}`.slice(0, 160) };
+    }
+  }
+  try {
+    const res = await fetch(URL_ENV, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${TOKEN_ENV}`, "content-type": "application/json" },
+      body: JSON.stringify(["PING"]),
+      signal: AbortSignal.timeout(5000),
+    });
+    const text = await res.text();
+    let j: { result?: unknown; error?: string } = {};
+    try {
+      j = JSON.parse(text);
+    } catch {
+      /* non-JSON body */
+    }
+    if (res.ok && j.result === "PONG") return { ok: true, ms: Date.now() - t0 };
+    return { ok: false, ms: Date.now() - t0, detail: `HTTP ${res.status}: ${(j.error || text || res.statusText).slice(0, 140)}` };
+  } catch (err) {
+    const e = err as Error & { cause?: { code?: string } };
+    return { ok: false, ms: Date.now() - t0, detail: `${e.name}${e.cause?.code ? " " + e.cause.code : ""}: ${e.message}`.slice(0, 160) };
+  }
+}
+
 async function cmd<T = unknown>(args: (string | number)[]): Promise<T | null> {
   return (await cmdOnce<T>(args)).result;
 }
