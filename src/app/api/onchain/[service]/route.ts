@@ -8,7 +8,9 @@
  * then redeem the report: the wallet is the on-chain sender, so it registers as a
  * Base App transacting user and can climb the App Rankings.
  *
- * Flow: client sends USDC transfer(payTo, price) → gets txHash → POSTs it here.
+ * Flow: client sends USDC transfer(payTo, price) → gets txHash → signs
+ * onchainRedeemMessage(txHash) with the same wallet → POSTs both here
+ * (?txHash=…, header x-payer-signature or ?sig=…).
  * We verify the transfer on-chain (success, to=payTo, value≥price, recent, not
  * already redeemed) and run the SAME service handler. Fully parallel to the x402
  * route — nothing about the gasless path changes.
@@ -27,6 +29,7 @@ import { saveSample } from "@/lib/sample-cache";
 import { priceMills } from "@/lib/price";
 import { effectivePriceFor, paramsFrom } from "@/lib/effective-price";
 import { isRefundable } from "@/lib/envelope";
+import { onchainRedeemMessage } from "@/lib/onchain-proof";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -171,6 +174,33 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
           paidUsd: +(Number(paidMicro) / 1e6).toFixed(2),
         },
         { status: 402 },
+      );
+    }
+
+    // Only the wallet that paid may redeem: the hash is public, the signature is not.
+    // Checked against the Transfer's sender (EOA, or a smart wallet via ERC-1271/6492).
+    const sig = (req.headers.get("x-payer-signature") || url.searchParams.get("sig") || "").trim();
+    let signedByPayer = false;
+    if (/^0x[0-9a-fA-F]{130,}$/.test(sig) && /^0x[0-9a-f]{40}$/.test(payer)) {
+      try {
+        signedByPayer = await client.verifyMessage({
+          address: payer as `0x${string}`,
+          message: onchainRedeemMessage(txHash),
+          signature: sig as `0x${string}`,
+        });
+      } catch {
+        signedByPayer = false;
+      }
+    }
+    if (!signedByPayer) {
+      await kvDel(usedKey); // not consumed: the real payer can still redeem it
+      return NextResponse.json(
+        {
+          error: "Sign the redemption with the wallet that paid: personal_sign of the message below, sent as the x-payer-signature header (or ?sig=). The payment was NOT consumed.",
+          message: onchainRedeemMessage(txHash),
+          payer,
+        },
+        { status: 401 },
       );
     }
 
