@@ -147,6 +147,20 @@ export function guardLifiTransaction(q: LifiTx, want: { sellToken: string; buyTo
   const tx = q.transactionRequest ?? {};
   const lc = (s?: string) => (s ?? "").toLowerCase();
   const taker = lc(want.taker);
+  // Calldata as 32-byte words after the selector: an address or amount argument
+  // is one whole word, so matching words (not substrings) cannot be fooled by a
+  // value that merely contains the address or the number.
+  const body = lc(tx.data).replace(/^0x/, "").slice(8);
+  const words = new Set<string>();
+  for (let i = 0; i + 64 <= body.length; i += 64) words.add(body.slice(i, i + 64));
+  const word = (addr: string) => addr.replace(/^0x/, "").padStart(64, "0");
+  let minWord: string | null = null;
+  try {
+    const m = BigInt(q.estimate?.toAmountMin ?? "");
+    if (m > 0n) minWord = m.toString(16).padStart(64, "0");
+  } catch {
+    minWord = null;
+  }
   let value = -1n;
   try {
     value = BigInt(tx.value ?? "0");
@@ -159,8 +173,13 @@ export function guardLifiTransaction(q: LifiTx, want: { sellToken: string; buyTo
     { rule: "sent from your wallet", ok: lc(tx.from) === taker, detail: `from ${tx.from}` },
     {
       rule: "pays out to your wallet",
-      ok: lc(q.action?.toAddress) === taker && lc(tx.data).includes(taker.slice(2)),
+      ok: lc(q.action?.toAddress) === taker && words.has(word(taker)),
       detail: `receiver ${q.action?.toAddress ?? "unknown"}`,
+    },
+    {
+      rule: "the transaction enforces the quoted minimum",
+      ok: minWord !== null && words.has(minWord),
+      detail: minWord === null ? "no minimum quoted" : `minimum ${q.estimate!.toAmountMin} base units ${words.has(minWord) ? "is" : "is NOT"} in the calldata`,
     },
     {
       rule: "approval only for the swap contract",

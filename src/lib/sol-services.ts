@@ -136,8 +136,21 @@ export async function solHolderConcentration(params: Record<string, string>) {
     return unverified(mint, { top10Pct: null, note: "The mint could not be read — not charged." });
   }
   const h = await splTopHolders(mint, m.supply);
-  if (!h || h.top10Pct === null)
-    return unverified(mint, { top10Pct: null, note: "Holder data unavailable — not charged; retry shortly." });
+  if (!h || h.top10Pct === null) {
+    // Public RPC often rate-limits getTokenLargestAccounts on big tokens; Jupiter's
+    // token audit carries the top-holders share, so fall back to it.
+    const jup = await jupiterTopHoldersPct(mint);
+    if (jup === null) return unverified(mint, { top10Pct: null, note: "Holder data unavailable — not charged; retry shortly." });
+    const lvl = jup >= 70 ? "high" : jup >= 40 ? "medium" : "low";
+    return answered(mint, {
+      top10Pct: +jup.toFixed(2),
+      topHolderPct: null,
+      concentration: lvl,
+      headline: `Top holders hold ${jup.toFixed(0)}% of supply (${lvl} concentration).`,
+      note: "Raw concentration from Jupiter's token audit (the RPC holder list was unavailable) — the largest accounts can include the LP pool, CEX or a burn address.",
+      detail: { source: "jupiter-token-audit", topHolders: [] },
+    });
+  }
   const pct = h.top10Pct;
   const level = pct >= 70 ? "high" : pct >= 40 ? "medium" : "low";
   return answered(mint, {
@@ -148,6 +161,19 @@ export async function solHolderConcentration(params: Record<string, string>) {
     note: "Raw concentration — the largest accounts can include the LP pool, CEX or a burn address.",
     detail: { topHolders: h.accounts.map(a => ({ address: a.address, pct: +a.pct.toFixed(2) })) },
   });
+}
+
+/** Jupiter token audit: percent of supply held by the top holders, or null. */
+async function jupiterTopHoldersPct(mint: string): Promise<number | null> {
+  try {
+    const res = await fetch(`https://lite-api.jup.ag/tokens/v2/search?query=${mint}`, { signal: AbortSignal.timeout(6000) });
+    if (!res.ok) return null;
+    const rows = (await res.json()) as Array<{ id?: string; audit?: { topHoldersPercentage?: number } }>;
+    const v = Array.isArray(rows) ? rows.find((r) => r.id === mint)?.audit?.topHoldersPercentage : undefined;
+    return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100 ? v : null;
+  } catch {
+    return null;
+  }
 }
 
 /** sol-price — spot USD price from the deepest DEX pair. */
