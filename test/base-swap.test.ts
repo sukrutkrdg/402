@@ -46,7 +46,7 @@ describe("baseSwap", () => {
       buy: { symbol: "ETH", amount: "0.003", minAmount: "0.00297" },
       fees: { integratorFeeBps: 20, integratorFee: "0.02 USDC", zeroExFee: "0.015 USDC", networkFeeEth: "0.000002894596101887" },
       needsApproval: { spender: "0x0000000000001fF3684f28c67538d4D072C22734" },
-      transaction: { chainId: 8453, to: "0xallowanceholder", data: "0xdeadbeef" },
+      transaction: { chainId: 8453, to: "0xallowanceholder", data: "0xdeadbeef" + "62635f70613067716c76310b0080218021802180218021802180218021" },
       route: [{ source: "Uniswap_V3", sharePct: 70 }, { source: "Aerodrome", sharePct: 30 }],
     });
     expect(r.steps[0]).toMatch(/Approve once/);

@@ -17,6 +17,7 @@
  */
 
 import { decodeFunctionData, type Hex } from "viem";
+import { stripBuilderCode } from "./builder-attribution";
 import { zeroExSettlers } from "./zeroex-settler";
 import { BASE_CHAIN, baseSwap, baseSwapFee, swapOn, type SwapChain } from "./base-swap";
 import { lcxCalldataProblem, slippageFloor } from "./base-swap-lcx";
@@ -91,7 +92,7 @@ export function decodeSwap(q: Quote, taker: string): DecodedSwap {
   if (to === ALLOWANCE_HOLDER) {
     let exec;
     try {
-      exec = decodeFunctionData({ abi: ALLOWANCE_HOLDER_ABI, data: q.transaction.data as Hex });
+      exec = decodeFunctionData({ abi: ALLOWANCE_HOLDER_ABI, data: stripBuilderCode(q.transaction.data) as Hex });
     } catch {
       return { ok: false, problem: "calldata is not an AllowanceHolder exec call" };
     }
@@ -117,7 +118,7 @@ export function decodeSwap(q: Quote, taker: string): DecodedSwap {
     const minOut = uint(q.buy.minAmountBaseUnits);
     if (minOut === null) return { ok: false, problem: "the quote has no minimum out in base units" };
     const toLcx = (t: string) => (lc(t) === NATIVE ? ZERO : t);
-    const problem = lcxCalldataProblem(q.transaction.data, {
+    const problem = lcxCalldataProblem(stripBuilderCode(q.transaction.data), {
       tokenIn: toLcx(q.sell.address),
       tokenOut: toLcx(q.buy.address),
       amountIn: sellAmount,
