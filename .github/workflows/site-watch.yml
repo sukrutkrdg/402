@@ -1,0 +1,76 @@
+name: Site watch
+
+# An outside check on the two failures the app cannot report about itself:
+#   - the site not answering at all (nothing runs to send an alert), and
+#   - the KV store down or out of quota (money paths fail closed, and the
+#     in-app alerting records its incidents IN KV, so it goes quiet too).
+# It runs on GitHub, not on Vercel, and needs no secrets. A failure opens ONE
+# issue per kind (GitHub emails the repo owner); recovery comments and closes it.
+on:
+  schedule:
+    - cron: "41 */2 * * *" # every 2 hours
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+concurrency:
+  group: site-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Probe
+        id: probe
+        run: |
+          probe() {
+            # $1 = url, $2 = jq test. Two attempts a minute apart, so one
+            # transient blip does not open an issue.
+            for i in 1 2; do
+              body=$(curl -sS --max-time 20 "$1" || true)
+              if echo "$body" | jq -e "$2" >/dev/null 2>&1; then echo ok; return; fi
+              [ "$i" = 1 ] && sleep 60
+            done
+            echo "fail: $(echo "$body" | head -c 200)"
+          }
+          site=$(probe "https://402.com.tr/api/health" '.ok == true')
+          if [ "${site%%:*}" = "fail" ]; then
+            kv="skip"   # no point judging KV while the site itself is down
+          else
+            kv=$(probe "https://402.com.tr/api/health/kv" '.ok == true')
+          fi
+          echo "site=$site" >> "$GITHUB_OUTPUT"
+          echo "kv=$kv" >> "$GITHUB_OUTPUT"
+          echo "site: $site"; echo "kv: $kv"
+
+      - name: Open or close issues
+        env:
+          SITE: ${{ steps.probe.outputs.site }}
+          KV: ${{ steps.probe.outputs.kv }}
+        run: |
+          gh label create monitor --color B60205 --description "Opened by site-watch" --force >/dev/null
+          handle() {
+            # $1 = title, $2 = result, $3 = what it means
+            open=$(gh issue list --label monitor --state open --search "in:title \"$1\"" --json number --jq '.[0].number // empty')
+            case "$2" in
+              ok)
+                if [ -n "$open" ]; then
+                  gh issue comment "$open" --body "Recovered at $(date -u +%FT%TZ)."
+                  gh issue close "$open"
+                fi ;;
+              skip) ;;
+              *)
+                if [ -z "$open" ]; then
+                  gh issue create --label monitor --title "$1" --body "$(printf '%s\n\nFirst seen: %s\nProbe said: `%s`\n\nThis issue closes itself when the probe passes again. Run: %s/%s/actions/runs/%s' "$3" "$(date -u +%FT%TZ)" "$2" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")"
+                fi ;;
+            esac
+          }
+          handle "Monitor: 402.com.tr is down" "$SITE" "https://402.com.tr/api/health did not answer ok twice in a row. Check Vercel deployments and the domain."
+          handle "Monitor: KV store down" "$KV" "https://402.com.tr/api/health/kv reports the KV store is not answering. Paid credits, fleet rules, rate limits and paymaster caps fail closed until it is back. Check the Upstash console (quota / rate limit) and the UPSTASH_REDIS_REST_* env vars."
