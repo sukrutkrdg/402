@@ -4,6 +4,8 @@ export interface PendingPayment {
   address: string;
   label: string;
   price: string;
+  /** personal_sign of onchainRedeemMessage(hash) by the paying wallet. */
+  sig?: string;
 }
 
 export const PENDING_PAYMENT_KEY = "bazaar_pending_payment";
@@ -24,6 +26,7 @@ export function parsePendingPayment(raw: string | null): PendingPayment | null {
       address: value.address,
       label: value.label,
       price: value.price,
+      ...(typeof value.sig === "string" && /^0x[0-9a-fA-F]+$/.test(value.sig) ? { sig: value.sig } : {}),
     };
   } catch {
     return null;

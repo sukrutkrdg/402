@@ -21,6 +21,7 @@ import WalletProtect from "@/components/WalletProtect";
 import { PAY_TO } from "@/lib/x402-wallet";
 import { UNKNOWN_VERDICT_STATUS, verdictStatusFromData, type VerdictStatus } from "@/lib/verdict-status";
 import { PENDING_PAYMENT_KEY, parsePendingPayment, type PendingPayment } from "@/lib/pending-payment";
+import { onchainRedeemMessage } from "@/lib/onchain-proof";
 
 // On-chain pay rail (opt-in): a REAL USDC transfer broadcast from the user's own
 // wallet, so it registers as a Base App transacting user (climbs App Rankings).
@@ -678,6 +679,14 @@ export default function MiniApp() {
         localStorage.setItem(PENDING_PAYMENT_KEY, JSON.stringify(pay));
       } catch {}
 
+      // Prove this wallet paid: the hash is public, so the server serves the
+      // report only to a redemption signed by the paying wallet.
+      pay.sig = await signRedemption(provider, acct, txHash);
+      setLastPaid({ ...pay });
+      try {
+        localStorage.setItem(PENDING_PAYMENT_KEY, JSON.stringify(pay));
+      } catch {}
+
       setStep("Waiting for confirmation…");
       const pub = createPublicClient({ chain: base, transport: http() });
       await withTimeout(pub.waitForTransactionReceipt({ hash: txHash }), 150000, "confirmation");
@@ -703,10 +712,33 @@ export default function MiniApp() {
   // Redeem a confirmed on-chain payment for its report. Reused by payOnchain and
   // by the "retry" button — same txHash is safe (server serves it once, and only
   // clears the used-key when it genuinely can't deliver).
+  async function signRedemption(provider: EthProvider, acct: string, txHash: string): Promise<string> {
+    setStep("Sign to prove this wallet paid (no gas, no new charge)…");
+    const msg = onchainRedeemMessage(txHash);
+    const hex = `0x${Array.from(new TextEncoder().encode(msg), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+    const sig = (await Promise.race([
+      provider.request({ method: "personal_sign", params: [hex, acct] }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("Wallet did not sign in time — use the retry button (no new charge)")), 120000)),
+    ])) as string;
+    if (typeof sig !== "string" || !/^0x[0-9a-fA-F]+$/.test(sig)) throw new Error("The wallet did not return a signature");
+    return sig;
+  }
+
   async function redeemReport(pay: PendingPayment) {
+    if (!pay.sig) {
+      // A payment saved before signing (or the signature was rejected): sign now
+      // with the connected wallet — it must be the wallet that paid.
+      if (!connector || !address) throw new Error("Connect the wallet that paid, then retry — it must sign the redemption");
+      const provider = (await connector.getProvider()) as EthProvider;
+      pay = { ...pay, sig: await signRedemption(provider, address, pay.hash) };
+      setLastPaid(pay);
+      try {
+        localStorage.setItem(PENDING_PAYMENT_KEY, JSON.stringify(pay));
+      } catch {}
+    }
     setStep(`Running ${pay.label}…`);
     const tokenParam = pay.service.startsWith("sol-") ? "mint" : "address";
-    const r = await fetch(`/api/onchain/${pay.service}?${tokenParam}=${pay.address}&txHash=${pay.hash}`, { method: "POST" });
+    const r = await fetch(`/api/onchain/${pay.service}?${tokenParam}=${pay.address}&txHash=${pay.hash}`, { method: "POST", headers: { "x-payer-signature": pay.sig ?? "" } });
     const text = await r.text();
     if (!r.ok) {
       let msg = text.slice(0, 220) || "no body";
