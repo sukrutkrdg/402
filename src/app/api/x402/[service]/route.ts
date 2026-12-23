@@ -20,7 +20,7 @@ import { getService } from "@/lib/services";
 import { NETWORK, ALL_NETWORKS, getConfig, getSiteUrl, SOLANA_NETWORK, getSolanaPayTo } from "@/lib/config";
 import { isPolicySwapService, POLICY_REFUSED_SWAPS, POLICY_SAFE_SWAP_PATHS } from "@/lib/swap-services";
 import { consumeFree } from "@/lib/free-tier";
-import { toPreview } from "@/lib/preview";
+import { toTeaser } from "@/lib/preview";
 import { clientIp, rateLimit, rateLimitKv } from "@/lib/rate-limit";
 import { logUsage, srcHash } from "@/lib/usage";
 import { kvGet, kvSet, kvDel, kvIncrBy, kvSetNx, kvSetNxResult, kvEval, kvConfigured } from "@/lib/kv";
@@ -553,7 +553,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
             builderCode: cfg.appBuilderCode,
             data,
             preview: true,
-            unlock: `Free daily check used — this is a preview. Pay ${service.price} for the full report (all signals, details & recommendation).`,
+            unlock: `Free daily check used — this is a preview. Pay ${service.price} for the full report (the verdict, all signals, details & recommendation).`,
             ...(previewUpgrade ? { upgrade: previewUpgrade } : {}),
           },
           { headers: { "x-preview": "true" } },
@@ -565,7 +565,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
       const cached = await loadPreview(service.id, params);
       if (cached) {
         await logUsage(service.id, false, srcHash(ip), req.headers.get("user-agent") || "", req.headers.get("referer") || "", false, true);
-        return previewBody(cached);
+        return previewBody(toTeaser(cached));
       }
 
       // Cache miss → we must run the handler. Tight per-IP limit here (well below
@@ -580,7 +580,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
       try {
         const full = await timed(service.id, () => service.handler(params));
         await saveSample(service.id, full);
-        const preview = toPreview(full);
+        const preview = toTeaser(full);
         await savePreview(service.id, params, preview);
         await logUsage(service.id, false, srcHash(ip), req.headers.get("user-agent") || "", req.headers.get("referer") || "", false, true);
         return previewBody(preview);
