@@ -720,6 +720,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
         { name: "minVerdict", label: "Weakest verdict you accept (default CAUTION)", placeholder: "SAFE | CAUTION | UNKNOWN" },
         { name: "maxTradeUsd", label: "Largest trade in USD (optional)", placeholder: "500" },
         { name: "maxSlippageBps", label: "Largest slippage you accept, bps (optional)", placeholder: "100" },
+        { name: "maxMarketLossPct", label: "Largest loss vs DexScreener market prices, % (optional)", placeholder: "10" },
         { name: "allowTokens", label: "Only these tokens, comma-separated (optional)", placeholder: "USDC,ETH,0x…" },
         { name: "allowMutableSellControls", label: "Accept tokens whose owner can still block selling (default no)", placeholder: "1" },
         { name: "slippage", label: "Slippage in bps (optional, default 100)", placeholder: "100" },

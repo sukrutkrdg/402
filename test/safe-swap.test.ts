@@ -5,6 +5,11 @@ const swapMock = vi.fn();
 const settlersMock = vi.fn(async (): Promise<Set<string> | null> => new Set(["0x5555555555555555555555555555555555555555"]));
 
 vi.mock("@/lib/zeroex-settler", () => ({ zeroExSettlers: () => settlersMock() }));
+// The independent market-price check calls DexScreener; its own behaviour is in
+// market-price-check.test.ts. Here it passes, so these tests stay offline.
+vi.mock("@/lib/market-price-check", () => ({
+  priceImpactCheck: async () => ({ rule: "price within 10% of the market (independent of the router)", ok: true, detail: "mocked" }),
+}));
 vi.mock("@/lib/token-verdict", () => ({ tokenVerdict: (p: Record<string, string>) => verdictMock(p) }));
 vi.mock("@/lib/base-swap", async () => {
   const real = await vi.importActual<typeof import("@/lib/base-swap")>("@/lib/base-swap");
