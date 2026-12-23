@@ -10,12 +10,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAccount, useBalance, useConnect, useDisconnect, useReadContract, useSwitchChain, useSendTransaction, useWriteContract, usePublicClient } from "wagmi";
-import { erc20Abi, formatUnits } from "viem";
+import { erc20Abi, formatUnits, parseUnits } from "viem";
 import { ArrowDown, Check, ChevronDown, ExternalLink, RefreshCw, Search, Settings2, ShieldCheck, TriangleAlert, Wallet, X } from "lucide-react";
 import { BASE_PAGE_TOKENS, BASE_PAGE_TOKEN_INFO } from "@/lib/swap-page-tokens";
 import { gasReserve } from "@/lib/amount-presets";
 import AmountPresets from "./AmountPresets";
 import { afterWhileVisible } from "./visible";
+import { normaliseAmount } from "./amount";
 
 type Major = (typeof BASE_PAGE_TOKENS)[number];
 /** A listed major's symbol, or a pasted token address (lowercased 0x…). */
@@ -153,7 +154,9 @@ export default function BaseSwapClient({ net = BASE_NET }: { net?: PageNet }) {
 
   const [sell, setSell] = useState<Sym>(net.defaults[0]);
   const [buy, setBuy] = useState<Sym>(net.defaults[1]);
-  const [amount, setAmount] = useState("");
+  // The field keeps what was typed ("1,000.50"); everything else reads the normalised number.
+  const [amountText, setAmount] = useState("");
+  const amount = normaliseAmount(amountText);
   const [slippage, setSlippage] = useState(100);
   const [custom, setCustom] = useState<Record<string, TokenInfo>>({});
   const [blocked, setBlocked] = useState<Blocked | null>(null);
@@ -317,6 +320,17 @@ export default function BaseSwapClient({ net = BASE_NET }: { net?: PageNet }) {
       if (sellInfo.address && q.needsApproval.token.toLowerCase() !== sellInfo.address.toLowerCase()) throw new Error("Refused: the approval is for a different token.");
     }
     if (BigInt(q.transaction.value || "0") > 0n && sellInfo.address) throw new Error(`Refused: the swap would also send ${net.nativeSymbol}.`);
+    // Selling the native coin: the transaction must send exactly what was typed, no more.
+    if (!sellInfo.address) {
+      let want = -1n;
+      try {
+        want = parseUnits(amount.trim(), 18);
+      } catch {
+        want = -1n;
+      }
+      if (BigInt(q.transaction.value || "0") !== want || q.sell.amountBaseUnits !== want.toString())
+        throw new Error(`Refused: the swap would send a different amount of ${net.nativeSymbol} than you entered.`);
+    }
     if (q.decision && q.decision !== "GO" && !q.insufficientBalance) throw new Error(`Refused: ${q.reason}`);
   };
 
@@ -446,8 +460,8 @@ export default function BaseSwapClient({ net = BASE_NET }: { net?: PageNet }) {
             inputMode="decimal"
             placeholder="0"
             aria-label={`Amount of ${sellInfo.symbol} to pay`}
-            value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(",", ".").replace(/[^\d.]/g, ""))}
+            value={amountText}
+            onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ""))}
           />
           <button type="button" className="swap-token-btn" onClick={() => setPicker("sell")} aria-label={`Pay with ${sellInfo.symbol}, change token`}>
             <TokenMark info={sellInfo} /> {sellInfo.symbol} <ChevronDown size={15} aria-hidden="true" />

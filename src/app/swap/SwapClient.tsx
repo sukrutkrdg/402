@@ -20,10 +20,11 @@ import { erc20Abi, formatUnits, parseUnits } from "viem";
 import { gasReserve } from "@/lib/amount-presets";
 import AmountPresets from "./AmountPresets";
 import RecentSwaps, { remember } from "./RecentSwaps";
-import { useAccount, useBalance, useConnect, useDisconnect, useReadContract, useSendTransaction, useSwitchChain, useWriteContract } from "wagmi";
+import { useAccount, useBalance, useConnect, useDisconnect, useReadContract, useSendTransaction, useSwitchChain, useWaitForTransactionReceipt, useWriteContract } from "wagmi";
 import { CROSS_CHAINS, addressHint, addressProblem, crossAsset, crossParam, type CrossChain } from "@/lib/cross-chain-page";
 import { SWAP_CHAINS } from "../app/wagmi-config";
 import { pageVisible } from "./visible";
+import { normaliseAmount } from "./amount";
 
 interface Quote {
   /** When this page got the quote (ms); a quote restored from storage shows it. */
@@ -187,7 +188,9 @@ function Steps({ at }: { at: 0 | 1 | 2 | 3 }) {
 export default function SwapClient() {
   const [from, setFrom] = useState<Side>({ chain: "base", sym: "USDC" });
   const [to, setTo] = useState<Side>({ chain: "sol", sym: "SOL" });
-  const [amount, setAmount] = useState("");
+  // The field keeps what was typed ("1,000.50"); everything else reads the normalised number.
+  const [amountText, setAmount] = useState("");
+  const amount = normaliseAmount(amountText);
   const [recipient, setRecipient] = useState("");
   const [refundTo, setRefundTo] = useState("");
   const [busy, setBusy] = useState(false);
@@ -199,6 +202,14 @@ export default function SwapClient() {
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [connectOpen, setConnectOpen] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
+  const [sentChainId, setSentChainId] = useState<number | undefined>(undefined);
+  // "Sent" means mined: a hash the wallet returned can still revert or drop.
+  const sentReceipt = useWaitForTransactionReceipt({ hash: (sent ?? undefined) as `0x${string}` | undefined, chainId: sentChainId, query: { enabled: Boolean(sent && sentChainId) } });
+  const sentStatus: "pending" | "success" | "reverted" | "unknown" = !sent
+    ? "unknown"
+    : sentReceipt.data
+      ? sentReceipt.data.status === "success" ? "success" : "reverted"
+      : sentReceipt.isError ? "unknown" : "pending";
   const [sendError, setSendError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
@@ -430,6 +441,7 @@ export default function SwapClient() {
       const hash = walletSend.token.contract
         ? await writeContractAsync({ address: walletSend.token.contract as `0x${string}`, abi: erc20Abi, functionName: "transfer", args: [walletSend.to, walletSend.units], chainId: walletSend.chainId })
         : await sendTransactionAsync({ to: walletSend.to, value: walletSend.units, chainId: walletSend.chainId });
+      setSentChainId(walletSend.chainId);
       setSent(hash);
       try {
         localStorage.setItem(KEY, JSON.stringify({ ...quote, sentTx: hash }));
@@ -565,14 +577,20 @@ export default function SwapClient() {
             {connectList}
             {sendError && <div className="swap-alert swap-alert-danger">{sendError}</div>}
             {sent && (
-              <div className="swap-alert swap-alert-success">
-                Sent.{" "}
+              <div className={`swap-alert ${sentStatus === "reverted" ? "swap-alert-danger" : sentStatus === "success" ? "swap-alert-success" : "swap-alert-warning"}`}>
+                {sentStatus === "success"
+                  ? "Deposit confirmed on-chain."
+                  : sentStatus === "reverted"
+                    ? "The deposit transaction failed on-chain — nothing was deposited. Start over for a fresh quote."
+                    : sentStatus === "pending"
+                      ? "Submitted — waiting for the network to confirm it."
+                      : "Submitted — could not read its status; check it in the explorer."}{" "}
                 {explorer ? (
                   <a href={`${explorer}/tx/${sent}`} target="_blank" rel="noopener noreferrer" className="underline">View transaction</a>
                 ) : (
                   <code className="break-all">{sent}</code>
                 )}{" "}
-                Waiting for NEAR Intents to see it.
+                {sentStatus !== "reverted" && "Then NEAR Intents picks it up."}
               </div>
             )}
           </>
@@ -647,7 +665,7 @@ export default function SwapClient() {
           ) : undefined
         }
       >
-        <input className="swap-amount" inputMode="decimal" placeholder="0" aria-label="Amount to pay" value={amount} onChange={(e) => setAmount(e.target.value.replace(",", ".").replace(/[^\d.]/g, ""))} />
+        <input className="swap-amount" inputMode="decimal" placeholder="0" aria-label="Amount to pay" value={amountText} onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ""))} />
       </Picker>
       <div className="swap-flip-wrap">
         <button

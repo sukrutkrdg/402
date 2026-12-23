@@ -16,6 +16,7 @@ import AmountPresets from "./AmountPresets";
 import { gasReserve } from "@/lib/amount-presets";
 import { Check, ChevronDown, ExternalLink, RefreshCw, ShieldCheck, TriangleAlert, Wallet } from "lucide-react";
 import { afterWhileVisible } from "./visible";
+import { normaliseAmount } from "./amount";
 
 const BASE_ID = 8453;
 const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" as const;
@@ -59,7 +60,9 @@ export default function StockSwapClient() {
   const [payWith, setPayWith] = useState<"USDC" | "ETH">("USDC");
   const payEth = side === "buy" && payWith === "ETH";
   const [ticker, setTicker] = useState("NVDA");
-  const [amount, setAmount] = useState("");
+  // The field keeps what was typed ("1,000.50"); everything else reads the normalised number.
+  const [amountText, setAmount] = useState("");
+  const amount = normaliseAmount(amountText);
   const [notUs, setNotUs] = useState(false);
   const [ans, setAns] = useState<StockAnswer | null>(null);
   const [quoting, setQuoting] = useState(false);
@@ -328,8 +331,8 @@ export default function StockSwapClient() {
             inputMode="decimal"
             placeholder="0"
             aria-label={side === "buy" ? `${payWith} to spend` : "Shares to sell"}
-            value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(",", ".").replace(/[^\d.]/g, ""))}
+            value={amountText}
+            onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ""))}
           />
         </div>
       </div>

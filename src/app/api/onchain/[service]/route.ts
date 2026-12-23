@@ -24,7 +24,7 @@ import { getService } from "@/lib/services";
 import { getConfig, USDC_BASE } from "@/lib/config";
 import { clientIp, rateLimitKv } from "@/lib/rate-limit";
 import { logUsage, srcHash } from "@/lib/usage";
-import { kvSetNx, kvDel } from "@/lib/kv";
+import { kvSetNx, kvDel, kvSet } from "@/lib/kv";
 import { saveSample } from "@/lib/sample-cache";
 import { priceMills } from "@/lib/price";
 import { effectivePriceFor, paramsFrom } from "@/lib/effective-price";
@@ -40,6 +40,8 @@ const PERMIT2_SETTLEMENT_CONTRACTS = new Set([
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+const RESERVE_SEC = 180; // > maxDuration
+const USED_SEC = 60 * 60 * 24 * 30;
 
 const TRANSFER = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
 const USDC = USDC_BASE.toLowerCase();
@@ -93,8 +95,13 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
   // reservation is released below only if we never actually serve (verification
   // fails / handler throws). Fails closed: if KV is down, no reservation is
   // granted and redemption is refused rather than served for free.
+  //
+  // The first hold is short (RESERVE_SEC, longer than maxDuration): if the
+  // function is killed mid-call the release below never runs, and a 30-day hold
+  // would burn a valid payment. It is extended to 30 days once the report is
+  // delivered.
   const usedKey = `onchain:tx:${txHash}`;
-  if (!(await kvSetNx(usedKey, 60 * 60 * 24 * 30))) {
+  if (!(await kvSetNx(usedKey, RESERVE_SEC))) {
     return NextResponse.json({ error: "This payment was already redeemed (or is being redeemed) — you were not charged again." }, { status: 409 });
   }
 
@@ -249,6 +256,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
       );
     }
 
+    // Delivered: keep the hash spent for 30 days. If this write fails the short
+    // hold still blocks an immediate replay; the report itself is already paid.
+    await kvSet(usedKey, "1", USED_SEC).catch(() => {});
     await saveSample(service.id, data);
     await logUsage(
       service.id,

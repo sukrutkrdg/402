@@ -56,8 +56,9 @@ describe("stock-safe-swap price guard", () => {
 describe("stock-safe-swap transaction guard", () => {
   const good: LifiTx = {
     action: { fromToken: { address: USDC }, toToken: { address: NVDA }, fromAmount: "100000000", toAddress: TAKER },
-    estimate: { toAmount: "100000000", approvalAddress: LIFI_DIAMOND },
-    transactionRequest: { to: LIFI_DIAMOND, from: TAKER, chainId: 8453, value: "0x0", data: `0xdeadbeef${TAKER.slice(2).toLowerCase()}` },
+    estimate: { toAmount: "100000000", toAmountMin: "99500000", approvalAddress: LIFI_DIAMOND },
+    // selector, a transaction id word, the receiver word, the minimum-out word
+    transactionRequest: { to: LIFI_DIAMOND, from: TAKER, chainId: 8453, value: "0x0", data: `0xdeadbeef${"0".repeat(64)}${TAKER.slice(2).toLowerCase().padStart(64, "0")}${BigInt("99500000").toString(16).padStart(64, "0")}` },
   };
   const want = { sellToken: USDC, buyToken: NVDA, amountBaseUnits: "100000000", taker: TAKER };
   it("passes a clean LiFi transaction", () => {
@@ -73,6 +74,10 @@ describe("stock-safe-swap transaction guard", () => {
   it("refuses ETH value", () => bad((q) => ({ ...q, transactionRequest: { ...q.transactionRequest, value: "1" } }), /no ETH/));
   it("refuses a different amount", () => bad((q) => ({ ...q, action: { ...q.action, fromAmount: "100000001" } }), /exactly the amount/));
   it("refuses a different output token", () => bad((q) => ({ ...q, action: { ...q.action, toToken: { address: USDC } } }), /buys the token/));
+  it("refuses calldata that only contains the address inside another word", () =>
+    bad((q) => ({ ...q, transactionRequest: { ...q.transactionRequest, data: `0xdeadbeef${("ff" + TAKER.slice(2).toLowerCase()).padStart(64, "0")}${(99500000).toString(16).padStart(64, "0")}` } }), /pays out/));
+  it("refuses calldata without the quoted minimum", () =>
+    bad((q) => ({ ...q, estimate: { ...q.estimate, toAmountMin: "99500001" } }), /quoted minimum/));
   it("refuses another chain", () => bad((q) => ({ ...q, transactionRequest: { ...q.transactionRequest, chainId: 1 } }), /Base mainnet/));
 });
 
@@ -81,8 +86,8 @@ describe("stock-safe-swap paid with ETH", () => {
   const wei = "3000000000000000"; // 0.003 ETH
   const good: LifiTx = {
     action: { fromToken: { address: NATIVE_ }, toToken: { address: NVDA }, fromAmount: wei, toAddress: TAKER },
-    estimate: { toAmount: "3286109", approvalAddress: LIFI_DIAMOND },
-    transactionRequest: { to: LIFI_DIAMOND, from: TAKER, chainId: 8453, value: "0xaa87bee538000", data: `0xdeadbeef${TAKER.slice(2).toLowerCase()}` },
+    estimate: { toAmount: "3286109", toAmountMin: "3269678", approvalAddress: LIFI_DIAMOND },
+    transactionRequest: { to: LIFI_DIAMOND, from: TAKER, chainId: 8453, value: "0xaa87bee538000", data: `0xdeadbeef${"0".repeat(64)}${TAKER.slice(2).toLowerCase().padStart(64, "0")}${BigInt("3269678").toString(16).padStart(64, "0")}` },
   };
   const want = { sellToken: NATIVE_, buyToken: NVDA, amountBaseUnits: wei, taker: TAKER };
   it("passes when the transaction sends exactly the ETH sold", () => {

@@ -233,6 +233,22 @@ export function logNamesToken(log: { topics: readonly Hex[]; data: Hex }, token:
   return false;
 }
 
+// BaseStonk is asked about every token a safety call sees, and nearly all are
+// not BaseStonk launches: remember each answer per instance for 10 minutes
+// (in memory only — never KV). Errors are not cached.
+const BASESTONK_TTL_MS = 10 * 60_000;
+const BASESTONK_MAX = 2000;
+const baseStonkMemo = new Map<string, { at: number; v: LaunchpadOrigin | null }>();
+export async function baseStonkCached(token: Address, now = Date.now()): Promise<LaunchpadOrigin | null> {
+  const k = token.toLowerCase();
+  const hit = baseStonkMemo.get(k);
+  if (hit && now - hit.at < BASESTONK_TTL_MS) return hit.v;
+  const v = await fromBaseStonk(token);
+  if (baseStonkMemo.size >= BASESTONK_MAX) baseStonkMemo.delete(baseStonkMemo.keys().next().value!);
+  baseStonkMemo.set(k, { at: now, v });
+  return v;
+}
+
 async function fromBaseStonk(token: Address): Promise<LaunchpadOrigin | null> {
   const res = await fetch(`${BASESTONK_API}/${token.toLowerCase()}?chain=base`, { signal: AbortSignal.timeout(5000), headers: { accept: "application/json" } });
   if (!res.ok) return null;
@@ -277,7 +293,7 @@ export async function launchpadOrigin(address: string): Promise<LaunchpadOrigin 
   } catch {
     return null;
   }
-  const [registry, zora, baseStonk] = await Promise.allSettled([fromRegistrySuites(token), fromZora(token), fromBaseStonk(token)]);
+  const [registry, zora, baseStonk] = await Promise.allSettled([fromRegistrySuites(token), fromZora(token), baseStonkCached(token)]);
   for (const r of [registry, zora, baseStonk]) if (r.status === "fulfilled" && r.value) return r.value;
   return null;
 }

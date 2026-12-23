@@ -18,6 +18,7 @@ const SIG = `0x${"cd".repeat(65)}`;
 const h = vi.hoisted(() => ({
   verifyMessage: vi.fn(),
   kvDel: vi.fn(),
+  kvSet: vi.fn(async () => {}),
   handler: vi.fn(),
   txTo: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913" as string,
 }));
@@ -50,7 +51,7 @@ vi.mock("viem", async () => {
   };
 });
 vi.mock("@/lib/base-transport", () => ({ baseTransport: () => ({}) }));
-vi.mock("@/lib/kv", () => ({ kvSetNx: async () => true, kvDel: h.kvDel }));
+vi.mock("@/lib/kv", () => ({ kvSetNx: async () => true, kvDel: h.kvDel, kvSet: h.kvSet }));
 vi.mock("@/lib/rate-limit", () => ({ clientIp: () => "1.2.3.4", rateLimitKv: async () => ({ ok: true }) }));
 vi.mock("@/lib/usage", () => ({ logUsage: async () => {}, srcHash: (s: string) => s }));
 vi.mock("@/lib/sample-cache", () => ({ saveSample: async () => {} }));
@@ -97,6 +98,8 @@ describe("on-chain rail: only the payer may redeem", () => {
     h.verifyMessage.mockResolvedValue(true);
     const res = await call({ "x-payer-signature": SIG });
     expect(res.status).toBe(200);
+    // delivered: the short reservation is extended to 30 days
+    expect(h.kvSet).toHaveBeenCalledWith(expect.stringMatching(/^onchain:tx:/), "1", 60 * 60 * 24 * 30);
     expect(h.handler).toHaveBeenCalledTimes(1);
     expect(h.verifyMessage).toHaveBeenCalledWith({ address: PAYER, message: onchainRedeemMessage(TX), signature: SIG });
     expect(h.kvDel).not.toHaveBeenCalled();
