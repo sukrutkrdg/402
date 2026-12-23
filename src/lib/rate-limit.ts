@@ -7,7 +7,7 @@
  */
 
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { kvIncr, kvConfigured } from "./kv";
+import { kvIncr, kvConfigured, kvPipeline } from "./kv";
 
 const hits = new Map<string, number[]>();
 const blockedUntil = new Map<string, number>();
@@ -58,6 +58,41 @@ export async function rateLimitKv(
       if (blockedUntil.size > 5000) blockedUntil.clear();
     }
     return { ok: false, retryAfterMs };
+  }
+  return { ok: true, retryAfterMs: 0 };
+}
+
+/**
+ * A global cap (e.g. "the /swap page hands out N quotes a day") that costs KV
+ * one round trip per CAP_BATCH requests instead of one per request. Each
+ * instance counts locally and adds its count to the shared KV counter on its
+ * first request and then every CAP_BATCH, reading the global total back. The
+ * cap can overshoot by about CAP_BATCH per instance, which is fine for an
+ * upstream-cost cap; money and quota paths keep rateLimitKv.
+ * KV unreachable → the instance enforces the whole limit locally.
+ */
+const CAP_BATCH = 10;
+const caps = new Map<string, { bucket: number; pending: number; global: number }>();
+export async function globalCap(key: string, limit: number, windowSec: number): Promise<{ ok: boolean; retryAfterMs: number }> {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const bucket = Math.floor(nowSec / windowSec);
+  let s = caps.get(key);
+  if (!s || s.bucket !== bucket) {
+    s = { bucket, pending: 0, global: 0 };
+    caps.set(key, s);
+  }
+  const retryAfterMs = (windowSec - (nowSec % windowSec)) * 1000;
+  if (s.global + s.pending >= limit) return { ok: false, retryAfterMs };
+  s.pending += 1;
+  if (kvConfigured() && (s.pending >= CAP_BATCH || (s.global === 0 && s.pending === 1))) {
+    const k = `cap:${key}:${bucket}`;
+    const res = await kvPipeline([["INCRBY", k, s.pending], ["EXPIRE", k, windowSec]]);
+    const n = res?.[0];
+    if (typeof n === "number") {
+      s.global = n;
+      s.pending = 0;
+      if (n > limit) return { ok: false, retryAfterMs };
+    }
   }
   return { ok: true, retryAfterMs: 0 };
 }

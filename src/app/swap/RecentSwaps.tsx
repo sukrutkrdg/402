@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { pageVisible } from "./visible";
 
 /** Swaps started on this device (deposit addresses), so a finished one is never lost from view. */
 export const HISTORY_KEY = "x402-swap-history";
@@ -68,8 +69,8 @@ export default function RecentSwaps({ exclude }: { exclude?: string }) {
     };
     check();
     const id = setInterval(() => {
-      if (list.some((r) => r.status && !r.done && r.status !== "PENDING_DEPOSIT" && r.status !== "NOT_FOUND")) check();
-    }, 15_000);
+      if (pageVisible() && list.some((r) => r.status && !r.done && r.status !== "PENDING_DEPOSIT" && r.status !== "NOT_FOUND")) check();
+    }, 30_000);
     return () => {
       stop = true;
       clearInterval(id);

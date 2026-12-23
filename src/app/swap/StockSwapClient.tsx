@@ -15,6 +15,7 @@ import { erc20Abi, formatUnits, parseUnits } from "viem";
 import AmountPresets from "./AmountPresets";
 import { gasReserve } from "@/lib/amount-presets";
 import { Check, ChevronDown, ExternalLink, RefreshCw, ShieldCheck, TriangleAlert, Wallet } from "lucide-react";
+import { afterWhileVisible } from "./visible";
 
 const BASE_ID = 8453;
 const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" as const;
@@ -133,8 +134,7 @@ export default function StockSwapClient() {
   // A quote ages: refresh every 30s while it is on screen and nothing is in flight.
   useEffect(() => {
     if (!ans || ans.decision !== "GO" || busy) return;
-    const t = setTimeout(() => setNonce((n) => n + 1), 30000);
-    return () => clearTimeout(t);
+    return afterWhileVisible(30000, () => setNonce((n) => n + 1));
   }, [ans, busy]);
 
   async function run<T>(label: string, fn: () => Promise<T>): Promise<T | undefined> {

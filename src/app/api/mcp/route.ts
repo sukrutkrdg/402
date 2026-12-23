@@ -16,7 +16,7 @@ import { NextRequest } from "next/server";
 import { mcpToolList, visibleServices } from "@/lib/mcp-tools";
 import { getSiteUrl } from "@/lib/config";
 import { MCP_CHANNEL_HOST } from "@/lib/usage";
-import { rateLimitKv, clientIp, forwardedIpHeaders } from "@/lib/rate-limit";
+import { rateLimit, clientIp, forwardedIpHeaders } from "@/lib/rate-limit";
 import { nearCreditsOn } from "@/lib/near-funding";
 
 const MAX_BATCH = 20; // cap JSON-RPC batch fan-out so one POST can't amplify to N outbound calls
@@ -120,7 +120,7 @@ async function handle(rpc: RpcReq, creditToken: string, callerIp: string): Promi
 export async function POST(req: NextRequest) {
   // The endpoint is unauthenticated (a credit token is optional and per-caller), so
   // cap it per IP — without this a loop of tool-calls fans out to the gateway.
-  const rl = await rateLimitKv(`mcp:${clientIp(req)}`, 60, 60);
+  const rl = rateLimit(`mcp:${clientIp(req)}`, 60, 60_000);
   if (!rl.ok) {
     return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Too many requests — retry shortly" } }, { status: 429, headers: CORS });
   }

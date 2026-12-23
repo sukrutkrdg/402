@@ -13,7 +13,7 @@ import { guardedSwapOn, safeSwapOn, type SafeSwapChain } from "@/lib/safe-swap";
 import { ARB_SAFE } from "@/lib/arb-swap";
 import { EVM_CHAINS } from "@/lib/evm-chains";
 import { safeChainOf } from "@/lib/evm-swap";
-import { clientIp, rateLimitKv } from "@/lib/rate-limit";
+import { clientIp, rateLimit, globalCap } from "@/lib/rate-limit";
 import { PAGE_QUOTES_PER_DAY } from "@/lib/swap-page-tokens";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +36,7 @@ const errorResponse = (e: unknown) => {
 };
 
 export async function GET(req: NextRequest) {
-  const rl = await rateLimitKv(`swapbase:${clientIp(req)}`, 20, 60);
+  const rl = rateLimit(`swapbase:${clientIp(req)}`, 20, 60_000);
   if (!rl.ok) return NextResponse.json({ error: `Too many quotes — retry in ${Math.ceil(rl.retryAfterMs / 1000)}s` }, { status: 429 });
   const p = req.nextUrl.searchParams;
   const cfg = pageChain(p.get("chain") ?? "");
@@ -51,9 +51,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: `Pick a listed token or paste a ${cfg.chain.name} token address (0x…).` }, { status: 400 });
   }
   if (!(isMajor(cfg.chain, params.sell) && isMajor(cfg.chain, params.buy))) {
-    const ip = await rateLimitKv(`swapsafe:${clientIp(req)}`, 8, 60);
+    const ip = rateLimit(`swapsafe:${clientIp(req)}`, 8, 60_000);
     if (!ip.ok) return NextResponse.json({ error: `Too many checks — retry in ${Math.ceil(ip.retryAfterMs / 1000)}s` }, { status: 429 });
-    const all = await rateLimitKv("swapsafe:all", CUSTOM_PER_DAY, 86400);
+    const all = await globalCap("swapsafe:all", CUSTOM_PER_DAY, 86400);
     if (!all.ok) return NextResponse.json({ error: "The page has run today's token checks — try again tomorrow, or use the safe-swap API." }, { status: 429 });
     try {
       const r = (await safeSwapOn(cfg, params)) as unknown as { decision: string; reason: string; quote?: object; quotePreview?: object; verdict: unknown };
@@ -64,7 +64,7 @@ export async function GET(req: NextRequest) {
       return errorResponse(e);
     }
   }
-  const day = await rateLimitKv("swapbase:all", PAGE_QUOTES_PER_DAY, 86400);
+  const day = await globalCap("swapbase:all", PAGE_QUOTES_PER_DAY, 86400);
   if (!day.ok) return NextResponse.json({ error: "The page has handed out today's quotes — try again tomorrow, or use the paid API." }, { status: 429 });
   try {
     return NextResponse.json(await guardedSwapOn(cfg.chain, params));

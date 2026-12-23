@@ -10,7 +10,7 @@ import { crossAsset } from "@/lib/cross-chain-page";
 import { intentsTokens, parseUnits } from "@/lib/near-rpc";
 import { dryQuote, resolveAsset } from "@/lib/near-swap-quote";
 import { swapFee } from "@/lib/near-swap";
-import { clientIp, rateLimitKv } from "@/lib/rate-limit";
+import { clientIp, rateLimit, globalCap } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -27,9 +27,9 @@ export async function GET(req: NextRequest) {
   if (a.chain.key === b.chain.key && a.token.sym === b.token.sym) return NextResponse.json({ error: "Pick two different assets." }, { status: 400 });
   if (!/^\d*\.?\d+$/.test(amount) || Number(amount) <= 0) return NextResponse.json({ error: "Enter an amount." }, { status: 400 });
 
-  const rl = await rateLimitKv(`swapprev:${clientIp(req)}`, 30, 60);
+  const rl = rateLimit(`swapprev:${clientIp(req)}`, 30, 60_000);
   if (!rl.ok) return NextResponse.json({ error: "Too many price checks, slow down a moment." }, { status: 429, headers: { "retry-after": String(Math.ceil(rl.retryAfterMs / 1000)) } });
-  const day = await rateLimitKv("swapprev:all", PREVIEWS_PER_DAY, 86400);
+  const day = await globalCap("swapprev:all", PREVIEWS_PER_DAY, 86400);
   if (!day.ok) return NextResponse.json({ error: "Live prices are paused for today; you can still get a deposit address." }, { status: 429 });
 
   try {

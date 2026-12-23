@@ -23,6 +23,7 @@ import RecentSwaps, { remember } from "./RecentSwaps";
 import { useAccount, useBalance, useConnect, useDisconnect, useReadContract, useSendTransaction, useSwitchChain, useWriteContract } from "wagmi";
 import { CROSS_CHAINS, addressHint, addressProblem, crossAsset, crossParam, type CrossChain } from "@/lib/cross-chain-page";
 import { SWAP_CHAINS } from "../app/wagmi-config";
+import { pageVisible } from "./visible";
 
 interface Quote {
   /** When this page got the quote (ms); a quote restored from storage shows it. */
@@ -319,7 +320,7 @@ export default function SwapClient() {
       }
     };
     tick();
-    const id = setInterval(tick, 10_000);
+    const id = setInterval(() => pageVisible() && tick(), 15_000);
     return () => {
       stop = true;
       clearInterval(id);
