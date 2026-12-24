@@ -26,10 +26,15 @@ import { base } from "@account-kit/infra";
 import { x402Client, wrapFetchWithPayment } from "@x402/fetch";
 import { ExactEvmScheme } from "@x402/evm/exact/client";
 import { privateKeyToAccount } from "viem/accounts";
+import { createPublicClient, http as viemHttp, erc20Abi, formatUnits } from "viem";
+import { base as viemBase } from "viem/chains";
 
 const env = process.env;
 const ORIGIN = (env.X402_BAZAAR_ORIGIN || "https://402.com.tr").replace(/\/$/, "");
 const PRICE_USD = Number(env.ACP_PRICE_USD || "");
+const CALL_COST_USD = 0.03; // what one paid verdict call costs the payer wallet
+const LOW_USD = Number(env.PAYER_LOW_USD || "0.30"); // log a warning below this
+const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 
 /** chain name (as the buyer writes it) -> x402 Bazaar endpoint + query param. */
 export const CHAINS = {
@@ -84,6 +89,22 @@ async function main() {
   client.register("eip155:8453", new ExactEvmScheme(payer));
   const payingFetch = wrapFetchWithPayment(fetch, client);
 
+  // Payer balance: refuse new jobs we could not deliver, warn when low.
+  const chainClient = createPublicClient({ chain: viemBase, transport: viemHttp(env.BASE_RPC_URL || "https://mainnet.base.org") });
+  let payerUsd = Infinity;
+  const checkBalance = async () => {
+    try {
+      const raw = await chainClient.readContract({ address: USDC_BASE, abi: erc20Abi, functionName: "balanceOf", args: [payer.address] });
+      payerUsd = Number(formatUnits(raw, 6));
+      const flag = payerUsd < CALL_COST_USD ? " EMPTY: new jobs refused" : payerUsd < LOW_USD ? " LOW: top up the payer wallet" : "";
+      console.log(`[acp] ${new Date().toISOString()} payer balance ${payerUsd.toFixed(2)} USDC${flag}`);
+    } catch (e) {
+      console.error("[acp] balance check failed:", e instanceof Error ? e.message : e);
+    }
+  };
+  await checkBalance();
+  setInterval(checkBalance, 60 * 60 * 1000);
+
   const agent = await AcpAgent.create({
     evmProvider: await PrivyAlchemyEvmProviderAdapter.create({
       walletAddress: env.ACP_WALLET_ADDRESS,
@@ -109,6 +130,12 @@ async function main() {
         if (plan.error) {
           if (!told.has(key)) { told.add(key); await session.sendMessage(plan.error); }
           console.log(`[acp] job ${key}: refused (${plan.error})`);
+          return;
+        }
+        await checkBalance();
+        if (payerUsd < CALL_COST_USD) {
+          if (!told.has(key)) { told.add(key); await session.sendMessage("Temporarily unavailable, please try again later."); }
+          console.log(`[acp] job ${key}: refused, payer wallet empty`);
           return;
         }
         await session.setBudget(AssetToken.usdc(PRICE_USD, session.chainId));
