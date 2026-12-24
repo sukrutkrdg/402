@@ -8,6 +8,13 @@ World Chain.
 Built on `@virtuals-protocol/acp-node-v2` (the v1 `acp-node` package is
 deprecated). No LLM in the loop: the handler is plain code.
 
+## Offerings
+
+- **token_verdict** (`ACP_PRICE_USD`): requirement `{ "address": "0x…", "chain": "base" }`.
+- **safe_swap** (`ACP_SWAP_PRICE_USD`): requirement `{ "chain": "base", "sell": "USDC", "buy": "0x…", "amount": "10", "taker": "0xYourWallet" }`, optional `maxSlippageBps`, `maxTradeUsd`, `minVerdict` (SAFE or CAUTION). 13 EVM chains + Solana, no tokenized stocks. The deliverable is the safe-swap answer: **GO** with an unsigned transaction that pays out only to `taker`, or **STOP** with the rule that refused it. Non-custodial: the buyer signs with its own wallet; we never hold funds. Send the transaction within about a minute, or the minimum-out guard makes it revert (only gas is lost).
+
+The seller dispatches on the offering name (ACP sets `job.description` to it).
+
 ## How a job runs
 
 1. The buyer creates a job from our offering with a requirement
@@ -59,7 +66,9 @@ The same image runs on Railway, a VPS or a Vercel Daemon. Port `8080` answers
 | `ACP_WALLET_ID` | Signers tab |
 | `ACP_SIGNER_PRIVATE_KEY` | Signers tab, **+ Add Signer → Copy Key** |
 | `ACP_BUILDER_CODE` | Settings tab, optional |
-| `ACP_PRICE_USD` | budget we propose per job, in USDC |
+| `ACP_PRICE_USD` | token_verdict budget per job, in USDC |
+| `ACP_SWAP_PRICE_USD` | safe_swap budget per job, in USDC (empty = refused) |
+| `PAYER_LOW_USD` | low-balance warning threshold, default `0.30` |
 | `X402_PAYER_PRIVATE_KEY` | a **small, separate** Base wallet with a few USDC; pays `$0.03` per delivered verdict |
 | `X402_BAZAAR_ORIGIN` | default `https://402.com.tr` |
 | `PORT` | liveness port, default `8080` |
