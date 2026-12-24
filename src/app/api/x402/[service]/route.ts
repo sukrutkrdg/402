@@ -18,6 +18,7 @@ import { declareDiscoveryExtension } from "@x402/extensions/bazaar";
 import { getResourceServer, facilitatorSupportsSolana } from "@/lib/x402-server";
 import { getService } from "@/lib/services";
 import { NETWORK, ALL_NETWORKS, getConfig, getSiteUrl, SOLANA_NETWORK, getSolanaPayTo } from "@/lib/config";
+import { eurcAmount, eurcEnabled, eurUsdRate } from "@/lib/eurc-payment";
 import { isPolicySwapService, POLICY_REFUSED_SWAPS, POLICY_SAFE_SWAP_PATHS } from "@/lib/swap-services";
 import { consumeFree } from "@/lib/free-tier";
 import { toTeaser } from "@/lib/preview";
@@ -806,6 +807,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
   // confirms (exact, SOLANA_NETWORK). False unless the flag is on AND CDP lists it,
   // so a wrong string / unsupported facilitator can never throw Base's 402.
   const solanaOk = await facilitatorSupportsSolana();
+  const eurcPrice = eurcEnabled() ? eurcAmount(effectivePrice as string | number, await eurUsdRate()) : null;
 
   const routeConfig: RouteConfig = {
     // One entry per network we accept. x402 v2 lets the payer choose, so an
@@ -825,6 +827,9 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
       ...(solanaOk
         ? [{ scheme: "exact" as const, price: effectivePrice, network: SOLANA_NETWORK, payTo: getSolanaPayTo() }]
         : []),
+      // EURC on Base — prototype, OFF unless ACCEPT_EURC=1 (see eurc-payment.ts). Last, so a client
+      // that takes the first entry still pays USDC.
+      ...(eurcPrice ? [{ scheme: "exact" as const, price: eurcPrice, network: NETWORK, payTo: cfg.payTo }] : []),
     ],
     // Canonical resource URL: keeps discovery/Bazaar indexing on the real domain
     // even when the route is reached via the vercel.app host (Cloudflare bypass).
