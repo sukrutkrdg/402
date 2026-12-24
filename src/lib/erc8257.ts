@@ -67,7 +67,7 @@ export function toolManifest(slug: string, origin: string, creator: string): Rec
   return {
     type: ERC8257_TYPE,
     name: clip(`x402 Bazaar — ${s.name}`, 128),
-    description: clip(`${s.tagline} ${s.description}`, 500),
+    description: clip(s.description, 500),
     endpoint: `${origin}/api/x402/${s.id}`,
     inputs: { type: "object", properties, ...(required.length ? { required } : {}) },
     outputs: { type: "object" },
