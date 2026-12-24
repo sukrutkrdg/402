@@ -14,6 +14,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { decodeFunctionData } from "viem";
+import { OUR_DATA_SUFFIX } from "@/lib/builder-suffix";
 import { kvIncr } from "@/lib/kv";
 import { clientIp, rateLimitKv } from "@/lib/rate-limit";
 
@@ -67,7 +68,10 @@ const APPROVE_SELECTOR = "0x095ea7b3";
 
 /** True iff `data` is exactly approve(spender, 0). */
 function isZeroApprove(data: string): boolean {
-  const d = (data || "").toLowerCase();
+  // Our own Builder Code suffix (WalletProtect revokes carry it) is not part of the call.
+  let d = (data || "").toLowerCase();
+  const sfx = OUR_DATA_SUFFIX.slice(2).toLowerCase();
+  if (d.endsWith(sfx)) d = d.slice(0, d.length - sfx.length);
   if (!d.startsWith(APPROVE_SELECTOR)) return false;
   const body = d.slice(10); // strip selector
   if (body.length !== 128) return false; // must be exactly (address, uint256)

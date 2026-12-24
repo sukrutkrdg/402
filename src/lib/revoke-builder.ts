@@ -11,6 +11,7 @@
 
 import "server-only";
 import { createPublicClient, http, getAddress, encodeFunctionData, formatUnits } from "viem";
+import { withBuilderCode } from "./builder-attribution";
 import { base } from "viem/chains";
 import { getConfig } from "./config";
 import { baseTransport } from "./base-transport";
@@ -56,7 +57,8 @@ export async function revokeBuilder(params: Record<string, string>) {
 
   // The deliverable: calldata for approve(spender, 0). Deterministic — works
   // even if every RPC read below fails.
-  const data = encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [spender, 0n] });
+  // With our Builder Code (ERC-8021): the call itself is unchanged, the suffix only attributes it.
+  const data = withBuilderCode(encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [spender, 0n] }));
 
   const client = createPublicClient({ chain: base, transport: baseTransport(8000) });
 

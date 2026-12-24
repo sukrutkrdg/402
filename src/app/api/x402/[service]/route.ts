@@ -833,6 +833,8 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
     mimeType: "application/json",
     serviceName: service.name,
     tags: tagsFor(service),
+    // PNG (the Bazaar catalogue ignores SVG): shown by Coinbase Wallet MCP, AgentCore and agentic.market.
+    iconUrl: `${(process.env.NEXT_PUBLIC_SITE_URL || "https://402.com.tr").replace(/\/$/, "")}/icon`,
     extensions: {
       // Builder Code → lands in settlement calldata as `a`.
       [BUILDER_CODE]: declareBuilderCodeExtension(cfg.appBuilderCode),

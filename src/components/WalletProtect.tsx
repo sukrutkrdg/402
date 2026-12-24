@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { OUR_DATA_SUFFIX } from "@/lib/builder-suffix";
 import { AlertTriangle, Check, HelpCircle, ShieldCheck, Snowflake, Zap } from "lucide-react";
 import { useAccount, useSendTransaction, useSwitchChain } from "wagmi";
 import { useX402Pay, PICK_WALLET } from "@/lib/x402-wallet";
@@ -49,8 +50,9 @@ const short = (a?: string | null) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : 
  * time. Revoke is a real approve(spender, 0) transaction from the connected
  * wallet (needs a little ETH for gas on Base); the scan is the x402 micro-payment.
  */
+// approve(spender, 0) with our Builder Code appended; /api/paymaster strips it before its strict check.
 const approveZeroData = (spender: string) =>
-  ("0x095ea7b3" + spender.slice(2).toLowerCase().padStart(64, "0") + "0".repeat(64)) as `0x${string}`;
+  ("0x095ea7b3" + spender.slice(2).toLowerCase().padStart(64, "0") + "0".repeat(64) + OUR_DATA_SUFFIX.slice(2)) as `0x${string}`;
 
 export default function WalletProtect() {
   const { address, isConnected, connector } = useAccount();

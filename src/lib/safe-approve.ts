@@ -19,6 +19,7 @@
 
 import "server-only";
 import { createPublicClient, getAddress, encodeFunctionData, parseUnits, formatUnits, type Address } from "viem";
+import { withBuilderCode } from "./builder-attribution";
 import { base } from "viem/chains";
 import { baseTransport } from "./base-transport";
 
@@ -92,8 +93,9 @@ export async function safeApprove(params: Record<string, string>) {
     }
   }
 
-  const approveData = encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [spender, amountUnits] });
-  const revokeData = encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [spender, 0n] });
+  // With our Builder Code (ERC-8021): the calls are unchanged, the suffix only attributes them.
+  const approveData = withBuilderCode(encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [spender, amountUnits] }));
+  const revokeData = withBuilderCode(encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [spender, 0n] }));
   const approveTx = { chainId: 8453, to: token, data: approveData, value: "0" };
   const revokeTx = { chainId: 8453, to: token, data: revokeData, value: "0" };
 
