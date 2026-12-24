@@ -12,6 +12,8 @@ import { timed, errorStatus } from "@/lib/health";
 import { timingSafeEqual, createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { withX402, type RouteConfig } from "@x402/next";
+import { decodePaymentResponseHeader } from "@x402/core/http";
+import { recordSettlement } from "@/lib/settlement-log";
 import { signResponse } from "@/lib/response-signature";
 import { BUILDER_CODE, declareBuilderCodeExtension } from "@x402/extensions/builder-code";
 import { declareDiscoveryExtension } from "@x402/extensions/bazaar";
@@ -896,6 +898,29 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
       throw err;
     }
     if (replayKey && res.status >= 400) await kvDel(replayKey).catch(() => {});
+    // Who bought what: the settlement header names the tx and the payer; we add the service.
+    if (hasPayment && res.status < 400) {
+      const settleHeader = res.headers.get("payment-response") || res.headers.get("x-payment-response");
+      if (settleHeader) {
+        try {
+          const s = decodePaymentResponseHeader(settleHeader);
+          if (s.success && s.transaction) {
+            await recordSettlement({
+              at: new Date().toISOString(),
+              service: service.id,
+              serviceName: service.name,
+              price: charged.price ?? service.price,
+              payer: String(s.payer || ""),
+              tx: s.transaction,
+              network: String(s.network || ""),
+              rail: "x402",
+            });
+          }
+        } catch {
+          /* an undecodable header costs a stats row, never the response */
+        }
+      }
+    }
     if (mint.pending) await settleCreditPurchase(mint.pending, res.status < 400);
     if (couponHeld.key && res.status >= 400) await kvSet(couponHeld.key, "1", 3600).catch(() => {});
     // Telemetry: a 402 means the caller was shown the price and (usually) walked

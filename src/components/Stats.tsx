@@ -201,6 +201,20 @@ interface Payers {
   note?: string;
 }
 
+interface SettlementRow {
+  at: string;
+  service: string;
+  serviceName: string;
+  price: string;
+  payer: string;
+  tx: string;
+  network: string;
+  rail: "x402" | "onchain";
+  ours: boolean;
+  txUrl: string;
+  payerUrl: string | null;
+}
+
 function timeAgo(t: number): string {
   const s = Math.max(0, Math.floor((Date.now() - t) / 1000));
   if (s < 60) return `${s}s ago`;
@@ -224,6 +238,18 @@ export default function Stats() {
   const [payers, setPayers] = useState<Payers | null>(null);
   const [payersLoading, setPayersLoading] = useState(false);
   const [openWallet, setOpenWallet] = useState<string | null>(null);
+  // Who bought what: settlement log with on-chain proof links.
+  const [settled, setSettled] = useState<SettlementRow[] | null>(null);
+  const [settledOursHidden, setSettledOursHidden] = useState(true);
+
+  async function loadSettled(tok: string) {
+    try {
+      const r = await fetch(`/api/settlements?limit=300`, { headers: { "x-stats-token": tok } });
+      setSettled(r.ok ? ((await r.json()) as { settlements: SettlementRow[] }).settlements : null);
+    } catch {
+      setSettled(null);
+    }
+  }
 
   async function loadPayers(date: string, tok: string) {
     setPayersLoading(true);
@@ -268,6 +294,7 @@ export default function Stats() {
         /* ignore */
       }
       loadPayers(payersDate, tok);
+      loadSettled(tok);
       try {
         localStorage.setItem("x402_stats_token", tok);
       } catch {
@@ -529,6 +556,60 @@ export default function Stats() {
             ))}
           </div>
         )}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Who bought what — on-chain proofs</h2>
+          <label className="flex items-center gap-2 text-xs text-gray-400">
+            <input type="checkbox" checked={settledOursHidden} onChange={(e) => setSettledOursHidden(e.target.checked)} />
+            hide our own wallets
+          </label>
+        </div>
+        <p className="text-xs text-gray-500">
+          Every settled payment since 24 Dec 2026: the paying wallet, the service it bought and the settlement transaction. Click a
+          transaction to check it on the explorer.
+        </p>
+        {settled === null && <div className="card px-4 py-6 text-center text-sm text-gray-500">Loading…</div>}
+        {settled && (() => {
+          const rows = settled.filter((s) => !(settledOursHidden && s.ours));
+          if (!rows.length) return <div className="card px-4 py-6 text-center text-sm text-gray-500">No settlements recorded yet.</div>;
+          return (
+            <div className="card overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="text-gray-400">
+                  <tr>
+                    <th className="px-3 py-2">When</th>
+                    <th className="px-3 py-2">Wallet</th>
+                    <th className="px-3 py-2">Service</th>
+                    <th className="px-3 py-2 text-right">Paid</th>
+                    <th className="px-3 py-2">Chain</th>
+                    <th className="px-3 py-2">Proof (tx)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-base-line/60">
+                  {rows.map((s) => (
+                    <tr key={s.tx}>
+                      <td className="whitespace-nowrap px-3 py-2 text-gray-400" title={s.at}>{timeAgo(Date.parse(s.at))}</td>
+                      <td className="px-3 py-2 font-mono">
+                        {s.payerUrl ? (
+                          <a className="text-sky-400 hover:underline" href={s.payerUrl} target="_blank" rel="noreferrer">{short(s.payer)}</a>
+                        ) : "—"}
+                        {s.ours && <span className="ml-1 text-[10px] text-amber-300/70">ours</span>}
+                      </td>
+                      <td className="px-3 py-2">{s.serviceName || s.service}{s.rail === "onchain" && <span className="ml-1 text-[10px] text-gray-500">on-chain rail</span>}</td>
+                      <td className="px-3 py-2 text-right font-mono text-emerald-300">{s.price}</td>
+                      <td className="px-3 py-2">{s.network.startsWith("solana:") ? "Solana" : "Base"}</td>
+                      <td className="px-3 py-2 font-mono">
+                        <a className="text-sky-400 hover:underline" href={s.txUrl} target="_blank" rel="noreferrer">{s.tx.slice(0, 14)}…</a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        })()}
       </section>
 
       <section className="flex flex-col gap-3">
