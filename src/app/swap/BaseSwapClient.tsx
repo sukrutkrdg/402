@@ -13,6 +13,7 @@ import { useAccount, useBalance, useConnect, useDisconnect, useReadContract, use
 import { erc20Abi, formatUnits, parseUnits } from "viem";
 import { ArrowDown, Check, ChevronDown, ExternalLink, RefreshCw, Search, Settings2, ShieldCheck, TriangleAlert, Wallet, X } from "lucide-react";
 import { BASE_PAGE_TOKENS, BASE_PAGE_TOKEN_INFO } from "@/lib/swap-page-tokens";
+import { OUR_DATA_SUFFIX } from "@/lib/builder-suffix";
 import { gasReserve } from "@/lib/amount-presets";
 import AmountPresets from "./AmountPresets";
 import { afterWhileVisible } from "./visible";
@@ -345,6 +346,8 @@ export default function BaseSwapClient({ net = BASE_NET }: { net?: PageNet }) {
         functionName: "approve",
         args: [quote.needsApproval.spender as `0x${string}`, BigInt(quote.sell.amountBaseUnits)],
         chainId: net.id,
+        // Builder Code on the approval too (Base: "every transaction your app sends").
+        dataSuffix: OUR_DATA_SUFFIX,
       });
       setBusy("Waiting for the approval to confirm…");
       const ar = await client?.waitForTransactionReceipt({ hash, timeout: 600_000 });

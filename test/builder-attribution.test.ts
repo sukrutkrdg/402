@@ -35,3 +35,12 @@ describe("builder attribution on swap calldata", () => {
     expect(guard).toMatch(/lcxCalldataProblem\(stripBuilderCode\(q\.transaction\.data\)/);
   });
 });
+
+import { OUR_DATA_SUFFIX, erc8021Suffix } from "@/lib/builder-suffix";
+
+describe("client-side Builder Code suffix (approvals, revokes)", () => {
+  it("matches the server suffix and the reference implementation", () => {
+    expect(erc8021Suffix("bc_pa0gqlv1")).toBe(builderSuffix("bc_pa0gqlv1"));
+    expect(OUR_DATA_SUFFIX).toBe(Attribution.toDataSuffix({ codes: ["bc_pa0gqlv1"] }));
+  });
+});

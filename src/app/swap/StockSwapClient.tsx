@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { OUR_DATA_SUFFIX } from "@/lib/builder-suffix";
 import { useAccount, useBalance, useConnect, useDisconnect, useReadContract, useSendTransaction, useSwitchChain, useWriteContract, usePublicClient } from "wagmi";
 import { erc20Abi, formatUnits, parseUnits } from "viem";
 import AmountPresets from "./AmountPresets";
@@ -179,6 +180,7 @@ export default function StockSwapClient() {
         functionName: "approve",
         args: [ans.needsApproval.spender as `0x${string}`, BigInt(ans.needsApproval.amountBaseUnits)],
         chainId: BASE_ID,
+        dataSuffix: OUR_DATA_SUFFIX,
       });
       setBusy("Waiting for the approval to confirm…");
       const ar = await client?.waitForTransactionReceipt({ hash, timeout: 600_000 });
