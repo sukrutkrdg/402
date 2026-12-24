@@ -25,6 +25,9 @@ const QUOTE_FROM = "0x000000000000000000000000000000000000dEaD"; // quotes only;
 
 export type QuoteDecision = "OK" | "CAUTION" | "STOP";
 
+/** Tokenized stocks whose underlying has no public listing (pre-IPO): priced by Coinbase's NAV only. */
+export const NOT_LISTED = new Set(["ANT"]);
+
 /** Pure: the decision for a deviation from the reference. A frozen reference (US
  *  market shut) legitimately drifts, so it gets wider bands. */
 export function quoteDecision(devBps: number, referenceFrozen: boolean): { decision: QuoteDecision; okBps: number; stopBps: number } {
@@ -35,6 +38,41 @@ export function quoteDecision(devBps: number, referenceFrozen: boolean): { decis
   const d = Math.abs(devBps);
   const decision: QuoteDecision = d <= okBps ? "OK" : d <= stopBps ? "CAUTION" : "STOP";
   return { decision, okBps, stopBps };
+}
+
+/**
+ * Pure: is the reference price live, or frozen by a corporate action? Base's B20 guide: while a
+ * split or dividend is processed, mint/redeem pause and the Chainlink NAV feed freezes at its last
+ * value while transfers continue, and integrators must "never settle against a frozen feed". The
+ * market-hours freeze (nights, weekends) is expected and handled by the wider band; this one is not.
+ * STOP when: the issuer reports paused features, the reference is older than its 24 h heartbeat
+ * during an open session, or a corporate action is announced and the reference has not moved
+ * for over 6 h of an open session (the freeze that precedes it).
+ */
+export const CORPORATE_ACTION_STALE_HOURS = 6;
+export function corporateActionCheck(fair: {
+  session?: string;
+  referenceFrozen?: boolean;
+  referenceStale?: boolean;
+  reference?: { ageHours?: number } | null;
+  pausedFeatures?: readonly string[];
+  pendingCorporateAction?: { description?: string } | null;
+}): { rule: string; ok: boolean; detail: string } {
+  const paused = fair.pausedFeatures ?? [];
+  const age = fair.reference?.ageHours ?? null;
+  const open = !fair.referenceFrozen;
+  const pending = fair.pendingCorporateAction ?? null;
+  const problems: string[] = [];
+  if (paused.length) problems.push(`issuer has paused ${paused.join(", ")} (corporate-action window: the reference feed is frozen)`);
+  if (fair.referenceStale) problems.push(`reference is ${age} h old during an open session (24 h heartbeat missed)`);
+  if (pending && open && age !== null && age > CORPORATE_ACTION_STALE_HOURS) {
+    problems.push(`${pending.description ?? "a corporate action"} is announced and the reference has not moved for ${age} h of an open session`);
+  }
+  return {
+    rule: "reference not frozen by a corporate action",
+    ok: problems.length === 0,
+    detail: problems.length ? `${problems.join("; ")}. Base's B20 guide: never settle against a frozen feed. Retry after it resumes.` : pending ? `live (${pending.description ?? "a corporate action"} announced, reference still moving)` : "live",
+  };
 }
 
 interface LifiQuote {
@@ -77,7 +115,8 @@ export async function stockReference(symbol: string) {
   // No Chainlink feed or NAV (common for thinly traded stocks): fall back to the
   // listed share's last price times the token's multiplier.
   let reference: { source: string; price: number; updatedAt?: string; ageHours?: number; feed?: string } | null = fair.reference ?? null;
-  if (!reference) {
+  // A pre-IPO token (ANTc) has no listed share: a "last price" for its ticker would be some other security.
+  if (!reference && !NOT_LISTED.has(fair.ticker.toUpperCase())) {
     const last = await realStockPrice(fair.ticker);
     if (last) reference = { source: "market_last_price", price: last * (fair.multiplier ?? 1) };
   }
@@ -103,7 +142,11 @@ export async function stockQuoteCheck(params: Record<string, string>) {
 
   const effectivePriceUsd = amountUsd / route.out;
   const devBps = Math.round((effectivePriceUsd / ref - 1) * 10_000);
-  const { decision, okBps, stopBps } = quoteDecision(devBps, fair.referenceFrozen);
+  const banded = quoteDecision(devBps, fair.referenceFrozen);
+  const { okBps, stopBps } = banded;
+  // A reference frozen by a corporate action cannot price the route: STOP whatever the gap.
+  const freeze = corporateActionCheck(fair);
+  const decision: QuoteDecision = freeze.ok ? banded.decision : "STOP";
   const pct = (Math.abs(devBps) / 100).toFixed(2);
   const above = devBps >= 0 ? "above" : "below";
 
@@ -112,8 +155,9 @@ export async function stockQuoteCheck(params: Record<string, string>) {
     warnings.push(`Paused on this stock: ${fair.pausedFeatures.join(", ")}.`);
   }
 
-  const reason =
-    decision === "OK"
+  const reason = !freeze.ok
+    ? `Reference frozen: ${freeze.detail}`
+    : decision === "OK"
       ? `Effective price $${effectivePriceUsd.toFixed(4)} is ${pct}% ${above} the reference $${ref.toFixed(4)}: within ${okBps / 100}%.`
       : decision === "CAUTION"
         ? `Effective price $${effectivePriceUsd.toFixed(4)} is ${pct}% ${above} the reference $${ref.toFixed(4)}. Try a smaller size or another route.`
@@ -140,6 +184,7 @@ export async function stockQuoteCheck(params: Record<string, string>) {
     decision,
     reason,
     thresholds: { okBps, stopBps },
+    referenceCheck: freeze,
     warnings,
     next: "Before buying, also run pre-trade-gate on this address (with wallet=) for transfer policy and wallet eligibility.",
     note: "Compares a route's buy quote with the stock's reference price (Chainlink, else Coinbase NAV, else the listed share's last price times the multiplier). Fees are inside the quote. Read-only: no transaction is returned and nothing is traded. Not financial advice.",

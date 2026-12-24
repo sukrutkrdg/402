@@ -31,7 +31,7 @@ import { withBuilderCode } from "./builder-attribution";
 import { stockLiquidityFor } from "./stock-liquidity-map";
 import { preTradeGate } from "./gate";
 import { findStockBySymbol, type TokenizedStock } from "./tokenized-stocks";
-import { quoteDecision, stockReference } from "./stock-quote-check";
+import { corporateActionCheck, quoteDecision, stockReference } from "./stock-quote-check";
 
 const USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
 /** LiFi's address for the chain's native coin (ETH on Base). */
@@ -305,6 +305,7 @@ export async function stockSafeSwap(params: Record<string, string>) {
     detail: gate.decision === "GO" ? gate.recommendation ?? "GO" : `${gate.decision}: ${(gate.receipt?.observedRisks ?? []).join("; ") || gate.recommendation || "not GO"}`,
   });
   checks.push({ rule: "a reference price exists", ok: ref !== null, detail: reference ? `${reference.source} $${reference.price}` : "no Chainlink feed, NAV or market price" });
+  checks.push(corporateActionCheck(fair));
   if (maxTradeUsd !== null) {
     checks.push({ rule: `trade at most $${maxTradeUsd}`, ok: usdGuess !== null && usdGuess <= maxTradeUsd, detail: usdGuess === null ? "trade size unknown" : `~$${usdGuess.toFixed(2)}` });
   }

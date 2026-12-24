@@ -82,6 +82,8 @@ export const TOKENIZED_STOCKS: readonly TokenizedStock[] = [
   { sym: "AMCc", ticker: "AMC", name: "AMC Entertainment Holdings, Inc.", token: "0xb200000000000000000000cd7e6b8042cb7c2bb5" },
   { sym: "AMDc", ticker: "AMD", name: "Advanced Micro Devices, Inc.", token: "0xb2000000000000000000000d8ce462e99ee7a47b" },
   { sym: "AMZNc", ticker: "AMZN", name: "Amazon.com Inc.", token: "0xb200000000000000000000d9192b6b456483c2e8" },
+  // Pre-IPO: no listed share, so its only reference is Coinbase's NAV (see NOT_LISTED).
+  { sym: "ANTc", ticker: "ANT", name: "Anthropic, PBC", token: "0xb20000000000000000000016e38fd364d271ba28" },
   { sym: "APPc", ticker: "APP", name: "AppLovin Corporation", token: "0xb20000000000000000000006f910a0e7bbd3c168" },
   { sym: "ARMc", ticker: "ARM", name: "Arm Holdings plc", token: "0xb20000000000000000000026215d755356e5043f" },
   { sym: "ASTSc", ticker: "ASTS", name: "AST SpaceMobile, Inc.", token: "0xb200000000000000000000b1a29cf17a1819288a" },

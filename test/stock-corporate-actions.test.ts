@@ -98,3 +98,28 @@ describe("live roster", () => {
     expect(merged).toEqual([NVDA, MU]);
   });
 });
+
+describe("UIMultiplierUpdated (the current event per Base's B20 guide)", () => {
+  it("an un-suffixed announcement in a UIMultiplierUpdated tx is applied", () => {
+    const acts = foldActions(
+      [
+        { address: MU.token, event_name: "UIMultiplierUpdated", parameters: { oldMultiplier: "1000000000000000000", newMultiplier: "1003000000000000000", effectiveAtTimestamp: "0" }, transaction_hash: "0xc", block_timestamp: "2026-12-20T00:00:00Z" },
+        { address: MU.token, event_name: "Announcement", parameters: { id: "y", description: "Cash Dividend" }, transaction_hash: "0xc", block_timestamp: "2026-12-20T00:00:00Z" },
+      ],
+      byAddr,
+    );
+    expect(acts[0].status).toBe("applied");
+    expect(acts[0].multiplierAfter).toBeCloseTo(1.003, 9);
+  });
+  it("a cancelled update in the same tx did not apply", () => {
+    const acts = foldActions(
+      [
+        { address: MU.token, event_name: "UIMultiplierUpdated", parameters: { newMultiplier: "1003000000000000000" }, transaction_hash: "0xd", block_timestamp: "2026-12-20T00:00:00Z" },
+        { address: MU.token, event_name: "UIMultiplierUpdateCancelled", parameters: {}, transaction_hash: "0xd", block_timestamp: "2026-12-20T00:00:00Z" },
+        { address: MU.token, event_name: "Announcement", parameters: { id: "z", description: "Cash Dividend" }, transaction_hash: "0xd", block_timestamp: "2026-12-20T00:00:00Z" },
+      ],
+      byAddr,
+    );
+    expect(acts[0].status).toBe("announced");
+  });
+});
