@@ -70,6 +70,7 @@ import { walletNetworth, walletNfts, walletPortfolio } from "../alchemy";
 import { walletSummary } from "../wallet-history";
 import { tokenTransfers, walletActivity } from "../covalent";
 import { tokenApprovals } from "../approvals";
+import { stableSwap } from "../stable-swap";
 import { baseBlock, baseNonce, baseReceipt, baseTx, contractInfo, tokenBalance, tokenSupply } from "../primitives";
 
 export const ONCHAIN_SERVICES: ServiceDef[] = [
@@ -726,6 +727,26 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
         { name: "slippage", label: "Slippage in bps (optional, default 100)", placeholder: "100" },
       ],
       handler: safeSwap,
+    },
+  {
+      id: "stable-swap",
+      name: "Stable Swap (guarded)",
+      tagline: "Stablecoin to stablecoin, or USD to EUR, with both pegs and the spread checked first",
+      description:
+        "A guarded stablecoin-to-stablecoin or FX swap on Base (USDC, USDT, DAI, USDbC, USDS, USDe, EURC) or Solana (USDC, USDT, PYUSD, USDG, EURC). Refuses a leg that has lost its peg, runs safe-swap's verdict, policy and transaction guard, then holds the route's worst fill to the fair rate (1:1, or the ECB rate for USD/EUR) within maxSpreadBps. GO = ready-to-sign tx; STOP = the failed rule. We never hold funds. Not financial advice.",
+      price: "$0.04",
+      icon: "💱",
+      category: "Onchain",
+      params: [
+        { name: "sell", label: "Stablecoin you sell", placeholder: "USDC", required: true },
+        { name: "buy", label: "Stablecoin you buy", placeholder: "EURC", required: true },
+        { name: "amount", label: "Amount you sell", placeholder: "100", required: true },
+        { name: "taker", label: "Your wallet (signs the swap)", placeholder: "0x… or Solana address", required: true },
+        { name: "chain", label: "base or solana (default base)", placeholder: "base" },
+        { name: "maxSpreadBps", label: "Largest worst-fill spread vs the fair rate, bps (default 100; 200 for USD/EUR)", placeholder: "100" },
+        { name: "maxTradeUsd", label: "Largest trade in USD (optional)", placeholder: "500" },
+      ],
+      handler: stableSwap,
     },
   {
       id: "bridge-route",

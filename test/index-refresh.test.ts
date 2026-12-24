@@ -143,8 +143,9 @@ describe("index refresh spends inside a ceiling", () => {
     // $9.76 since 2026-12-23 with stock-liquidity-map ($0.02) and incentive-check ($0.01).
     // $9.83 since 2026-12-24 with Robinhood Chain rh-token-verdict ($0.03) + rh-safe-swap ($0.04).
     // .86 since 2026-12-24 with sol-stablecoin-accept-check ($0.03); stablecoin-peg cut to $0.003.
+    // $9.90 since 2026-12-24 with stable-swap ($0.04).
     // Raise it only for a listed service, never to absorb drift.
-    expect(total / 100, `worst-case cycle is ${(total / 100).toFixed(2)}`).toBeLessThan(9.89);
+    expect(total / 100, `worst-case cycle is ${(total / 100).toFixed(2)}`).toBeLessThan(9.93);
     // And the daily cap must be able to clear that inside one 21-day cycle, or
     // the refresh silently falls behind the window it exists to stay inside.
     const capCents = Number(cron.match(/MAX_SPEND_CENTS = (\d+)/)?.[1]);
