@@ -21,7 +21,7 @@ import { NETWORK, ALL_NETWORKS, getConfig, getSiteUrl, SOLANA_NETWORK, getSolana
 import { eurcAmount, eurcEnabled, eurUsdRate } from "@/lib/eurc-payment";
 import { isPolicySwapService, POLICY_REFUSED_SWAPS, POLICY_SAFE_SWAP_PATHS } from "@/lib/swap-services";
 import { consumeFree } from "@/lib/free-tier";
-import { toTeaser } from "@/lib/preview";
+import { refusalView, toTeaser } from "@/lib/preview";
 import { clientIp, rateLimit, rateLimitKv } from "@/lib/rate-limit";
 import { logUsage, srcHash } from "@/lib/usage";
 import { kvGet, kvSet, kvDel, kvIncrBy, kvSetNx, kvSetNxResult, kvEval, kvConfigured } from "@/lib/kv";
@@ -450,7 +450,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
       return handlerErrorResponse(outcome.error, service.id);
     }
     const data: unknown = outcome.data;
-    await saveSample(service.id, data);
+    if (!isRefundable(data)) await saveSample(service.id, data);
     const ip = clientIp(req);
     await attachRetention(service.id, data, srcHash(ip));
     await logUsage(service.id, true, srcHash(ip), req.headers.get("user-agent") || "", req.headers.get("referer") || "", false, false, false, srcHash(`credit:${creditToken}`));
@@ -465,7 +465,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
       withRelated({
         service: service.id,
         builderCode: cfg.appBuilderCode,
-        data,
+        data: refunded ? refusalView(data) : data,
         paidVia: refunded ? "credits-refunded" : "credits",
         // What we actually took, not what the price string says. They differ for
         // sub-cent services, and the buyer should see that rather than discover it.
@@ -664,7 +664,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
           {
             service: service.id,
             builderCode: cfg.appBuilderCode,
-            data,
+            data: refusalView(data),
             paidVia: "not-settled",
             chargedUsd: 0,
             refunded: true,

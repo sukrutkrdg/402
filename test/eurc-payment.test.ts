@@ -18,3 +18,18 @@ describe("EURC payment prototype", () => {
     expect(eurcAmount("free", 1.07)).toBeNull();
   });
 });
+
+describe("EURC rate guard (audit 2026-12-24)", () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
+  const feed = (usd: unknown) => vi.fn(async () => new Response(JSON.stringify({ rates: { USD: usd } })));
+  it("ignores an implausible EUR/USD", async () => {
+    vi.stubGlobal("fetch", feed(0.6));
+    const { eurUsdRate } = await import("@/lib/eurc-payment");
+    expect(await eurUsdRate()).toBeNull();
+  });
+  it("accepts a plausible one", async () => {
+    vi.stubGlobal("fetch", feed(1.08));
+    const { eurUsdRate } = await import("@/lib/eurc-payment");
+    expect(await eurUsdRate()).toBe(1.08);
+  });
+});

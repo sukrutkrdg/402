@@ -25,7 +25,10 @@ export async function eurUsdRate(): Promise<number | null> {
     const r = await fetch("https://api.frankfurter.app/latest?from=EUR&to=USD", { signal: AbortSignal.timeout(4000) });
     const j = (await r.json()) as { rates?: { USD?: number } };
     const v = j.rates?.USD;
-    if (typeof v === "number" && v > 0.5 && v < 2) {
+    // Plausible EUR/USD only, and no jump of more than 5% from the last good rate:
+    // a bad feed value would otherwise misprice every EURC payment for an hour (audit 2026-12-24).
+    const prev = rate?.eurUsd;
+    if (typeof v === "number" && v > 0.9 && v < 1.4 && (prev === undefined || Math.abs(v / prev - 1) <= 0.05)) {
       rate = { at: Date.now(), eurUsd: v };
       return v;
     }

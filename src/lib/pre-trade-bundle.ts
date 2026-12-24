@@ -505,6 +505,10 @@ export async function preTradeBundle(params: Record<string, string>) {
   }
 
   const degraded = gatingUnverified.length > 0;
+  // A STOP stands on a confirmed terminal flag whatever else failed, so it is a
+  // complete answer and billed. Only a read that could not decide (HOLD/UNKNOWN
+  // from unverified checks) is a refusal, refunded and served without the answer.
+  const refundable = degraded && decision !== "STOP";
   const missing = unverified.map((u) => u.check);
   // taker is part of the receipt's identity: a GO carrying a ready-to-sign swap
   // must not hash identically to the same read without one, or a caller deduping
@@ -535,9 +539,9 @@ export async function preTradeBundle(params: Record<string, string>) {
       ...decisionReceipt({
         endpoint: ENDPOINT,
         params: receiptParams,
-        degraded,
+        degraded: refundable,
         missing,
-        ...(degraded
+        ...(refundable
           ? {
               refusalReason: "gating_check_unverified",
               confidenceBasis: `not every gating check could be verified (${gatingUnverified.map((u) => u.check).join(", ")}) — partial read, not billed`,

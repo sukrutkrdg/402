@@ -71,3 +71,15 @@ export function toTeaser(data: unknown): Record<string, unknown> {
   if (withheld) out.verdictLocked = true;
   return out;
 }
+
+/**
+ * What a refusal (a refundable, unbilled answer) may carry: its receipt, which
+ * says which input could not be read, and the teaser. Never the full data: a
+ * refusal is served without a settled payment, so the full body would be the
+ * paid answer for free, and an unsettled payment can be presented again
+ * (audit 2026-12-24).
+ */
+export function refusalView(data: unknown): Record<string, unknown> {
+  const receipt = (data as { receipt?: unknown } | null)?.receipt;
+  return { ...toTeaser(data), ...(receipt !== undefined ? { receipt } : {}), withheld: "refusal: the full answer is only delivered on a billed call" };
+}

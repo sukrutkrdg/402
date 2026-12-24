@@ -23,6 +23,7 @@ import { BASE_CHAIN, baseSwap, baseSwapFee, swapOn, type SwapChain } from "./bas
 import { lcxCalldataProblem, slippageFloor } from "./base-swap-lcx";
 import { tokenVerdict } from "./token-verdict";
 import { priceImpactCheck } from "./market-price-check";
+import { assertNoStockToken } from "./stock-token-guard";
 
 type Verdict = "SAFE" | "CAUTION" | "AVOID" | "UNKNOWN";
 const RANK: Record<Verdict, number> = { SAFE: 3, CAUTION: 2, UNKNOWN: 1, AVOID: 0 };
@@ -362,6 +363,8 @@ async function usdValueOfSale(cfg: SafeSwapChain, sell: string, amount: string, 
  * No verdict or owner policy here: that is what safe-swap adds.
  */
 export async function guardedSwapOn(chain: SwapChain, params: Record<string, string>) {
+  // Tokenized stocks only through stock-safe-swap (eligibility, geo, reference price, corporate actions).
+  await assertNoStockToken(chain.key, params.sell || "", params.buy || "");
   const raw = await swapOn(chain, params);
   const quote = raw as unknown as Quote;
   const taker = (params.taker || "").trim();
@@ -399,6 +402,8 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
   if (!sell || !buy) throw new Error(`sell and buy are required: a symbol (${chain.examples}) or a ${chain.name} 0x… address`);
   if (!/^\d*\.?\d+$/.test(amount) || Number(amount) <= 0) throw new Error("amount must be a positive number of the sell token, e.g. 100");
   if (!/^0x[0-9a-fA-F]{40}$/.test(taker)) throw new Error("taker is required: the 0x… wallet that will sign and send the swap");
+  // Tokenized stocks only through stock-safe-swap (eligibility, geo, reference price, corporate actions).
+  await assertNoStockToken(chain.key, sell, buy);
 
   // The caller's policy. Defaults: refuse AVOID and UNKNOWN, no size cap beyond ours.
   const minVerdict = parseVerdict(params.minVerdict, "CAUTION");
@@ -531,7 +536,8 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
     chainId: chain.key,
     weth: wrappedNativeAddress(chain),
     sell: { address: quote.sell.address, amount: quote.sell.amount },
-    buy: { address: quote.buy.address, amount: quote.buy.amount },
+    // The worst fill the route allows (its minimum), not the estimate (audit 2026-12-24).
+    buy: { address: quote.buy.address, amount: quote.buy.minAmount ?? quote.buy.amount },
     maxLossPct: maxMarketLossPct,
     usdStables: Object.entries(chain.majors)
       .filter(([sym]) => cfg.usdStables.has(sym.toUpperCase()))

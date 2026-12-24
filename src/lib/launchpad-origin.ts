@@ -243,7 +243,18 @@ export async function baseStonkCached(token: Address, now = Date.now()): Promise
   const k = token.toLowerCase();
   const hit = baseStonkMemo.get(k);
   if (hit && now - hit.at < BASESTONK_TTL_MS) return hit.v;
-  const v = await fromBaseStonk(token);
+  // One overall limit (API 5 s + receipt read up to 8 s could add 13 s to every verdict):
+  // past 6 s this is "not shown to be a BaseStonk launch", and that is not cached (audit 2026-12-24).
+  const TIMEOUT = Symbol("timeout");
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const raced = await Promise.race([
+    fromBaseStonk(token),
+    new Promise<typeof TIMEOUT>((resolve) => {
+      timer = setTimeout(() => resolve(TIMEOUT), 6000);
+    }),
+  ]).finally(() => clearTimeout(timer));
+  if (raced === TIMEOUT) return null;
+  const v = raced;
   if (baseStonkMemo.size >= BASESTONK_MAX) baseStonkMemo.delete(baseStonkMemo.keys().next().value!);
   baseStonkMemo.set(k, { at: now, v });
   return v;
@@ -263,6 +274,14 @@ async function fromBaseStonk(token: Address): Promise<LaunchpadOrigin | null> {
   const launchers = new Set(BASESTONK_LAUNCHERS.map((a) => a.toLowerCase()));
   const log = receipt.logs.find((l) => launchers.has(l.address.toLowerCase()) && logNamesToken(l, token));
   if (!log) return null;
+  // And the token was born in that tx: its own mint (Transfer from 0x0). A launcher event
+  // that merely mentions an older token (a buy, a fee claim) is not a launch (audit 2026-12-24).
+  const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+  const ZERO_WORD = "0x" + "0".repeat(64);
+  const minted = receipt.logs.some(
+    (l) => l.address.toLowerCase() === token.toLowerCase() && l.topics[0]?.toLowerCase() === TRANSFER && l.topics[1]?.toLowerCase() === ZERO_WORD,
+  );
+  if (!minted) return null;
 
   const bps = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 10_000 ? v / 100 : null);
   const buyTaxPct = bps(row.buyTaxBps ?? row.taxBps);

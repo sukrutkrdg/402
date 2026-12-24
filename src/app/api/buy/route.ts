@@ -16,7 +16,7 @@ import { getPayingFetch } from "@/lib/x402-client";
 import { getService } from "@/lib/services";
 import { tierPrice } from "@/lib/credits";
 import { recordPayment } from "@/lib/store";
-import { getConfig } from "@/lib/config";
+import { getConfig, getSiteUrl } from "@/lib/config";
 import { rateLimitKv, clientIp } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -105,7 +105,8 @@ export async function POST(req: NextRequest) {
   // Log the real settled price so payment records / revenue estimates aren't wrong.
   const settledPrice = service.id === "buy-credits" ? tierPrice(body.params?.tier || "") : service.price;
 
-  const origin = new URL(req.url).origin;
+  // Our own origin from config, never the request Host header (audit 2026-12-24).
+  const origin = getSiteUrl();
   const target = new URL(`/api/x402/${service.id}`, origin);
   for (const p of service.params) {
     const v = body.params?.[p.name];

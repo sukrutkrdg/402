@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { eligibilityChecks, priceCheck, guardLifiTransaction, LIFI_DIAMOND, type LifiTx } from "@/lib/stock-safe-swap";
+import { readFileSync } from "node:fs";
+import { eligibilityChecks, priceCheck, guardLifiTransaction, decodeLifiSwap, LIFI_DIAMOND, type LifiTx } from "@/lib/stock-safe-swap";
 import { paramsFrom } from "@/lib/effective-price";
 
 const TAKER = "0xAbCdEf0000000000000000000000000000001234";
@@ -22,6 +23,18 @@ describe("stock-safe-swap eligibility", () => {
     expect(eligibilityChecks("1", "UA", "UA-14")[2].ok).toBe(false);
     expect(eligibilityChecks("1", "UA", "30").every((c) => c.ok)).toBe(true);
     expect(eligibilityChecks("1", "TR").every((c) => c.ok)).toBe(true);
+  });
+  it("fails closed when the country or the Ukrainian region is unknown (audit 2026-12-24)", () => {
+    // Tor (T1), XX and a missing header all reach here as "".
+    expect(eligibilityChecks("1", "")[1].ok).toBe(false);
+    expect(eligibilityChecks("1", undefined)[1].ok).toBe(false);
+    expect(eligibilityChecks("1", "UA")[2].ok).toBe(false);
+    expect(eligibilityChecks("1", "UA", "")[2].ok).toBe(false);
+  });
+  it("reads Cloudflare's region header behind the proxy, Vercel's elsewhere", async () => {
+    const { clientRegion } = await import("@/lib/rate-limit");
+    const direct = new Request("https://402-eight.vercel.app/x", { headers: { "x-vercel-ip-country-region": "43" } });
+    expect(clientRegion(direct)).toBe("43");
   });
   it("the request country cannot be set from the query", () => {
     const service = { id: "stock-safe-swap", requestCountry: true, params: [{ name: "sell" }] } as never;
@@ -60,12 +73,27 @@ describe("stock-safe-swap price guard", () => {
   });
 });
 
+import { encodeFunctionData, parseAbi } from "viem";
+
+// Real LiFi calldata (GenericSwapFacetV3), so the guard decodes it as in production.
+const LIFI_ABI = parseAbi([
+  "struct SwapData { address callTo; address approveTo; address sendingAssetId; address receivingAssetId; uint256 fromAmount; bytes callData; bool requiresDeposit; }",
+  "function swapTokensSingleV3ERC20ToERC20(bytes32, string, string, address, uint256, SwapData)",
+  "function swapTokensSingleV3NativeToERC20(bytes32, string, string, address, uint256, SwapData)",
+]);
+const lifiData = (fn: "swapTokensSingleV3ERC20ToERC20" | "swapTokensSingleV3NativeToERC20", receiver: string, min: string, sending: string, receiving: string, amount: string) =>
+  encodeFunctionData({
+    abi: LIFI_ABI,
+    functionName: fn,
+    args: [("0x" + "00".repeat(32)) as `0x${string}`, "x402", "", receiver.toLowerCase() as `0x${string}`, BigInt(min), { callTo: "0x1111111111111111111111111111111111111111", approveTo: "0x1111111111111111111111111111111111111111", sendingAssetId: sending.toLowerCase() as `0x${string}`, receivingAssetId: receiving.toLowerCase() as `0x${string}`, fromAmount: BigInt(amount), callData: "0x", requiresDeposit: true }],
+  });
+
 describe("stock-safe-swap transaction guard", () => {
   const good: LifiTx = {
     action: { fromToken: { address: USDC }, toToken: { address: NVDA }, fromAmount: "100000000", toAddress: TAKER },
     estimate: { toAmount: "100000000", toAmountMin: "99500000", approvalAddress: LIFI_DIAMOND },
     // selector, a transaction id word, the receiver word, the minimum-out word
-    transactionRequest: { to: LIFI_DIAMOND, from: TAKER, chainId: 8453, value: "0x0", data: `0xdeadbeef${"0".repeat(64)}${TAKER.slice(2).toLowerCase().padStart(64, "0")}${BigInt("99500000").toString(16).padStart(64, "0")}` },
+    transactionRequest: { to: LIFI_DIAMOND, from: TAKER, chainId: 8453, value: "0x0", data: lifiData("swapTokensSingleV3ERC20ToERC20", TAKER, "99500000", USDC, NVDA, "100000000") },
   };
   const want = { sellToken: USDC, buyToken: NVDA, amountBaseUnits: "100000000", taker: TAKER };
   it("passes a clean LiFi transaction", () => {
@@ -94,7 +122,7 @@ describe("stock-safe-swap paid with ETH", () => {
   const good: LifiTx = {
     action: { fromToken: { address: NATIVE_ }, toToken: { address: NVDA }, fromAmount: wei, toAddress: TAKER },
     estimate: { toAmount: "3286109", toAmountMin: "3269678", approvalAddress: LIFI_DIAMOND },
-    transactionRequest: { to: LIFI_DIAMOND, from: TAKER, chainId: 8453, value: "0xaa87bee538000", data: `0xdeadbeef${"0".repeat(64)}${TAKER.slice(2).toLowerCase().padStart(64, "0")}${BigInt("3269678").toString(16).padStart(64, "0")}` },
+    transactionRequest: { to: LIFI_DIAMOND, from: TAKER, chainId: 8453, value: "0xaa87bee538000", data: lifiData("swapTokensSingleV3NativeToERC20", TAKER, "3269678", NATIVE_, NVDA, wei) },
   };
   const want = { sellToken: NATIVE_, buyToken: NVDA, amountBaseUnits: wei, taker: TAKER };
   it("passes when the transaction sends exactly the ETH sold", () => {
@@ -131,5 +159,37 @@ describe("stock-safe-swap caller limits (on the worst fill)", () => {
     const sell = { side: "sell" as const, usdc: 99, shares: 0.5, sharesMin: null, usdcMin: 98, reference: 200, limitPrice: 195, maxPremiumBps: null };
     expect(limitChecks(sell)[0].ok).toBe(true); // worst $196
     expect(limitChecks({ ...sell, limitPrice: 197 })[0].ok).toBe(false);
+  });
+});
+
+describe("stock-safe-swap decodes LiFi calldata (audit 2026-12-24)", () => {
+  // A real li.quest quote, 24 Dec 2026: 5 USDC → AAPLc on Base, taker vitalik.eth.
+  const real = JSON.parse(readFileSync(new URL("./fixtures/lifi-quote-usdc-aaplc-2026-12-24.json", import.meta.url), "utf8")) as LifiTx;
+  const want = {
+    sellToken: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    buyToken: "0xb200000000000000000000c2e324d24d7eecd1fb",
+    amountBaseUnits: "5000000",
+    taker: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+  };
+  it("passes a real LiFi quote", () => {
+    const failed = guardLifiTransaction(real, want).filter((c) => !c.ok);
+    expect(failed).toEqual([]);
+    const d = decodeLifiSwap(real.transactionRequest!.data);
+    expect(d?.receiver).toBe(want.taker.toLowerCase());
+  });
+  it("refuses a different receiver encoded in the calldata, even if the taker word appears elsewhere", () => {
+    const data = real.transactionRequest!.data!;
+    const body = data.slice(10);
+    const evil = "0x" + data.slice(2, 10) + body.slice(0, 192) + "000000000000000000000000" + "11".repeat(20) + body.slice(256);
+    const bad = guardLifiTransaction({ ...real, transactionRequest: { ...real.transactionRequest, data: evil } }, want);
+    expect(bad.find((c) => c.rule === "decoded receiver is your wallet")?.ok).toBe(false);
+  });
+  it("refuses calldata it cannot decode", () => {
+    const bad = guardLifiTransaction({ ...real, transactionRequest: { ...real.transactionRequest, data: "0xdeadbeef" + "00".repeat(64) } }, want);
+    expect(bad.find((c) => c.rule === "calldata decodes as a LiFi same-chain swap")?.ok).toBe(false);
+  });
+  it("refuses a selling amount above the one asked", () => {
+    const bad = guardLifiTransaction(real, { ...want, amountBaseUnits: "4000000" });
+    expect(bad.find((c) => c.rule.startsWith("decoded swap sells exactly"))?.ok).toBe(false);
   });
 });
