@@ -77,3 +77,20 @@ describe("priceImpactCheck", () => {
     expect(f).not.toHaveBeenCalled();
   });
 });
+
+describe("priceImpactCheck with usdStables", () => {
+  it("prices a chain's USD stable at $1 when its deepest pool is broken (Linea USDC = $2.63, 2026-12-24)", async () => {
+    const LUSDC = "0x176211869ca2b568f2a7d4ee941e073a821ee1ff";
+    const LUSDT = "0xa219439258ca9da29e9cc4ce5596924745e12b93";
+    const WBTC = "0x3aab2285ddcddad8edf438c1bab47e1a9d05a9b4";
+    stubPairs([
+      { chainId: "linea", baseToken: { address: LUSDC }, quoteToken: { address: LUSDT }, priceUsd: "2.63", priceNative: "2.63", liquidity: { usd: 344_000 } },
+      { chainId: "linea", baseToken: { address: WBTC }, quoteToken: { address: WETH }, priceUsd: "45857", priceNative: "29.9", liquidity: { usd: 24_000 } },
+    ]);
+    const args = { chainId: "linea", weth: WETH, maxLossPct: 10, sell: { address: LUSDC, amount: "10" }, buy: { address: WBTC, amount: "0.000209" } };
+    expect((await priceImpactCheck(args)).ok).toBe(false); // the old behaviour: -63%
+    const c = await priceImpactCheck({ ...args, usdStables: [LUSDC, LUSDT] });
+    expect(c.ok).toBe(true);
+    expect(c.detail).toContain("$10.00 in");
+  });
+});
