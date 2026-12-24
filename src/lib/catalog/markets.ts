@@ -129,7 +129,7 @@ export const MARKETS_SERVICES: ServiceDef[] = [
       name: "Stock Safe Swap",
       tagline: "Buy or sell a Coinbase tokenized stock with every check first, then a guarded transaction",
       description:
-        "Check, then trade a Coinbase tokenized stock or iShares ETF (NVDAc, IVVc…) on Base, paying USDC or ETH. Needs notUsPerson=1 (not offered to US persons; US requests refused). Stock checks must be GO, the route's price must sit within 1% of the reference (Chainlink/NAV) and its minimum inside the stop band, and the transaction is guarded: LiFi Diamond, payout to you, exact amount. GO = ready-to-sign tx; STOP = the failed rule. We never hold funds. Not financial advice.",
+        "Check, then trade a Coinbase tokenized stock or ETF (NVDAc, IVVc…) on Base, paying USDC or ETH. Needs notUsPerson=1 (US persons refused). Stock checks must be GO, the price within 1% of the reference (Chainlink/NAV), the worst fill inside the stop band or your limitPrice / maxPremiumBps, and no corporate-action freeze. Guarded tx: LiFi Diamond, payout to you, exact amount. GO = ready-to-sign tx; STOP = the failed rule. We never hold funds. Not financial advice.",
       price: "$0.05",
       icon: "📈",
       category: "Markets",
@@ -142,6 +142,8 @@ export const MARKETS_SERVICES: ServiceDef[] = [
         { name: "notUsPerson", label: "1 = I am not a US person (required)", placeholder: "1", required: true },
         { name: "maxTradeUsd", label: "Largest trade in USD (optional)", placeholder: "500" },
         { name: "slippage", label: "Slippage in bps (optional, default 50, max 300)", placeholder: "50" },
+        { name: "limitPrice", label: "Limit in USD per share (optional): most a buy pays, least a sell gets, on the worst fill", placeholder: "180" },
+        { name: "maxPremiumBps", label: "Most the worst fill may sit against the reference, bps (optional, 0–500)", placeholder: "50" },
       ],
       handler: stockSafeSwap,
     },

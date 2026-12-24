@@ -98,6 +98,47 @@ export function eligibilityChecks(notUsPerson: string | undefined, requestCountr
   ];
 }
 
+/**
+ * Pure: the caller's own limits, checked on the worst fill the route can be held to (its minimum
+ * output), not only on the estimate. limitPrice is USD per share: the most a buy may pay, the least
+ * a sell may receive. maxPremiumBps tightens the default band: the most the worst fill may sit
+ * against the caller, versus the reference.
+ */
+export function limitChecks(opts: {
+  side: "buy" | "sell";
+  usdc: number;
+  shares: number;
+  sharesMin: number | null;
+  usdcMin: number | null;
+  reference: number;
+  limitPrice: number | null;
+  maxPremiumBps: number | null;
+}): Check[] {
+  const { side, usdc, shares, reference, limitPrice, maxPremiumBps } = opts;
+  if (limitPrice === null && maxPremiumBps === null) return [];
+  const worst =
+    side === "buy"
+      ? opts.sharesMin && opts.sharesMin > 0 ? usdc / opts.sharesMin : usdc / shares
+      : opts.usdcMin && opts.usdcMin > 0 ? opts.usdcMin / shares : usdc / shares;
+  const out: Check[] = [];
+  if (limitPrice !== null) {
+    out.push({
+      rule: side === "buy" ? `pay at most ${limitPrice} per share` : `receive at least ${limitPrice} per share`,
+      ok: side === "buy" ? worst <= limitPrice : worst >= limitPrice,
+      detail: `worst fill ${worst.toFixed(4)} per share`,
+    });
+  }
+  if (maxPremiumBps !== null) {
+    const bps = Math.round((side === "buy" ? worst / reference - 1 : reference / worst - 1) * 10_000);
+    out.push({
+      rule: `worst fill at most ${(maxPremiumBps / 100).toFixed(2)}% against the reference`,
+      ok: bps <= maxPremiumBps,
+      detail: `worst fill ${bps >= 0 ? "+" : ""}${(bps / 100).toFixed(2)}% against you vs reference ${reference.toFixed(4)}`,
+    });
+  }
+  return out;
+}
+
 /** Pure: is the route's price sane against the reference? Buys pay USDC per share; sells receive it. */
 export function priceCheck(opts: {
   side: "buy" | "sell";
@@ -263,6 +304,10 @@ export async function stockSafeSwap(params: Record<string, string>) {
   const stockAddr = stock.token.toLowerCase();
   const maxTradeUsd = params.maxTradeUsd ? Number(params.maxTradeUsd) : null;
   if (maxTradeUsd !== null && !(maxTradeUsd > 0)) throw new Error("maxTradeUsd must be a positive number");
+  const limitPrice = params.limitPrice ? Number(params.limitPrice) : null;
+  if (limitPrice !== null && !(limitPrice > 0)) throw new Error("limitPrice is USD per share and must be positive — not charged");
+  const maxPremiumBps = params.maxPremiumBps ? Number(params.maxPremiumBps) : null;
+  if (maxPremiumBps !== null && (!Number.isInteger(maxPremiumBps) || maxPremiumBps < 0 || maxPremiumBps > 500)) throw new Error("maxPremiumBps is in bps: 0–500 — not charged");
   const slippageBps = params.slippage ? Number(params.slippage) : 50;
   if (!Number.isInteger(slippageBps) || slippageBps <= 0 || slippageBps > 300) throw new Error("slippage is in bps: 1–300 (default 50)");
   const sellToken = side === "buy" ? payToken : stockAddr;
@@ -326,6 +371,18 @@ export async function stockSafeSwap(params: Record<string, string>) {
     referenceFrozen: fair.referenceFrozen,
   });
   checks.push(price.check, price.worst);
+  checks.push(
+    ...limitChecks({
+      side,
+      usdc: side === "buy" ? payUsd! : out,
+      shares: side === "buy" ? out : Number(amount),
+      sharesMin: side === "buy" ? outMin : null,
+      usdcMin: side === "sell" ? outMin : null,
+      reference: ref!,
+      limitPrice,
+      maxPremiumBps,
+    }),
+  );
   checks.push(...guardLifiTransaction(q, { sellToken, buyToken, amountBaseUnits, taker }));
   const quote = {
     router: `lifi:${q.tool ?? "?"}`,

@@ -105,3 +105,24 @@ describe("stock-safe-swap paid with ETH", () => {
     expect(priceCheck({ reference: 128, referenceFrozen: false, side: "buy", usdc: 0.003 * 1469, shares: 0.03286109, sharesMin: 0.0327, usdcMin: null }).worst.ok).toBe(false);
   });
 });
+
+import { limitChecks } from "@/lib/stock-safe-swap";
+
+describe("stock-safe-swap caller limits (on the worst fill)", () => {
+  const buy = { side: "buy" as const, usdc: 100, shares: 0.5, sharesMin: 0.49, usdcMin: null, reference: 200, limitPrice: null, maxPremiumBps: null };
+  it("no limits, no checks", () => expect(limitChecks(buy)).toEqual([]));
+  it("a buy limit is judged on the minimum shares, not the estimate", () => {
+    // estimate $200/share, worst $204.08/share
+    expect(limitChecks({ ...buy, limitPrice: 205 })[0].ok).toBe(true);
+    expect(limitChecks({ ...buy, limitPrice: 202 })[0].ok).toBe(false);
+  });
+  it("maxPremiumBps caps the worst fill against the reference", () => {
+    expect(limitChecks({ ...buy, maxPremiumBps: 250 })[0].ok).toBe(true); // +2.04%
+    expect(limitChecks({ ...buy, maxPremiumBps: 100 })[0].ok).toBe(false);
+  });
+  it("a sell limit is a floor on the minimum USDC", () => {
+    const sell = { side: "sell" as const, usdc: 99, shares: 0.5, sharesMin: null, usdcMin: 98, reference: 200, limitPrice: 195, maxPremiumBps: null };
+    expect(limitChecks(sell)[0].ok).toBe(true); // worst $196
+    expect(limitChecks({ ...sell, limitPrice: 197 })[0].ok).toBe(false);
+  });
+});
