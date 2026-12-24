@@ -533,6 +533,9 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
     sell: { address: quote.sell.address, amount: quote.sell.amount },
     buy: { address: quote.buy.address, amount: quote.buy.amount },
     maxLossPct: maxMarketLossPct,
+    usdStables: Object.entries(chain.majors)
+      .filter(([sym]) => cfg.usdStables.has(sym.toUpperCase()))
+      .map(([, m]) => m.address),
   });
   checks.push(market);
   if (!market.ok) {

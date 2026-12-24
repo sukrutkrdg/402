@@ -77,6 +77,13 @@ export async function priceImpactCheck(args: {
   sell: { address: string; amount: string };
   buy: { address: string; amount: string | null };
   maxLossPct: number;
+  /**
+   * The chain's USD stablecoins, priced at $1. One broken pool can misprice a
+   * stable: on 2026-12-24 Linea's deepest USDC pair (USDC/USDT, $344K) read
+   * USDC = $2.63, so a fair 10 USDC -> WBTC swap showed -63% and was refused.
+   * A stable that has really depegged only makes this check stricter.
+   */
+  usdStables?: string[];
 }): Promise<ImpactCheck> {
   const rule = `price within ${args.maxLossPct}% of the market (independent of the router)`;
   const norm = (a: string) => (a.toLowerCase() === NATIVE ? args.weth.toLowerCase() : a.toLowerCase());
@@ -87,9 +94,10 @@ export async function priceImpactCheck(args: {
   if (!(sellAmt > 0) || !(buyAmt > 0)) return { rule, ok: true, detail: "not checked: the quote has no amounts to compare" };
   if (sellAddr === buyAddr) return { rule, ok: true, detail: "not checked: wrap/unwrap" };
 
-  const prices = await dexUsdPrices(args.chainId, [sellAddr, buyAddr]);
-  const pIn = prices.get(sellAddr);
-  const pOut = prices.get(buyAddr);
+  const stables = new Set((args.usdStables ?? []).map((a) => a.toLowerCase()));
+  const prices = await dexUsdPrices(args.chainId, [sellAddr, buyAddr].filter((a) => !stables.has(a)));
+  const pIn = stables.has(sellAddr) ? 1 : prices.get(sellAddr);
+  const pOut = stables.has(buyAddr) ? 1 : prices.get(buyAddr);
   if (!pIn || !pOut) {
     return { rule, ok: true, detail: "not checked: no market price with enough liquidity for one side (the verdict judges liquidity)" };
   }
