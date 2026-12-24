@@ -1,6 +1,7 @@
 import type { ServiceDef } from "./types";
 import { solTokenVerdict } from "../sol-token-verdict";
 import { solSafeSwap } from "../sol-safe-swap";
+import { solStablecoinAcceptCheck } from "../sol-stablecoin-accept-check";
 import {
   solPreTradeGate,
   solTokenRisk,
@@ -43,6 +44,24 @@ export const SOLANA_SERVICES: ServiceDef[] = [
       { name: "slippage", label: "Slippage in bps (optional, default 100)", placeholder: "100" },
     ],
     handler: solSafeSwap,
+  },
+  {
+    id: "sol-stablecoin-accept-check",
+    name: "Solana Stablecoin Payment Accept Check",
+    tagline: "Before you count a Solana stablecoin payment as received: ACCEPT / REVIEW / REJECT",
+    description:
+      "One call before accepting a stablecoin payment on Solana: is the mint the issuer's real USDC / USDT / PYUSD / USDG / EURC or a lookalike, has the issuer frozen the payer's token account, is the payer on OFAC's Solana list, is the peg intact, and with tx= did the transfer land from this payer to your wallet for the amount, finalized. ACCEPT, REVIEW or REJECT with each check. The Solana twin of stablecoin-accept-check. Not legal advice.",
+    price: "$0.03",
+    icon: "🧾",
+    category: "Solana",
+    params: [
+      { name: "from", label: "Payer Solana address", placeholder: "e.g. 9WzDXwBb…AWWM", required: true },
+      { name: "token", label: "USDC, USDT, PYUSD, USDG, EURC or mint (default USDC)", placeholder: "USDC" },
+      { name: "tx", label: "Payment transaction signature (optional)", placeholder: "" },
+      { name: "to", label: "Your receiving Solana address (optional)", placeholder: "" },
+      { name: "amount", label: "Expected amount (optional)", placeholder: "2500" },
+    ],
+    handler: solStablecoinAcceptCheck,
   },
   {
     id: "sol-token-verdict",
