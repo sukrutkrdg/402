@@ -53,7 +53,8 @@ test("swap: no stock swaps, 14 chains", () => {
 test("offering dispatch", () => {
   assert.equal(offeringOf("safe_swap"), "safe_swap");
   assert.equal(offeringOf("token_verdict"), "token_verdict");
-  assert.equal(offeringOf(undefined), "token_verdict");
+  assert.equal(offeringOf(undefined), null);
+  assert.equal(offeringOf("generateMeme"), null);
 });
 
 import { planSimple, offeringSpec, SIMPLE } from "./seller.mjs";

@@ -36,6 +36,9 @@ const SWAP_PRICE_USD = Number(env.ACP_SWAP_PRICE_USD || ""); // safe_swap budget
 const CALL_COST_USD = 0.15; // the most one paid call costs the payer wallet (portfolio-scan $0.15)
 const LOW_USD = Number(env.PAYER_LOW_USD || "0.30"); // log a warning below this
 const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+const ACP_CORE_BASE = "0x238E541BfefD82238730D00a2208E5497F1832E0"; // ACP v2 core on Base
+const GET_JOB_ABI = [{ inputs: [{ name: "jobId", type: "uint256" }], name: "getJob", stateMutability: "view", type: "function",
+  outputs: [{ name: "", type: "tuple", components: [{ name: "client", type: "address" }, { name: "status", type: "uint8" }, { name: "provider", type: "address" }, { name: "expiredAt", type: "uint48" }, { name: "evaluator", type: "address" }, { name: "hook", type: "address" }, { name: "budget", type: "uint256" }, { name: "description", type: "string" }] }] }];
 
 /** chain name (as the buyer writes it) -> x402 Bazaar endpoint + query param. */
 export const CHAINS = {
@@ -145,8 +148,7 @@ export function planSimple(kind, req, origin = ORIGIN) {
 export function offeringOf(name) {
   const n = String(name || "").trim().toLowerCase();
   if (n === "token_verdict" || n === "safe_swap" || SIMPLE[n]) return n;
-  if (n.includes("swap")) return "safe_swap";
-  return "token_verdict";
+  return null; // unknown offering: refuse rather than run the wrong service
 }
 
 /** Price and planner for an offering. */
@@ -201,6 +203,7 @@ async function main() {
 
   const busy = new Set(); // job keys being handled right now (no double budget/submit)
   const told = new Set(); // jobs we already sent an error message to
+  const offeringName = new Map(); // job key -> offering name (read once)
 
   agent.on("entry", async (session) => {
     if (!session.roles.includes("provider")) return;
@@ -209,7 +212,22 @@ async function main() {
     busy.add(key);
     try {
       const req = requirementOf(session);
-      const kind = offeringOf(session.job?.description);
+      // The offering name is the job's on-chain description; the off-chain job record can leave it null.
+      if (!offeringName.has(key)) {
+        let name = session.job?.description;
+        if (!name) {
+          try {
+            const j = await chainClient.readContract({ address: ACP_CORE_BASE, abi: GET_JOB_ABI, functionName: "getJob", args: [BigInt(session.jobId)] });
+            name = j.description;
+          } catch (e) {
+            console.error(`[acp] job ${key}: could not read the offering name:`, e instanceof Error ? e.message : e);
+            return; // never guess the offering: a wrong one would charge for the wrong service
+          }
+        }
+        offeringName.set(key, name || "");
+      }
+      const kind = offeringOf(offeringName.get(key));
+      if (!kind) { console.error(`[acp] job ${key}: unknown offering "${offeringName.get(key)}", skipped`); return; }
       const spec = offeringSpec(kind);
       const plan4 = spec.plan;
       const price = spec.price;
