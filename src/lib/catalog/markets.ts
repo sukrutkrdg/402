@@ -191,12 +191,13 @@ export const MARKETS_SERVICES: ServiceDef[] = [
       name: "Stablecoin Peg Monitor",
       tagline: "Are the dollars you're holding still worth a dollar?",
       description:
-        "Live DEX price vs the $1.00 peg for major USD-pegged stablecoins on Base (USDC, USDT, DAI, USDbC). A depeg is silent — balanceOf doesn't change, only what it's worth does — so an agent parked in stables reprices everything off a stale $1. Reports per-coin deviation in basis points and a healthy/watch/depeg status, worst-case across the set. A feed outage reads as 'unknown', never a healthy peg. Pass symbol= for one coin. Not financial advice.",
-      price: "$0.01",
+        "Live deepest-pool DEX price vs the peg for 11 stablecoins on Base (USDC, USDT, DAI, USDbC, USDS, USDe, EURC vs the euro) and Solana (USDC, USDT, PYUSD, USDG): the price you can actually exit at on that chain. A depeg is silent: balanceOf doesn't change, only what it's worth does. Per-coin deviation in bps, healthy/watch/depeg, worst case across the set. A feed outage reads as 'unknown', never healthy. symbol= / chain= to filter. Not financial advice.",
+      price: "$0.003",
       icon: "⚖️",
       category: "Markets",
       params: [
         { name: "symbol", label: "One stablecoin (optional, default all)", placeholder: "USDC" },
+        { name: "chain", label: "base, solana or all (optional, default all)", placeholder: "all" },
       ],
       handler: stablecoinPeg,
     },
