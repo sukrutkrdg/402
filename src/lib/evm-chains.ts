@@ -18,7 +18,7 @@
  */
 
 import type { Chain } from "viem";
-import { avalanche, berachain, bsc, linea, mainnet, optimism, polygon, scroll, sonic, unichain, worldchain } from "viem/chains";
+import { avalanche, berachain, bsc, linea, mainnet, optimism, polygon, robinhood, scroll, sonic, unichain, worldchain } from "viem/chains";
 
 const NATIVE = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE";
 
@@ -326,6 +326,33 @@ export const EVM_CHAINS: EvmChainDef[] = [
     exampleToken: { symbol: "WLD", address: "0x2cFc85d8E48F8EAB294be644d9E25C3030863003" },
     // Paid production GO 10/10 via 0x, 2026-12-22.
     listed: true,
+  },
+  {
+    // Robinhood Chain (Arbitrum Orbit L2). Checked 2026-12-24 via the public RPC: WETH 18 and
+    // USDG 6 / USDe 18 decimals read on-chain; 0x AllowanceHolder has code; LCX's router has none;
+    // GoPlus token_security answers for 4663. USDG here is Paxos's canonical 0x5fc5…d168 only:
+    // a look-alike "Paxos USDG" sits at 0x0A3B…954F. Stock Tokens are NOT routed (US-person gate).
+    id: 4663,
+    key: "robinhood",
+    prefix: "rh",
+    name: "Robinhood Chain",
+    viem: robinhood,
+    rpcEnv: "ROBINHOOD_RPC_URL",
+    rpcFallback: "https://rpc.mainnet.chain.robinhood.com",
+    goplusId: "4663",
+    lcx: false,
+    majors: {
+      ETH: { address: NATIVE, decimals: 18 },
+      WETH: { address: "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73", decimals: 18 },
+      USDG: { address: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", decimals: 6 },
+      USDE: { address: "0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34", decimals: 18 },
+    },
+    display: { USDE: "USDe" },
+    usdStables: ["USDG"],
+    examples: "ETH, WETH, USDG, USDe…",
+    exampleToken: { symbol: "USDe", address: "0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34" },
+    // Hidden until one paid production call returns GO with every guard passing.
+    listed: false,
   },
 ];
 

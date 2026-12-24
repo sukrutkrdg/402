@@ -123,9 +123,9 @@ export function limitChecks(opts: {
   const out: Check[] = [];
   if (limitPrice !== null) {
     out.push({
-      rule: side === "buy" ? `pay at most ${limitPrice} per share` : `receive at least ${limitPrice} per share`,
+      rule: side === "buy" ? `pay at most $${limitPrice} per share` : `receive at least $${limitPrice} per share`,
       ok: side === "buy" ? worst <= limitPrice : worst >= limitPrice,
-      detail: `worst fill ${worst.toFixed(4)} per share`,
+      detail: `worst fill $${worst.toFixed(4)} per share`,
     });
   }
   if (maxPremiumBps !== null) {
@@ -133,7 +133,7 @@ export function limitChecks(opts: {
     out.push({
       rule: `worst fill at most ${(maxPremiumBps / 100).toFixed(2)}% against the reference`,
       ok: bps <= maxPremiumBps,
-      detail: `worst fill ${bps >= 0 ? "+" : ""}${(bps / 100).toFixed(2)}% against you vs reference ${reference.toFixed(4)}`,
+      detail: `worst fill ${bps >= 0 ? "+" : ""}${(bps / 100).toFixed(2)}% against you vs reference $${reference.toFixed(4)}`,
     });
   }
   return out;

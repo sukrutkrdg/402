@@ -72,6 +72,28 @@ export async function arbTokenVerdict(params: Record<string, string>) {
   return evmTokenVerdict(ARBITRUM, params);
 }
 
+/**
+ * Canonical stablecoins per chain, by symbol: a token that names itself after one of these but
+ * sits at another address is an impersonator. Robinhood Chain's dollar is Paxos USDG at
+ * 0x5fc5…d168 (its official contracts page); a look-alike "Paxos USDG" exists at 0x0A3B…954F.
+ */
+const CANONICAL_STABLES: Record<string, Record<string, string>> = {
+  "4663": { USDG: "0x5fc5360d0400a0fd4f2af552add042d716f1d168" },
+};
+
+/** Pure: the impersonation flag, or null. Exported for tests. */
+export function impersonationFlag(goplusId: string, address: string, symbol: string | null, name: string | null): string | null {
+  const canon = CANONICAL_STABLES[goplusId];
+  if (!canon) return null;
+  const words = `${symbol ?? ""} ${name ?? ""}`.toUpperCase();
+  for (const [sym, addr] of Object.entries(canon)) {
+    if (new RegExp(`\\b${sym}\\b`).test(words) && address.toLowerCase() !== addr) {
+      return `Impersonates ${sym}: the canonical ${sym} on this chain is ${addr}, not this contract`;
+    }
+  }
+  return null;
+}
+
 /** token-verdict for any EVM chain GoPlus covers. */
 export async function evmTokenVerdict(chain: EvmTokenChain, params: Record<string, string>) {
   const address = addressOf(params, chain);
@@ -79,6 +101,8 @@ export async function evmTokenVerdict(chain: EvmTokenChain, params: Record<strin
   if (!s) return { ...unverified(address, { verdict: "UNKNOWN", confidence: "low", headline: HEADLINE.UNKNOWN, reasons: ["GoPlus gave no honeypot simulation for this token this call (it often has none for upgradeable proxies) — treat as UNVERIFIED, not safe."], recommendedMaxSizeUsd: null, detail: {} }, chain), card: `${address.slice(0, 6)}…${address.slice(-4)} → UNKNOWN`, cardUrl: signedCardUrl({ v: "UNKNOWN", addr: address }) };
 
   const { avoid, caution, positives } = assess(s);
+  const fake = impersonationFlag(chain.goplusId, address, s.tokenSymbol, s.tokenName);
+  if (fake) avoid.unshift(fake);
   const verdict: Verdict = avoid.length ? "AVOID" : caution.length ? "CAUTION" : "SAFE";
   const reasons = (avoid.length ? avoid : caution.length ? caution : positives).slice(0, 4);
   const confidence: "high" | "medium" = "high";

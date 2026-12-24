@@ -38,7 +38,7 @@ export const ROBINHOOD_SERVICES: ServiceDef[] = [
     name: "Robinhood Stock Peg",
     tagline: "Is the tokenized stock still tracking the real equity, or de-pegged?",
     description:
-      "🆕 Does a Robinhood Chain tokenized stock still track the real stock it represents? Compares its on-chain DEX price to the real equity's last market price (by ticker) and returns the gap: IN_PEG / PREMIUM / DISCOUNT with the exact %. A wide gap = an arbitrage signal or a risk (thin pools, after-hours, stale). Unreadable price → not charged. Not advice.",
+      "🆕 Does a Robinhood Chain tokenized stock still track the real stock it represents? Compares its on-chain DEX price to Robinhood's own token quote (issuer bid/ask, multiplier-adjusted) and returns the gap: IN_PEG / PREMIUM / DISCOUNT with the exact %, plus Robinhood's trading-halt flag. A wide gap = an arbitrage signal or a risk (thin pools, after-hours, stale). Unreadable price → not charged. Not advice.",
     price: "$0.03",
     icon: "🏛️",
     category: "Robinhood",
@@ -50,7 +50,7 @@ export const ROBINHOOD_SERVICES: ServiceDef[] = [
     name: "Robinhood Stock Bundle",
     tagline: "Authenticity + price + peg + liquidity for a tokenized stock, one call",
     description:
-      "🆕 The whole Robinhood-stock read in one call: is it an AUTHENTIC Robinhood issuance (bytecode match), its on-chain price vs the real equity (IN_PEG / PREMIUM / DISCOUNT + %), liquidity, 24h volume and supply — plus the ticker and name. Fewer round-trips for an agent screening a tokenized stock before it trades. Unreadable chain → not charged. Not advice.",
+      "🆕 The whole Robinhood-stock read in one call: is it an AUTHENTIC Robinhood issuance (bytecode match + Robinhood's official list, ISIN, multiplier), its on-chain price vs Robinhood's own quote, any trading halt (IN_PEG / PREMIUM / DISCOUNT + %), liquidity, 24h volume and supply — plus the ticker and name. Fewer round-trips for an agent screening a tokenized stock before it trades. Unreadable chain → not charged. Not advice.",
     price: "$0.05",
     icon: "🏛️",
     category: "Robinhood",
