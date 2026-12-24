@@ -244,7 +244,8 @@ export const EVM_CHAINS: EvmChainDef[] = [
     display: { WS: "wS" },
     usdStables: ["USDC", "USDT"],
     examples: "S, USDC, USDT, wS, WETH…",
-    exampleToken: { symbol: "WETH", address: "0x50c42dEAcD8Fc9773493ED674b675bE577f2634b" },
+    // GoPlus has no honeypot simulation for Sonic WETH (proxy): the example would answer UNKNOWN.
+    exampleToken: { symbol: "USDC", address: "0x29219dd400f2Bf60E5a23d13Be72B486D4038894" },
     // Paid production GO 10/10 via 0x, 2026-12-22.
     listed: true,
   },
@@ -273,7 +274,8 @@ export const EVM_CHAINS: EvmChainDef[] = [
     },
     usdStables: ["USDC", "USDT", "DAI"],
     examples: "ETH, USDC, USDT, WETH, WBTC, SCR…",
-    exampleToken: { symbol: "SCR", address: "0xd29687c813D741E2F938F4aC377128810E217b1b" },
+    // GoPlus has no honeypot simulation for SCR: the example would answer UNKNOWN.
+    exampleToken: { symbol: "USDC", address: "0x06eFdBFf2a14a7c8E15944D1F4A48F9F95F663A4" },
     // Paid production GO 10/10 via 0x, 2026-12-22.
     listed: true,
   },
