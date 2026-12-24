@@ -21,7 +21,7 @@ export function GET() {
     // doesn't have one — which is most of them. The free call and the credit
     // token both work with no wallet at all; that fact was buried three
     // paragraphs down while the crypto framing did the filtering.
-    "> Guarded swaps for agents: safe-swap (Base + 12 more EVM chains), sol-safe-swap, stock-safe-swap (tokenized stocks & ETFs, pay USDC or ETH) and near-swap (cross-chain) return a ready-to-sign transaction only after the token and the route pass checks; a refused swap is not charged. Also: fresh-launch feeds (Base & Solana new-pairs / safe-launches, delta-pollable), token safety, web search, page-to-JSON and wallet intelligence as plain HTTP APIs for agents. No API key, no account, no signup. Try any endpoint free right now — add ?free=1 for one free call per service per day, no wallet needed.",
+    "> Guarded swaps for agents: safe-swap (Base + 13 more EVM chains, Robinhood Chain included), sol-safe-swap, stock-safe-swap (tokenized stocks & ETFs, pay USDC or ETH; refused while a corporate action freezes the reference), stable-swap (stablecoin to stablecoin or USD to EUR, both pegs checked) and near-swap (cross-chain) return a ready-to-sign transaction only after the token and the route pass checks; a refused swap is not charged. Also: fresh-launch feeds (Base & Solana new-pairs / safe-launches, delta-pollable), token safety, web search, page-to-JSON and wallet intelligence as plain HTTP APIs for agents. No API key, no account, no signup. Try any endpoint free right now — add ?free=1 for one free call per service per day, no wallet needed.",
     "",
     "## No wallet? Two of the three ways in need none",
     `1. FREE — add ?free=1 (or header x-402-free: 1) for ${freeLimit()} free call/day per service. Nothing to install, nothing to sign.`,
@@ -63,7 +63,7 @@ export function GET() {
     `- Want the full picture in one call? [pre-trade-bundle](${site}/api/x402/pre-trade-bundle) — pre-trade-gate + b20-gate + owner-powers + dump-risk (+ Clanker launch record as a note); GO only when every applicable check ran clean, otherwise it says which one it couldn't verify. [clanker-token-audit](${site}/api/x402/clanker-token-audit) — was this token really launched through a Clanker factory, which version, is its LP in Clanker's locker.`,
     `- Trading a Base-native B20 token? [b20-gate](${site}/api/x402/b20-gate) — the seize/freeze/pause verdict ERC-20 tools can't give.`,
     `- About to sign a tx? [sign-guard](${site}/api/x402/sign-guard) — decodes the calldata and flags drain/approval risk.`,
-    `- Holding stablecoins? [stablecoin-peg](${site}/api/x402/stablecoin-peg) — live peg deviation for USDC/USDT/DAI/USDbC so a silent depeg doesn't reprice your book.`,
+    `- Holding stablecoins? [stablecoin-peg](${site}/api/x402/stablecoin-peg) ($0.003) — live peg deviation for 11 stablecoins on Base and Solana (USDC, USDT, DAI, USDbC, USDS, USDe, EURC vs the euro, PYUSD, USDG) so a silent depeg doesn't reprice your book. Taking a stablecoin payment? stablecoin-accept-check (Base) / sol-stablecoin-accept-check (Solana). Moving between stables? stable-swap.`,
     `- Processing text (not just crypto)? [ai-extract](${site}/api/x402/ai-extract) — any text → schema-enforced JSON (fields=…, list=true for every repeated record; ai-extract-batch for 10 docs/call). Same family: [ai-translate](${site}/api/x402/ai-translate) (6K chars → any language) and [ai-summarize](${site}/api/x402/ai-summarize) (16K chars → 3-5 bullets).`,
     "",
     "## Workflows (several paid calls, one request)",
