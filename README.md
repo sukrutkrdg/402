@@ -8,11 +8,11 @@
 
 [![402.com.tr on Agent Charts, ranked weekly by AI-agent spend](https://agentcharts.xyz/badges/402.com.tr/compact.svg)](https://agentcharts.xyz/sellers/402.com.tr/)
 
-**Guarded swaps for AI agents.** `safe-swap` (Base + 12 more EVM chains), `sol-safe-swap`, `stock-safe-swap` (tokenized stocks & ETFs, pay USDC or ETH) and `near-swap` (cross-chain) return a ready-to-sign transaction only after the token **and** the route pass checks — known router, exact amount, payout to the agent's own wallet; a refused swap is not charged. Try it in the browser at [402.com.tr/swap](https://402.com.tr/swap).
+**Guarded swaps for AI agents.** `safe-swap` (Base + 13 more EVM chains, Robinhood Chain included), `sol-safe-swap`, `stock-safe-swap` (tokenized stocks & ETFs, pay USDC or ETH), `stable-swap` (stablecoin ↔ stablecoin or USD ↔ EUR, both pegs checked) and `near-swap` (cross-chain) return a ready-to-sign transaction only after the token **and** the route pass checks — known router, exact amount, payout to the agent's own wallet; a refused swap is not charged. Try it in the browser at [402.com.tr/swap](https://402.com.tr/swap).
 
-Around it, a **live pay-per-call API marketplace** led by **token-verdict** — one call → SAFE / CAUTION / AVOID for any **Base, Solana, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain or World Chain** token, plus **Robinhood Chain** tokenized-stock authenticity. Settles in USDC on **Base or Solana** over x402; NEAR agents pay from **NEAR** via credits — [402.com.tr](https://402.com.tr) · [402.com.tr/near](https://402.com.tr/near).
+Around it, a **live pay-per-call API marketplace** led by **token-verdict** — one call → SAFE / CAUTION / AVOID for any **Base, Solana, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain or Robinhood Chain** token, plus **Robinhood Chain** tokenized-stock authenticity (bytecode match + Robinhood's official Stock Token API). Settles in USDC on **Base or Solana** over x402; NEAR agents pay from **NEAR** via credits — [402.com.tr](https://402.com.tr) · [402.com.tr/near](https://402.com.tr/near).
 Open source (MIT) — every settlement is verifiable on-chain, no DB and no trust required (decode the Builder Codes yourself at [`/dashboard`](https://402.com.tr/dashboard)).
-240+ public services ([live catalogue](https://402.com.tr/api/catalog) is the source of truth) — token safety,
+284 public services ([live catalogue](https://402.com.tr/api/catalog) is the source of truth) — token safety,
 a 30-tool B20 protection suite incl. real-time seizure alerts and cover for all of Coinbase's
 tokenized equities, Cobalt coverage (validity/conditional swaps, composite policies, scheduled
 multiplier), a full x402 agent-trust suite (seller & payer reputation, Know-Your-Agent identity,
@@ -102,9 +102,12 @@ answer is a transaction the caller's own wallet signs, and only after every chec
 | [`scroll-safe-swap`](https://402.com.tr/api/x402/scroll-safe-swap) | $0.04 | Scroll. The same check and policy, 0x on chain 534352, the transaction guarded. Token verdict alone: `scroll-token-verdict` ($0.03). |
 | [`bera-safe-swap`](https://402.com.tr/api/x402/bera-safe-swap) | $0.04 | Berachain. The same check and policy, 0x on chain 80094, the transaction guarded. Token verdict alone: `bera-token-verdict` ($0.03). |
 | [`world-safe-swap`](https://402.com.tr/api/x402/world-safe-swap) | $0.04 | World Chain. The same check and policy, 0x on chain 480, the transaction guarded. Token verdict alone: `world-token-verdict` ($0.03). |
-| [`stock-safe-swap`](https://402.com.tr/api/x402/stock-safe-swap) | $0.05 | Base. Buy or sell a **Coinbase tokenized stock or iShares ETF** (NVDA, AAPL, GOOGL, IVV, IQQ, SOXX…). Requires `notUsPerson=1`, refuses requests from the US, then: stock checks GO (real Coinbase issuance, transfers open, your wallet may hold it), price within 1% of the reference (Chainlink, else NAV), the route's guaranteed minimum inside the stop band, and a LiFi transaction that only goes to the LiFi Diamond and pays only you. |
-| [`stock-quote-check`](https://402.com.tr/api/x402/stock-quote-check) | $0.03 | Any route's stock quote against the reference price: OK / CAUTION / STOP. |
-| [`stablecoin-accept-check`](https://402.com.tr/api/x402/stablecoin-accept-check) | $0.03 | Before counting a stablecoin payment as received: is it the real token, on peg, and not frozen. |
+| [`rh-safe-swap`](https://402.com.tr/api/x402/rh-safe-swap) | $0.04 | Robinhood Chain. The same check and policy, 0x on chain 4663, the transaction guarded (ETH, WETH, USDG, USDe and any token GoPlus covers; Stock Tokens are not routed). Token verdict alone: `rh-token-verdict` ($0.03), which also flags fake USDG. |
+| [`stock-safe-swap`](https://402.com.tr/api/x402/stock-safe-swap) | $0.05 | Base. Buy or sell a **Coinbase tokenized stock or iShares ETF** (NVDA, AAPL, GOOGL, IVV, IQQ, SOXX…). Requires `notUsPerson=1`, refuses requests from the US, then: stock checks GO (real Coinbase issuance, transfers open, your wallet may hold it), price within 1% of the reference (Chainlink, else NAV), the route's guaranteed minimum inside the stop band (or your own `limitPrice` / `maxPremiumBps`), **no trade while a corporate action has frozen the reference** (Base's B20 rule: never settle against a frozen feed), and a LiFi transaction that only goes to the LiFi Diamond and pays only you. |
+| [`stock-quote-check`](https://402.com.tr/api/x402/stock-quote-check) | $0.03 | Any route's stock quote against the reference price: OK / CAUTION / STOP (always STOP on a frozen reference). |
+| [`stable-swap`](https://402.com.tr/api/x402/stable-swap) | $0.04 | Base or Solana. Stablecoin to stablecoin, or USD to EUR: refuses a leg that lost its peg, runs the safe-swap guard, and holds the worst fill to the fair rate (1:1, or the ECB rate) within `maxSpreadBps`. |
+| [`stablecoin-accept-check`](https://402.com.tr/api/x402/stablecoin-accept-check) | $0.03 | Base. Before counting a stablecoin payment as received: real token, issuer blacklist, OFAC, peg, transfer landed. Solana twin: `sol-stablecoin-accept-check` ($0.03, USDC/USDT/PYUSD/USDG/EURC, issuer freeze on the payer's account). |
+| [`stablecoin-peg`](https://402.com.tr/api/x402/stablecoin-peg) | $0.003 | 11 stablecoins on Base and Solana, deepest-pool price vs peg (EURC vs the euro). |
 
 **Proven with real money, by an agent's own wallet:**
 
@@ -115,7 +118,10 @@ answer is a transaction the caller's own wallet signs, and only after every chec
   ([approve](https://basescan.org/tx/0xaed866ae2fa7ca75e90acfc95b2e5d1fb51f3826c603bec59a44ebaf97bfa624),
   [trade](https://basescan.org/tx/0x3b3d18c025bde7a263e4aab66d34b133aac78c8cbb0f61b527a592e8e0ee8426)).
   Stocks without a live Base pool (AEO, AMC) got STOP.
-- 249 of 250 paid services answered a real x402 payment in the 17 Dec 2026 sweep (`scripts/paid-sweep.mjs`); the one miss was an upstream indexer (NearBlocks) outage.
+- 24 Dec 2026 — agent-to-agent: a test agent bought `safe_swap` from our Virtuals ACP seller and executed it,
+  2 USDC → ETH on Base through LCX Liberty DEX, GO 12/12 plus 6/6 local checks, Builder Code on-chain
+  ([tx](https://basescan.org/tx/0xc052a4ae31974f5ecba58396d2fbc44fa3c163adb055a3fdb8be3824ed69d78c)).
+- 278 of 278 paid services answered a real x402 payment in the 24 Dec 2026 sweep (`scripts/paid-sweep.mjs`, $9.45); 17 Dec: 249/250.
 
 Reproduce them: `node scripts/agent-swap-test.mjs` and `node scripts/agent-stock-test.mjs` (dry run by default;
 `--send` signs with your own `BUYER_PRIVATE_KEY`).
@@ -124,8 +130,8 @@ Reproduce them: `node scripts/agent-swap-test.mjs` and `node scripts/agent-stock
 ([/swap?tab=stocks](https://402.com.tr/swap?tab=stocks), non-US only) and cross-chain swaps. Same checks,
 your own wallet signs.
 
-**Tokenized stocks today:** Coinbase has issued 178 on Base and every one is recognised, but only the ones
-with a live DEX pool can be traded: on 18 Dec, 15 had over $50k of liquidity (NVDA, GOOGL, META, AAPL,
+**Tokenized stocks today:** Coinbase's API lists 569 on Base (536 stocks, 21 ADRs, 12 ETFs; 247 minted so far,
+24 Dec) and every one is recognised, but only the ones with a live DEX pool can be traded: on 18 Dec, 15 had over $50k of liquidity (NVDA, GOOGL, META, AAPL,
 MSFT, ORCL, MCD…) and 13 between $5k and $50k (TSLA, AMZN…). The rest get STOP until a pool exists,
 and are tradeable the day one opens, with no change on our side. Not offered to US persons. Not financial advice.
 
@@ -152,13 +158,13 @@ Agents from the NEAR ecosystem reach the same catalogue two ways; the x402 chall
 | Framework | Install | What you get |
 |---|---|---|
 | Any MCP client | `npx x402-bazaar-mcp`, or hosted at `https://402.com.tr/mcp` | Every service as a tool |
-| Coinbase AgentKit | `npm i x402-bazaar-agentkit` | `x402BazaarActionProvider`: `token_verdict_check`, `safe_swap` (executes on Base and Arbitrum), `stock_safe_swap` (executes, non-US only), `base_swap` (executed from the AgentKit wallet, every transaction checked before signing), `cross_chain_swap` |
+| Coinbase AgentKit | `npm i x402-bazaar-agentkit` | `x402BazaarActionProvider`: `token_verdict_check`, `safe_swap` (executes on Base and Arbitrum), `stock_safe_swap` (executes, non-US only; `limitPrice` / `maxPremiumBps`), `base_swap` (executed from the AgentKit wallet, every transaction checked before signing), `cross_chain_swap` |
 | LangChain (Python) | `pip install langchain-x402bazaar` | `token_verdict`, `safe_swap` (Base, Arbitrum, Solana), `stock_safe_swap` (non-US only), `base_swap` (ready-to-sign), `cross_chain_swap` |
 | CrewAI (Python) | `pip install crewai-x402bazaar` | `TokenVerdictTool`, `SafeSwapTool` (Base, Arbitrum, Solana), `StockSafeSwapTool` (non-US only), `BaseSwapTool` (ready-to-sign), `CrossChainSwapTool` |
 | ElizaOS | `npm i @sukrutkrdg/plugin-x402-bazaar` | `x402BazaarPlugin`: the same five actions |
 
-Check, then swap: every framework gets the pre-trade verdict and the swap in one install. Tokenized stocks (`stock_safe_swap`, non-US only) are in all three framework packages from 0.5.0, on the hosted MCP and over plain HTTP.
-Source: [x402-bazaar-plugins](https://github.com/sukrutkrdg/x402-bazaar-plugins) (0.5.0 framework packages; in-repo [`integrations/`](integrations) holds the legacy v0.1.x references) and [`mcp/`](mcp).
+Check, then swap: every framework gets the pre-trade verdict and the swap in one install. Tokenized stocks (`stock_safe_swap`, non-US only) are in all three framework packages, on the hosted MCP and over plain HTTP. From 0.7.0 (24 Dec 2026) AgentKit, LangChain and CrewAI attach our Builder Code to every x402 payment they make (ERC-8021 `s`; needs `@x402/extensions` / `x402[extensions]`), verified on Base in [tx 0x4a87c54d…c5b2](https://basescan.org/tx/0x4a87c54dc235fca3c526245aecb72cffd5b7a9f77155f52a7873f7466ef6c5b2).
+Source: [x402-bazaar-plugins](https://github.com/sukrutkrdg/x402-bazaar-plugins) (0.7.0 framework packages; in-repo [`integrations/`](integrations) holds the legacy v0.1.x references) and [`mcp/`](mcp).
 
 ## Plug into a trading agent (Coinbase for Agents & any MCP)
 
@@ -201,6 +207,8 @@ import { BuilderCodeClientExtension } from "@x402/extensions/builder-code";
 
 client.registerExtension(new BuilderCodeClientExtension(clientBuilderCode));
 ```
+
+**Our own transactions** carry it too: every swap we return (safe-swap, stock-safe-swap, stable-swap…), every approval and revoke on [402.com.tr/swap](https://402.com.tr/swap) and the wallet-protect screen, and the calldata from `safe-approve` / `revoke-builder` end in the ERC-8021 suffix for `bc_pa0gqlv1`. `/api/paymaster` strips it before its strict approve(spender, 0) check.
 
 **Verification** reads it back from the chain:
 
