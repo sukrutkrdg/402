@@ -92,6 +92,17 @@ export function foldActions(rows: readonly Row[], byAddr: Map<string, TokenizedS
     if (r.event_name === "MultiplierUpdated" && r.transaction_hash && r.parameters?.multiplier) {
       multByTx.set(r.transaction_hash, r.parameters.multiplier);
     }
+    // Base's B20 guide names UIMultiplierUpdated(oldMultiplier, newMultiplier, effectiveAt)
+    // as the current event and MultiplierUpdated as deprecated: read both, so the calendar
+    // cannot go silently empty if Coinbase switches.
+    const next = r.parameters?.newMultiplier ?? r.parameters?.new_multiplier;
+    if (r.event_name === "UIMultiplierUpdated" && r.transaction_hash && next && !multByTx.has(r.transaction_hash)) {
+      multByTx.set(r.transaction_hash, next);
+    }
+  }
+  // An update cancelled in the same tx (UIMultiplierUpdateCancelled) never moved the multiplier.
+  for (const r of rows) {
+    if (r.event_name === "UIMultiplierUpdateCancelled" && r.transaction_hash) multByTx.delete(r.transaction_hash);
   }
   for (const r of rows) {
     if (r.event_name !== "Announcement") continue;
@@ -190,7 +201,7 @@ export async function readStockActions(roster: readonly TokenizedStock[]): Promi
   const inList = [...byAddr.keys()].map((a) => `'${a}'`).join(",");
   const rows = await cdpSql<Row>(
     `SELECT address, event_name, parameters, transaction_hash, block_timestamp FROM base.events ` +
-      `WHERE event_name IN ('Announcement','MultiplierUpdated') AND address IN (${inList}) ` +
+      `WHERE event_name IN ('Announcement','MultiplierUpdated','UIMultiplierUpdated','UIMultiplierUpdateCancelled') AND address IN (${inList}) ` +
       `AND block_timestamp >= '${SINCE}' ORDER BY block_timestamp DESC LIMIT 1000`,
   );
   if (rows === null) return null;
