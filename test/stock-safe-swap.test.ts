@@ -15,6 +15,13 @@ describe("stock-safe-swap eligibility", () => {
   it("refuses a US request even with the statement", () => {
     expect(eligibilityChecks("1", "US")[1].ok).toBe(false);
     expect(eligibilityChecks("1", "us")[1].ok).toBe(false);
+    // US territories and comprehensively sanctioned jurisdictions are refused too (0x RWA terms).
+    for (const c of ["PR", "GU", "VI"]) expect(eligibilityChecks("1", c)[1].ok).toBe(false);
+    for (const c of ["CU", "IR", "KP", "SY"]) expect(eligibilityChecks("1", c)[2].ok).toBe(false);
+    expect(eligibilityChecks("1", "UA", "43")[2].ok).toBe(false);
+    expect(eligibilityChecks("1", "UA", "UA-14")[2].ok).toBe(false);
+    expect(eligibilityChecks("1", "UA", "30").every((c) => c.ok)).toBe(true);
+    expect(eligibilityChecks("1", "TR").every((c) => c.ok)).toBe(true);
   });
   it("the request country cannot be set from the query", () => {
     const service = { id: "stock-safe-swap", requestCountry: true, params: [{ name: "sell" }] } as never;

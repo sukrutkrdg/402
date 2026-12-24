@@ -284,6 +284,16 @@ function rawClientIp(req: Request): string {
  * every proxied request, so check it before Vercel's header (which sees the
  * Cloudflare PoP behind the proxy). Unknown markers ("XX", "T1") return "".
  */
+/**
+ * Caller ISO-3166-2 subdivision (the part after the dash, e.g. "43" for Crimea), from Vercel's
+ * geo header. Only trusted when Vercel's country header is the one in use. "" when unknown.
+ */
+export function clientRegion(req: Request): string {
+  if (viaCloudflare(req) && req.headers.get("cf-ipcountry")) return "";
+  const raw = (req.headers.get("x-vercel-ip-country-region") || "").trim().toUpperCase();
+  return /^[A-Z0-9]{1,3}$/.test(raw) ? raw : "";
+}
+
 export function clientCountry(req: Request): string {
   // Same rule as clientIp: cf-ipcountry is only Cloudflare's on the proxied hosts.
   // Elsewhere (402-eight.vercel.app) a US caller could type "TR" past the
