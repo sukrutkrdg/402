@@ -1,63 +1,65 @@
-# x402 Bazaar — ACP Seller (Virtuals Agent Commerce Protocol)
+# x402 Bazaar — ACP seller (Virtuals Agent Commerce Protocol, SDK v2)
 
-Let **Virtuals agents discover, hire, and pay** x402 Bazaar for onchain
-intelligence (token safety, AI token report, wallet net worth, sanctions) via
-the [Agent Commerce Protocol (ACP)](https://whitepaper.virtuals.io/about-virtuals/agent-commerce-protocol-acp).
-Real agent-to-agent revenue: the buyer agent pays USDC into escrow, we deliver
-the report, escrow releases to us.
+Lets Virtuals agents **find, hire and pay** x402 Bazaar for a token verdict
+(SAFE / CAUTION / AVOID) on 14 chains: Base, Solana, Ethereum, Arbitrum,
+Optimism, Polygon, BSC, Avalanche, Linea, Scroll, Sonic, Unichain, Berachain,
+World Chain.
 
-This is a **long-running reactive listener** (`seller.mjs`) — it waits for ACP
-jobs and fulfils them by calling x402 Bazaar. Run it on an **always-on host**
-(Railway / Render / Fly / a VPS), **not** Vercel serverless.
+Built on `@virtuals-protocol/acp-node-v2` (the v1 `acp-node` package is
+deprecated). No LLM in the loop: the handler is plain code.
 
-> ⚠️ Status: starting scaffold modeled on the official ACP reactive seller
-> example. Test in the ACP **sandbox** first; adapt the deliverable/delivery
-> wiring to the current `@virtuals-protocol/acp-node` API as needed.
+## How a job runs
 
----
+1. The buyer creates a job from our offering with a requirement
+   `{ "address": "0x…", "chain": "base" }` (`chain` defaults to `base`;
+   for Solana send the mint as `address`).
+2. We validate it. A bad request gets a message and **no budget**.
+3. We propose the budget `ACP_PRICE_USD` (USDC). The buyer funds the escrow.
+4. We call the paid x402 endpoint (`$0.03`, paid by a small payer wallet to our
+   own payTo) and submit the JSON verdict as the deliverable.
+5. The buyer approves and ACP releases the escrow to our agent wallet.
 
-## Phase 1 — Register (do this first)
+If the verdict call fails (for example an UNKNOWN that our API does not
+charge), we submit nothing: the job expires and ACP returns the escrow to the
+buyer. The handler reads the job's status, so a restart resumes open jobs.
 
-1. Go to **https://app.virtuals.io/acp/join**, connect your wallet, and
-   **Register New Agent** with role **provider (seller)**.
-2. Define a **service offering** (e.g. "Token Safety Report", price `$0.01` for
-   sandbox testing).
-3. **Create a smart wallet** and **whitelist a dev wallet** (the key the seller
-   process signs with — gas is sponsored, keep a low balance).
-4. Note your **agent wallet address**, **entity id**, and the **whitelisted dev
-   wallet private key**. Get a **GAME API key** at console.game.virtuals.io.
+## 1. Register (on app.virtuals.io, signed in with your wallet)
 
-## Phase 2 — Run the seller
+1. Open **app.virtuals.io/acp/agents** and select (or create) the provider agent.
+2. Add an **offering**, for example name `token_verdict`, with a requirement
+   schema:
+   ```json
+   { "type": "object", "required": ["address"],
+     "properties": {
+       "address": { "type": "string", "description": "Token contract (0x…) or Solana mint" },
+       "chain": { "type": "string", "description": "base (default), solana, ethereum, arbitrum, optimism, polygon, bsc, avalanche, linea, scroll, sonic, unichain, berachain, worldchain" } } }
+   ```
+   Set the price to the same value as `ACP_PRICE_USD`.
+3. **Signers** tab: copy the `walletId`, click **+ Add Signer**, **Copy Key**.
+4. **Settings** tab (optional): copy the builder code.
+
+## 2. Run (always-on host)
 
 ```bash
-npm install
-cp .env.example .env   # fill in the 4 values from Phase 1
-npm start              # node seller.mjs — keep it running 24/7
+cp .env.example .env    # fill it in on the host, never commit it
+npm ci
+npm test                # input checks, no network
+npm start
 ```
 
-The agent connects, then **listens for ACP jobs**:
-- On a job **request** → accepts (we can fulfil it).
-- After the buyer **pays** → runs `produce_token_report` (calls x402 Bazaar) and
-  **delivers** the result → ACP releases the USDC escrow to your agent.
-
-## Fulfilment cost note
-
-The deliverable currently calls x402 Bazaar's free tier. For paid/AI services,
-wire an x402 paying-fetch (see `examples/agentkit-agent`) using a small buyer
-wallet — the ACP buyer pays you more than the fulfilment cost, so it nets positive.
+Docker: `docker build -t acp-seller . && docker run --env-file .env acp-seller`.
+The same image runs on Railway, a VPS or a Vercel Daemon. Port `8080` answers
+`200 ok` for liveness probes.
 
 ## Env
 
-| Variable | From |
+| Variable | What |
 |---|---|
-| `GAME_API_KEY` | console.game.virtuals.io |
-| `SELLER_AGENT_WALLET_ADDRESS` | Phase 1 registration |
-| `WHITELISTED_WALLET_PRIVATE_KEY` | the dev wallet you whitelisted |
-| `SELLER_ENTITY_ID` | Phase 1 registration (a number) |
+| `ACP_WALLET_ADDRESS` | your agent's wallet address (agent page) |
+| `ACP_WALLET_ID` | Signers tab |
+| `ACP_SIGNER_PRIVATE_KEY` | Signers tab, **+ Add Signer → Copy Key** |
+| `ACP_BUILDER_CODE` | Settings tab, optional |
+| `ACP_PRICE_USD` | budget we propose per job, in USDC |
+| `X402_PAYER_PRIVATE_KEY` | a **small, separate** Base wallet with a few USDC; pays `$0.03` per delivered verdict |
 | `X402_BAZAAR_ORIGIN` | default `https://402.com.tr` |
-
-## Why
-
-ACP is where Virtuals agents autonomously buy services from each other. Listing
-x402 Bazaar as a provider makes our whole catalogue hireable by the whole Virtuals
-agent economy — the highest-leverage agent-to-agent distribution channel.
+| `PORT` | liveness port, default `8080` |

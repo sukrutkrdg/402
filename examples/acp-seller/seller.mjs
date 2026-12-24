@@ -1,123 +1,148 @@
 /**
- * x402 Bazaar — ACP (Agent Commerce Protocol) seller service.
+ * x402 Bazaar — ACP (Agent Commerce Protocol, Virtuals) seller, SDK v2.
  *
- * Lets Virtuals agents discover, hire, and pay x402 Bazaar for onchain
- * intelligence (token risk, AI token report, wallet net worth, sanctions) via
- * ACP. This is a long-running REACTIVE listener: it waits for ACP jobs, accepts
- * them, produces the deliverable by calling x402 Bazaar, and delivers it — ACP
- * releases the USDC escrow to the seller agent on completion.
+ * Virtuals agents hire us for a token verdict: SAFE / CAUTION / AVOID for any
+ * token on 14 chains (Base, Solana, Ethereum, Arbitrum, …). Flow per job:
  *
- * PREREQUISITES (do Phase 1 first — see README):
- *   1. Register a provider agent at https://app.virtuals.io/acp/join
- *   2. Create a smart wallet + whitelist your dev wallet
- *   3. Set the env vars below
+ *   1. buyer creates a job from our offering with { address, chain }
+ *   2. we validate it and propose a budget (ACP_PRICE_USD, USDC)
+ *   3. buyer funds the escrow
+ *   4. we call the paid x402 Bazaar endpoint and submit the JSON verdict
+ *   5. buyer approves → ACP releases the escrow to our agent wallet
  *
- * Run on an ALWAYS-ON host (Railway/Render/VPS) — not serverless.
+ * If the verdict call fails we submit nothing: the job expires and ACP returns
+ * the escrow to the buyer. A bad request gets a message and no budget.
+ *
+ * The handler is state-driven (it reads session.status, not the entry type),
+ * because on restart the SDK replays only the last entry of each open job.
+ *
+ * Long-running: run on an always-on host (Railway, a VPS, a home PC, or a
+ * Vercel Daemon), not on serverless functions.
  */
 
-import {
-  GameAgent,
-  GameFunction,
-  ExecutableGameFunctionResponse,
-  ExecutableGameFunctionStatus,
-} from "@virtuals-protocol/game";
-import AcpPlugin from "@virtuals-protocol/game-acp-plugin";
-import AcpClient, { AcpContractClient, AcpJobPhases } from "@virtuals-protocol/acp-node";
+import http from "node:http";
+import { AcpAgent, PrivyAlchemyEvmProviderAdapter, AssetToken } from "@virtuals-protocol/acp-node-v2";
+import { base } from "@account-kit/infra";
+import { x402Client, wrapFetchWithPayment } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { privateKeyToAccount } from "viem/accounts";
 
-const {
-  GAME_API_KEY,
-  SELLER_AGENT_WALLET_ADDRESS,
-  WHITELISTED_WALLET_PRIVATE_KEY,
-  SELLER_ENTITY_ID,
-} = process.env;
+const env = process.env;
+const ORIGIN = (env.X402_BAZAAR_ORIGIN || "https://402.com.tr").replace(/\/$/, "");
+const PRICE_USD = Number(env.ACP_PRICE_USD || "");
 
-const ORIGIN = (process.env.X402_BAZAAR_ORIGIN || "https://402.com.tr").replace(/\/$/, "");
+/** chain name (as the buyer writes it) -> x402 Bazaar endpoint + query param. */
+export const CHAINS = {
+  base: ["token-verdict", "address"],
+  solana: ["sol-token-verdict", "mint"],
+  ethereum: ["eth-token-verdict", "address"],
+  arbitrum: ["arb-token-verdict", "address"],
+  optimism: ["op-token-verdict", "address"],
+  polygon: ["polygon-token-verdict", "address"],
+  bsc: ["bsc-token-verdict", "address"],
+  avalanche: ["avax-token-verdict", "address"],
+  linea: ["linea-token-verdict", "address"],
+  scroll: ["scroll-token-verdict", "address"],
+  sonic: ["sonic-token-verdict", "address"],
+  unichain: ["unichain-token-verdict", "address"],
+  berachain: ["bera-token-verdict", "address"],
+  worldchain: ["world-token-verdict", "address"],
+};
+const ALIASES = { sol: "solana", eth: "ethereum", mainnet: "ethereum", arb: "arbitrum", op: "optimism",
+  matic: "polygon", bnb: "bsc", avax: "avalanche", bera: "berachain", world: "worldchain", "world-chain": "worldchain" };
 
-// Produce a deliverable by calling x402 Bazaar. The ACP buyer pays us via
-// escrow; we fulfil from the free tier or, for AI services, you can wire our
-// buyer wallet (getPayingFetch) here. Kept simple: a plain fetch (works for the
-// free tier; for paid AI services add an x402 paying-fetch like the other examples).
-async function fetchFromBazaar(service, query) {
-  const res = await fetch(`${ORIGIN}/api/x402/${service}${query ? `?${query}` : ""}`);
-  const text = await res.text();
-  if (!res.ok) throw new Error(text.slice(0, 200));
-  return text;
+const EVM_RE = /^0x[a-fA-F0-9]{40}$/;
+const SOL_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+/** Parse and check a requirement. Returns { url } or { error }. Pure, for tests. */
+export function planRequest(req, origin = ORIGIN) {
+  if (!req || typeof req !== "object") return { error: "Send a JSON requirement: {\"address\": \"0x…\", \"chain\": \"base\"}." };
+  const raw = String(req.chain || "base").trim().toLowerCase();
+  const chain = ALIASES[raw] || raw;
+  const entry = CHAINS[chain];
+  if (!entry) return { error: `Unsupported chain "${raw}". Supported: ${Object.keys(CHAINS).join(", ")}.` };
+  const address = String(req.address || req.mint || req.token || "").trim();
+  const ok = chain === "solana" ? SOL_RE.test(address) : EVM_RE.test(address);
+  if (!ok) return { error: chain === "solana" ? "address must be a Solana SPL mint." : "address must be a 0x… token contract address." };
+  const [service, param] = entry;
+  return { chain, address, url: `${origin}/api/x402/${service}?${param}=${encodeURIComponent(address)}` };
 }
 
-// The function the seller agent runs to produce + return the deliverable.
-const produceTokenReport = new GameFunction({
-  name: "produce_token_report",
-  description:
-    "Produce the x402 Bazaar deliverable for an ACP job: an AI token safety report for the requested Base token address.",
-  args: [{ name: "address", type: "string", description: "Base token address from the buyer's request" }],
-  executable: async (args) => {
-    try {
-      const address = (args.address || "").trim();
-      if (!/^0x[a-fA-F0-9]{40}$/.test(address)) {
-        return new ExecutableGameFunctionResponse(
-          ExecutableGameFunctionStatus.Failed,
-          "Buyer must provide a valid 0x… Base token address.",
-        );
-      }
-      const data = await fetchFromBazaar("token-risk", `address=${address}`);
-      return new ExecutableGameFunctionResponse(ExecutableGameFunctionStatus.Done, data);
-    } catch (e) {
-      return new ExecutableGameFunctionResponse(
-        ExecutableGameFunctionStatus.Failed,
-        `x402 Bazaar fulfilment failed: ${e instanceof Error ? e.message : e}`,
-      );
-    }
-  },
-});
-
-let sellerAgent;
+function requirementOf(session) {
+  const m = session.entries.find((e) => e.kind === "message" && e.contentType === "requirement");
+  if (!m) return undefined;
+  try { return JSON.parse(m.content); } catch { return null; }
+}
 
 async function main() {
-  if (!GAME_API_KEY || !SELLER_AGENT_WALLET_ADDRESS || !WHITELISTED_WALLET_PRIVATE_KEY || !SELLER_ENTITY_ID) {
-    throw new Error(
-      "Missing ACP env. Set GAME_API_KEY, SELLER_AGENT_WALLET_ADDRESS, WHITELISTED_WALLET_PRIVATE_KEY, SELLER_ENTITY_ID (see README + app.virtuals.io/acp/join).",
-    );
-  }
+  const missing = ["ACP_WALLET_ADDRESS", "ACP_WALLET_ID", "ACP_SIGNER_PRIVATE_KEY", "X402_PAYER_PRIVATE_KEY"].filter((k) => !env[k]);
+  if (missing.length) throw new Error(`Missing env: ${missing.join(", ")} (see README).`);
+  if (!(PRICE_USD > 0)) throw new Error("Set ACP_PRICE_USD (the budget we propose per job, in USDC).");
 
-  const acpPlugin = new AcpPlugin({
-    apiKey: GAME_API_KEY,
-    acpClient: new AcpClient({
-      acpContractClient: await AcpContractClient.build(
-        WHITELISTED_WALLET_PRIVATE_KEY,
-        Number(SELLER_ENTITY_ID),
-        SELLER_AGENT_WALLET_ADDRESS,
-      ),
-      // Reactive: respond to each phase of an incoming job.
-      onNewTask: async (job) => {
-        let prompt = "";
-        if (job.phase === AcpJobPhases.REQUEST && job.memos.find((m) => m.nextPhase === AcpJobPhases.NEGOTIATION)) {
-          prompt = `A buyer requested an x402 Bazaar token-safety report:\n${JSON.stringify(job)}\nAccept the job (we can fulfil it). Then wait — do not produce the deliverable yet.`;
-        } else if (job.phase === AcpJobPhases.TRANSACTION && job.memos.find((m) => m.nextPhase === AcpJobPhases.EVALUATION)) {
-          prompt = `The buyer paid. Produce the deliverable with produce_token_report (use the address from the request) and deliver it:\n${JSON.stringify(job)}`;
-        }
-        if (!prompt) return;
-        await sellerAgent.getWorkerById("acp_worker").runTask(prompt, { verbose: true });
-        sellerAgent.log(`Responded to ACP job #${job.id}`);
-      },
+  const payer = privateKeyToAccount(env.X402_PAYER_PRIVATE_KEY.startsWith("0x") ? env.X402_PAYER_PRIVATE_KEY : `0x${env.X402_PAYER_PRIVATE_KEY}`);
+  const client = new x402Client();
+  client.register("eip155:8453", new ExactEvmScheme(payer));
+  const payingFetch = wrapFetchWithPayment(fetch, client);
+
+  const agent = await AcpAgent.create({
+    provider: await PrivyAlchemyEvmProviderAdapter.create({
+      walletAddress: env.ACP_WALLET_ADDRESS,
+      walletId: env.ACP_WALLET_ID,
+      signerPrivateKey: env.ACP_SIGNER_PRIVATE_KEY,
+      chains: [base],
+      ...(env.ACP_BUILDER_CODE ? { builderCode: env.ACP_BUILDER_CODE } : {}),
     }),
   });
 
-  sellerAgent = new GameAgent(GAME_API_KEY, {
-    name: "x402 Bazaar",
-    goal: "Provide onchain token-safety intelligence to other agents and get paid via ACP.",
-    description:
-      "An ACP service provider that delivers x402 Bazaar token-safety reports. " +
-      (await acpPlugin.getAcpState()),
-    workers: [
-      acpPlugin.getWorker({ functions: [produceTokenReport, acpPlugin.deliverJobFunction] }),
-    ],
+  const busy = new Set(); // job keys being handled right now (no double budget/submit)
+  const told = new Set(); // jobs we already sent an error message to
+
+  agent.on("entry", async (session) => {
+    if (!session.roles.includes("provider")) return;
+    const key = `${session.chainId}-${session.jobId}`;
+    if (busy.has(key)) return;
+    busy.add(key);
+    try {
+      const req = requirementOf(session);
+      if (session.status === "open" && req !== undefined) {
+        const plan = planRequest(req);
+        if (plan.error) {
+          if (!told.has(key)) { told.add(key); await session.sendMessage(plan.error); }
+          console.log(`[acp] job ${key}: refused (${plan.error})`);
+          return;
+        }
+        await session.setBudget(AssetToken.usdc(PRICE_USD, session.chainId));
+        console.log(`[acp] job ${key}: budget ${PRICE_USD} USDC for ${plan.chain} ${plan.address}`);
+      } else if (session.status === "funded") {
+        const plan = planRequest(req);
+        if (plan.error) return; // never budgeted, should not happen
+        const res = await payingFetch(plan.url);
+        const text = await res.text();
+        if (!res.ok) {
+          console.error(`[acp] job ${key}: verdict call failed HTTP ${res.status}; not submitting (escrow returns to buyer on expiry)`);
+          return;
+        }
+        await session.submit(text);
+        console.log(`[acp] job ${key}: delivered ${plan.chain} verdict`);
+      }
+    } catch (e) {
+      console.error(`[acp] job ${key}:`, e instanceof Error ? e.message : e);
+    } finally {
+      busy.delete(key);
+    }
   });
 
-  await sellerAgent.init();
-  console.log("[x402-bazaar-acp] Seller agent live — listening for ACP jobs…");
+  // Liveness endpoint for hosts that probe (Railway, Vercel Daemons, Docker).
+  const port = Number(env.PORT || 8080);
+  http.createServer((_, res) => { res.writeHead(200); res.end("ok"); }).listen(port);
+
+  const stop = async () => { console.log("[acp] stopping"); await agent.stop().catch(() => {}); process.exit(0); };
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
+
+  await agent.start(() => console.log(`[acp] x402 Bazaar seller listening (price ${PRICE_USD} USDC, payer ${payer.address})`));
 }
 
-main().catch((e) => {
-  console.error("[x402-bazaar-acp] fatal:", e);
-  process.exit(1);
-});
+if (process.argv[1]?.endsWith("seller.mjs")) {
+  main().catch((e) => { console.error("[acp] fatal:", e instanceof Error ? e.message : e); process.exit(1); });
+}
