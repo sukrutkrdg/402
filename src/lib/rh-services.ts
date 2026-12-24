@@ -10,6 +10,21 @@ import "server-only";
 import { getAddress } from "viem";
 import { readRhStock, rhMarket } from "./robinhood/stock-reads";
 import { realStockPrice } from "./stock-quote";
+import { rhjAssetByAddress, rhjQuote, type RhjQuote } from "./robinhood/rhj-api";
+
+/**
+ * The reference for the peg: Robinhood's own token quote (issuer bid/ask, multiplier-adjusted),
+ * else the underlying's official mid, else the equity's last market price. Pure; exported for tests.
+ */
+export function pegReference(q: RhjQuote | null, marketPrice: number | null): { price: number; source: string } | null {
+  if (q?.tokenMid) return { price: q.tokenMid, source: "robinhood_token_quote" };
+  if (q?.mid) return { price: q.mid, source: "robinhood_underlying_quote" };
+  if (marketPrice !== null) return { price: marketPrice, source: "market_last_price" };
+  return null;
+}
+
+const haltWarning = (q: RhjQuote | null) =>
+  q?.halted ? ["TRADING_HALT: Robinhood reports a trading halt on the underlying; on-chain prices can drift and mint/redeem may pause. Do not trade on this price."] : [];
 
 const now = () => new Date().toISOString();
 
@@ -49,7 +64,9 @@ export async function rhStockPeg(params: Record<string, string>) {
   if (!s || !ticker) {
     return { address, chain: "robinhood" as const, verdict: "UNKNOWN", pegPct: null, note: "Could not read the stock ticker on-chain — not charged.", receipt: { refundable: true }, checkedAt: now() };
   }
-  const real = await realStockPrice(ticker);
+  const q = await rhjQuote(ticker);
+  const ref = pegReference(q, q ? null : await realStockPrice(ticker));
+  const real = ref?.price ?? null;
   if (!m || m.priceUsd === null || real === null) {
     return { address, chain: "robinhood" as const, ticker, verdict: "UNKNOWN", pegPct: null, note: "On-chain or real price unavailable this call — not charged.", receipt: { refundable: true }, checkedAt: now() };
   }
@@ -63,13 +80,16 @@ export async function rhStockPeg(params: Record<string, string>) {
     verdict,
     verified: s.verified,
     onchainPriceUsd: m.priceUsd,
-    realPriceUsd: real,
+    realPriceUsd: +real.toFixed(4),
+    referenceSource: ref!.source,
+    tradingHalt: q?.halted ?? null,
+    warnings: haltWarning(q),
     pegPct: +pegPct.toFixed(2),
-    headline:
+    headline: (q?.halted ? "TRADING HALT. " : "") + (
       verdict === "IN_PEG"
         ? `${ticker} tracking its real price — on-chain $${m.priceUsd} vs real $${real} (${pegPct >= 0 ? "+" : ""}${pegPct.toFixed(2)}%).`
-        : `${ticker} trading at a ${abs.toFixed(2)}% ${verdict === "PREMIUM" ? "PREMIUM over" : "DISCOUNT to"} its real price — on-chain $${m.priceUsd} vs real $${real}.`,
-    note: "On-chain DEX price vs the real equity's last market price (Yahoo). A wide gap = premium/discount (thin pools, after-hours, or stale). Not advice.",
+        : `${ticker} trading at a ${abs.toFixed(2)}% ${verdict === "PREMIUM" ? "PREMIUM over" : "DISCOUNT to"} its real price — on-chain ${m.priceUsd} vs real ${real.toFixed(2)}.`),
+    note: "On-chain DEX price vs Robinhood's own token quote (issuer bid/ask, multiplier-adjusted; else the underlying's quote, else the last market price). A wide gap = premium/discount (thin pools, after-hours, or stale). Not advice.",
     receipt: { refundable: false },
     checkedAt: now(),
   };
@@ -83,7 +103,9 @@ export async function rhStockBundle(params: Record<string, string>) {
     return { address, chain: "robinhood" as const, verdict: "UNKNOWN", note: "Could not read Robinhood Chain this call — not charged.", receipt: { refundable: true }, checkedAt: now() };
   }
   const ticker = s.symbol ?? null;
-  const real = ticker ? await realStockPrice(ticker) : null;
+  const [q, listing] = await Promise.all([ticker ? rhjQuote(ticker) : Promise.resolve(null), rhjAssetByAddress(address)]);
+  const ref = ticker ? pegReference(q, q ? null : await realStockPrice(ticker)) : null;
+  const real = ref?.price ?? null;
   const pegPct = m?.priceUsd != null && real != null ? ((m.priceUsd - real) / real) * 100 : null;
   const pegVerdict = pegPct == null ? "UNKNOWN" : Math.abs(pegPct) < 2 ? "IN_PEG" : pegPct > 0 ? "PREMIUM" : "DISCOUNT";
   return {
@@ -91,15 +113,19 @@ export async function rhStockBundle(params: Record<string, string>) {
     chain: "robinhood" as const,
     ticker,
     name: s.name,
-    authentic: s.verified,
+    authentic: s.verified || listing.asset !== null,
+    officialListing: listing.listReadable ? (listing.asset ? { listed: true, isin: listing.asset.isin, multiplier: listing.asset.multiplier, pendingMultiplier: listing.asset.pendingMultiplier } : { listed: false }) : null,
     onchainPriceUsd: m?.priceUsd ?? null,
-    realPriceUsd: real,
+    realPriceUsd: real !== null ? +real.toFixed(4) : null,
+    referenceSource: ref?.source ?? null,
+    tradingHalt: q?.halted ?? null,
+    warnings: haltWarning(q),
     pegPct: pegPct != null ? +pegPct.toFixed(2) : null,
     pegVerdict,
     liquidityUsd: m?.liquidityUsd ?? null,
     volume24hUsd: m?.volume24hUsd ?? null,
     supply: s.supply,
-    headline: `${ticker ?? "?"}: ${s.verified ? "AUTHENTIC" : "UNVERIFIED"}${pegPct != null ? ` · ${pegVerdict} (${pegPct >= 0 ? "+" : ""}${pegPct.toFixed(2)}%)` : ""}${m?.priceUsd != null ? ` · $${m.priceUsd} on-chain` : ""}.`,
+    headline: `${q?.halted ? "TRADING HALT · " : ""}${ticker ?? "?"}: ${s.verified || listing.asset ? "AUTHENTIC" : "UNVERIFIED"}${pegPct != null ? ` · ${pegVerdict} (${pegPct >= 0 ? "+" : ""}${pegPct.toFixed(2)}%)` : ""}${m?.priceUsd != null ? ` · $${m.priceUsd} on-chain` : ""}.`,
     note: "Authenticity (official issuance?), on-chain vs real price (peg), and liquidity — in one call. Not advice.",
     receipt: { refundable: false },
     checkedAt: now(),
@@ -112,7 +138,7 @@ export async function rhStockVerify(params: Record<string, string>) {
   if (!/^0x[0-9a-fA-F]{40}$/.test(raw)) throw new Error("Provide a valid 0x… Robinhood Chain token address (address=)");
   const address = getAddress(raw);
 
-  const s = await readRhStock(address);
+  const [s, listing] = await Promise.all([readRhStock(address), rhjAssetByAddress(address)]);
   if (!s) {
     return {
       address,
@@ -126,9 +152,11 @@ export async function rhStockVerify(params: Record<string, string>) {
     };
   }
 
-  const verdict = s.verified ? "AUTHENTIC" : "UNVERIFIED";
-  const headline = s.verified
-    ? `✅ Authentic Robinhood tokenized stock${s.symbol ? ` (${s.symbol})` : ""} — bytecode matches the official issuance.`
+  // Two signals: the bytecode match and Robinhood's own asset list. Either one is the issuer's word.
+  const authentic = s.verified || listing.asset !== null;
+  const verdict = authentic ? "AUTHENTIC" : "UNVERIFIED";
+  const headline = authentic
+    ? `✅ Authentic Robinhood tokenized stock${s.symbol ? ` (${s.symbol})` : ""} — ${[s.verified ? "bytecode matches the official issuance" : "", listing.asset ? "listed in Robinhood's official Stock Token API" : ""].filter(Boolean).join("; ")}.`
     : s.isContract
       ? "⚠️ NOT an official Robinhood stock token — the bytecode does NOT match Robinhood's issuance. Could be an impersonator wearing the ticker."
       : "⚠️ No contract at this address on Robinhood Chain — not a token.";
@@ -136,7 +164,9 @@ export async function rhStockVerify(params: Record<string, string>) {
     address,
     chain: "robinhood" as const,
     verdict,
-    verified: s.verified,
+    verified: authentic,
+    signals: { bytecodeMatch: s.verified, officialList: listing.listReadable ? listing.asset !== null : null },
+    officialListing: listing.asset ? { isin: listing.asset.isin, multiplier: listing.asset.multiplier, pendingMultiplier: listing.asset.pendingMultiplier, active: listing.asset.active } : null,
     headline,
     detail: {
       ticker: s.symbol,
