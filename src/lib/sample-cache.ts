@@ -13,7 +13,7 @@
 
 import "server-only";
 import { kvGet, kvSet, kvSoftBudgetExceeded } from "./kv";
-import { toPreview } from "./preview";
+import { toTeaser } from "./preview";
 
 // Services whose responses mint per-caller secrets or capabilities (credit
 // tokens, API tokens, monitor/watch ids, signed payloads) OR echo a specific
@@ -38,9 +38,14 @@ const SAMPLE_TTL = 60 * 60 * 24 * 14;
 // tokens (riskLevel "medium", verdict "GO") with no spaces to build a sentence.
 const SAFE_STRING = /^(0x[0-9a-fA-F]{2,64}|\d{4}-\d{2}-\d{2}T[0-9:.]+Z?|[A-Za-z0-9_/-]{1,24}|-?\d[\d.,%]{0,23})$/;
 
+// A sample is one real caller's result shown to everyone: never which token or
+// wallet they looked up (audit 2026-12-24). Addresses, hashes and Solana keys go.
+const IDENTITY = /^(0x[0-9a-fA-F]{40}|0x[0-9a-fA-F]{64}|[1-9A-HJ-NP-Za-km-z]{32,44})$/;
+
 function sanitize(preview: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(preview)) {
+    if (typeof v === "string" && IDENTITY.test(v)) continue;
     if (typeof v === "string") {
       if (SAFE_STRING.test(v)) out[k] = v;
       // else: attacker-influenceable free text — dropped, the counts/scores carry the value
@@ -84,7 +89,8 @@ function headline(preview: Record<string, unknown>): Record<string, unknown> {
 export async function saveSample(serviceId: string, data: unknown): Promise<void> {
   if (NO_SAMPLE.has(serviceId) || kvSoftBudgetExceeded?.()) return;
   try {
-    const preview = headline(sanitize(toPreview(data)));
+    // The teaser, not the preview: a sample must never carry the decision itself.
+    const preview = headline(sanitize(toTeaser(data)));
     if (Object.keys(preview).length === 0) return;
     await kvSet(`sample:${serviceId}`, JSON.stringify(preview), SAMPLE_TTL);
   } catch {
@@ -107,7 +113,8 @@ export async function loadSample(serviceId: string): Promise<Record<string, unkn
   if (m && Date.now() - m.at < MEM_TTL_MS) return m.v;
   try {
     const raw = await kvGet(`sample:${serviceId}`);
-    const v = raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
+    // Re-filter on read: samples cached before 2026-12-24 still hold the verdict and the address.
+    const v = raw ? headline(sanitize(toTeaser(JSON.parse(raw)))) : null;
     mem.set(serviceId, { at: Date.now(), v });
     return v;
   } catch {

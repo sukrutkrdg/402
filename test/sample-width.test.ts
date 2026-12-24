@@ -21,7 +21,7 @@ describe("shop-window samples stay narrow", () => {
     const cap = Number(src.match(/MAX_SAMPLE_KEYS = (\d+)/)?.[1]);
     expect(cap).toBeGreaterThan(3);
     expect(cap).toBeLessThanOrEqual(10);
-    expect(src, "the cap must be applied on the write path").toMatch(/headline\(sanitize\(toPreview\(data\)\)\)/);
+    expect(src, "the cap must be applied on the write path").toMatch(/headline\(sanitize\(toTeaser\(data\)\)\)/);
   });
 
   it("keeps the answer and drops the counting", () => {

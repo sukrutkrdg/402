@@ -24,7 +24,7 @@
  */
 
 import "server-only";
-import { createPublicClient, erc20Abi, getAddress, parseAbi, type Address } from "viem";
+import { createPublicClient, decodeFunctionData, erc20Abi, getAddress, parseAbi, type Address, type Hex } from "viem";
 import { base } from "viem/chains";
 import { baseTransport } from "./base-transport";
 import { withBuilderCode } from "./builder-attribution";
@@ -92,6 +92,10 @@ export function eligibilityChecks(notUsPerson: string | undefined, requestCountr
   const stated = /^(1|true|yes)$/i.test((notUsPerson || "").trim());
   const country = (requestCountry || "").trim().toUpperCase();
   const region = (requestRegion || "").trim().toUpperCase().replace(/^UA-/, "");
+  // Fail closed: an unknown country (Tor, no geo header) or a Ukrainian request whose region
+  // can't be read could come from a blocked place, so neither passes (audit 2026-12-24).
+  const unknownCountry = !/^[A-Z]{2}$/.test(country);
+  const unknownUaRegion = country === "UA" && !region;
   const sanctioned = SANCTIONED_COUNTRIES.has(country) || (country === "UA" && SANCTIONED_UA_REGIONS.has(region));
   return [
     {
@@ -101,13 +105,17 @@ export function eligibilityChecks(notUsPerson: string | undefined, requestCountr
     },
     {
       rule: "request does not come from the US",
-      ok: !US_JURISDICTIONS.has(country),
-      detail: country ? `request country ${country}` : "request country not reported",
+      ok: !unknownCountry && !US_JURISDICTIONS.has(country),
+      detail: unknownCountry
+        ? "request country could not be determined (VPN/Tor or no geo data): tokenized stocks need a known, eligible country"
+        : `request country ${country}`,
     },
     {
       rule: "request does not come from a sanctioned jurisdiction",
-      ok: !sanctioned,
-      detail: sanctioned
+      ok: !sanctioned && !unknownUaRegion,
+      detail: unknownUaRegion
+        ? "request from Ukraine but the region could not be determined, so the occupied regions can't be ruled out"
+        : sanctioned
         ? `request from ${country}${region ? "-" + region : ""}: comprehensively sanctioned (OFAC / EU / UK); tokenized stocks are not offered there`
         : "not Cuba, Iran, North Korea, Syria or the occupied regions of Ukraine",
     },
@@ -199,6 +207,38 @@ export interface LifiTx {
   transactionRequest?: { to?: string; from?: string; data?: string; value?: string; chainId?: number; gasLimit?: string };
 }
 
+/**
+ * LiFi's same-chain swap entry points (GenericSwapFacetV3 + the legacy generic one). All take
+ * (transactionId, integrator, referrer, receiver, minAmountOut, swapData). A transaction that is
+ * none of them is refused: we only hand out calldata we can read (audit 2026-12-24).
+ */
+const LIFI_SWAP_ABI = parseAbi([
+  "struct SwapData { address callTo; address approveTo; address sendingAssetId; address receivingAssetId; uint256 fromAmount; bytes callData; bool requiresDeposit; }",
+  "function swapTokensGeneric(bytes32 _transactionId, string _integrator, string _referrer, address _receiver, uint256 _minAmountOut, SwapData[] _swapData)",
+  "function swapTokensSingleV3ERC20ToERC20(bytes32 _transactionId, string _integrator, string _referrer, address _receiver, uint256 _minAmountOut, SwapData _swapData)",
+  "function swapTokensSingleV3ERC20ToNative(bytes32 _transactionId, string _integrator, string _referrer, address _receiver, uint256 _minAmountOut, SwapData _swapData)",
+  "function swapTokensSingleV3NativeToERC20(bytes32 _transactionId, string _integrator, string _referrer, address _receiver, uint256 _minAmountOut, SwapData _swapData)",
+  "function swapTokensMultipleV3ERC20ToERC20(bytes32 _transactionId, string _integrator, string _referrer, address _receiver, uint256 _minAmountOut, SwapData[] _swapData)",
+  "function swapTokensMultipleV3ERC20ToNative(bytes32 _transactionId, string _integrator, string _referrer, address _receiver, uint256 _minAmountOut, SwapData[] _swapData)",
+  "function swapTokensMultipleV3NativeToERC20(bytes32 _transactionId, string _integrator, string _referrer, address _receiver, uint256 _minAmountOut, SwapData[] _swapData)",
+]);
+
+type LifiSwapStep = { sendingAssetId: string; receivingAssetId: string; fromAmount: bigint };
+
+/** Pure: the receiver, minimum and swap steps the LiFi calldata actually encodes, or null. */
+export function decodeLifiSwap(data: string | undefined): { fn: string; receiver: string; minOut: bigint; steps: LifiSwapStep[] } | null {
+  if (!data || !/^0x[0-9a-fA-F]+$/.test(data)) return null;
+  try {
+    const d = decodeFunctionData({ abi: LIFI_SWAP_ABI, data: data as Hex });
+    const [, , , receiver, minOut, sd] = d.args as unknown as [string, string, string, string, bigint, LifiSwapStep | LifiSwapStep[]];
+    const steps = Array.isArray(sd) ? sd : [sd];
+    if (!steps.length) return null;
+    return { fn: d.functionName, receiver: receiver.toLowerCase(), minOut, steps };
+  } catch {
+    return null;
+  }
+}
+
 /** Pure: guard the LiFi transaction before anyone signs it. */
 export function guardLifiTransaction(q: LifiTx, want: { sellToken: string; buyToken: string; amountBaseUnits: string; taker: string }): Check[] {
   const tx = q.transactionRequest ?? {};
@@ -224,8 +264,42 @@ export function guardLifiTransaction(q: LifiTx, want: { sellToken: string; buyTo
   } catch {
     value = -1n;
   }
+  const dec = decodeLifiSwap(tx.data);
+  let quotedMin = -1n;
+  try {
+    quotedMin = BigInt(q.estimate?.toAmountMin ?? "");
+  } catch {
+    quotedMin = -1n;
+  }
+  const asset = (a: string) => (lc(a) === NATIVE || lc(a) === "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" ? NATIVE : lc(a));
+  const first = dec?.steps[0];
+  const last = dec?.steps[dec.steps.length - 1];
   return [
     { rule: "known swap contract (LiFi Diamond)", ok: lc(tx.to) === LIFI_DIAMOND, detail: `transaction targets ${tx.to ?? "nothing"}` },
+    {
+      rule: "calldata decodes as a LiFi same-chain swap",
+      ok: dec !== null,
+      detail: dec ? dec.fn : `unreadable selector ${(tx.data ?? "").slice(0, 10) || "none"}`,
+    },
+    {
+      rule: "decoded receiver is your wallet",
+      ok: !!dec && dec.receiver === taker,
+      detail: dec ? `receiver ${dec.receiver}` : "not decoded",
+    },
+    {
+      rule: "decoded minimum at least the quoted minimum",
+      ok: !!dec && quotedMin > 0n && dec.minOut >= quotedMin,
+      detail: dec ? `minAmountOut ${dec.minOut} vs quoted ${q.estimate?.toAmountMin ?? "none"}` : "not decoded",
+    },
+    {
+      rule: "decoded swap sells exactly the amount asked, and buys the token asked",
+      ok:
+        !!first && !!last &&
+        asset(first.sendingAssetId) === asset(want.sellToken) &&
+        first.fromAmount.toString() === want.amountBaseUnits &&
+        asset(last.receivingAssetId) === asset(want.buyToken),
+      detail: first && last ? `sells ${first.fromAmount} of ${first.sendingAssetId}, buys ${last.receivingAssetId}` : "not decoded",
+    },
     { rule: "Base mainnet", ok: Number(tx.chainId) === 8453, detail: `chainId ${tx.chainId}` },
     { rule: "sent from your wallet", ok: lc(tx.from) === taker, detail: `from ${tx.from}` },
     {
@@ -365,12 +439,27 @@ export async function stockSafeSwap(params: Record<string, string>) {
     ok: gate.decision === "GO",
     detail: gate.decision === "GO" ? gate.recommendation ?? "GO" : `${gate.decision}: ${(gate.receipt?.observedRisks ?? []).join("; ") || gate.recommendation || "not GO"}`,
   });
-  checks.push({ rule: "a reference price exists", ok: ref !== null, detail: reference ? `${reference.source} $${reference.price}` : "no Chainlink feed, NAV or market price" });
+  checks.push({ rule: "a reference price exists", ok: ref !== null, detail: reference ? `${reference.source} ${reference.price}` : "no Chainlink feed, NAV or market price" });
   checks.push(corporateActionCheck(fair));
   if (maxTradeUsd !== null) {
-    checks.push({ rule: `trade at most $${maxTradeUsd}`, ok: usdGuess !== null && usdGuess <= maxTradeUsd, detail: usdGuess === null ? "trade size unknown" : `~$${usdGuess.toFixed(2)}` });
+    checks.push({ rule: `trade at most ${maxTradeUsd}`, ok: usdGuess !== null && usdGuess <= maxTradeUsd, detail: usdGuess === null ? "trade size unknown" : `~${usdGuess.toFixed(2)}` });
   }
-  if (checks.some((c) => !c.ok)) return stop(checks.filter((c) => !c.ok).map((c) => `${c.rule}: ${c.detail}`).join("; "), { reference, referenceFrozen: fair.referenceFrozen });
+  if (checks.some((c) => !c.ok)) {
+    // A STOP that only says "a feed could not be read" is not an answer: not billed (audit 2026-12-24).
+    const gateUnread = (gate as { receipt?: { refundable?: boolean } }).receipt?.refundable === true;
+    const readFailure = (c: Check) =>
+      (c.rule.startsWith("ETH/USD") && eth === null) ||
+      (c.rule === "a reference price exists" && ref === null) ||
+      (c.rule.startsWith("stock checks pass") && gateUnread) ||
+      (c.rule.startsWith("trade at most") && usdGuess === null);
+    const failed = checks.filter((c) => !c.ok);
+    const unread = failed.every(readFailure);
+    return stop(failed.map((c) => `${c.rule}: ${c.detail}`).join("; "), {
+      reference,
+      referenceFrozen: fair.referenceFrozen,
+      ...(unread ? { charged: false, receipt: { refundable: true, reason: "a price or data feed could not be read — not billed, retry shortly" } } : {}),
+    });
+  }
 
   // 2. The route, then its price and its transaction.
   const q = await lifiTx(sellToken, buyToken, amountBaseUnits, taker, slippageBps);

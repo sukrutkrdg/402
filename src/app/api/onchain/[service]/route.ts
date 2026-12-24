@@ -29,6 +29,7 @@ import { saveSample } from "@/lib/sample-cache";
 import { priceMills } from "@/lib/price";
 import { effectivePriceFor, paramsFrom } from "@/lib/effective-price";
 import { isRefundable } from "@/lib/envelope";
+import { refusalView } from "@/lib/preview";
 import { onchainRedeemMessage } from "@/lib/onchain-proof";
 
 /** Permit2 and the x402 Permit2 proxies (exact, upto) — a settlement, never a wallet transfer. */
@@ -181,6 +182,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
     const needMicro = BigInt(priceMills(requiredPrice)) * 1_000n; // mills → 6-dp USDC micro
     let paidMicro = 0n;
     let payer = "";
+    const senders = new Set<string>();
     for (const log of receipt.logs) {
       if (log.address.toLowerCase() !== USDC) continue;
       try {
@@ -188,10 +190,20 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
         if (ev.eventName === "Transfer" && String(ev.args.to).toLowerCase() === payTo) {
           paidMicro += ev.args.value as bigint;
           payer = String(ev.args.from).toLowerCase();
+          senders.add(payer);
         }
       } catch {
         /* not a Transfer we can decode — ignore */
       }
+    }
+    // One payer per redemption: in a batched tx (4337 bundle, multicall) another wallet's
+    // transfer must not count toward this signer's payment (audit 2026-12-24).
+    if (senders.size > 1) {
+      await kvDel(usedKey);
+      return NextResponse.json(
+        { error: "That transaction pays the seller from more than one wallet; redeem a transaction with a single payer." },
+        { status: 402 },
+      );
     }
     if (paidMicro < needMicro) {
       await kvDel(usedKey);
@@ -246,7 +258,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
         {
           service: service.id,
           builderCode: cfg.appBuilderCode,
-          data,
+          data: refusalView(data),
           paidVia: "onchain",
           refunded: true,
           txHash,

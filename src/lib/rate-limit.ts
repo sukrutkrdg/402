@@ -289,8 +289,10 @@ function rawClientIp(req: Request): string {
  * geo header. Only trusted when Vercel's country header is the one in use. "" when unknown.
  */
 export function clientRegion(req: Request): string {
-  if (viaCloudflare(req) && req.headers.get("cf-ipcountry")) return "";
-  const raw = (req.headers.get("x-vercel-ip-country-region") || "").trim().toUpperCase();
+  // Behind Cloudflare, Vercel geolocates the PoP, not the caller: use Cloudflare's own
+  // visitor-location header (cf-region-code, "Add visitor location headers"). Absent → "".
+  const cfRegion = viaCloudflare(req) && req.headers.get("cf-ipcountry");
+  const raw = ((cfRegion ? req.headers.get("cf-region-code") : req.headers.get("x-vercel-ip-country-region")) || "").trim().toUpperCase();
   return /^[A-Z0-9]{1,3}$/.test(raw) ? raw : "";
 }
 

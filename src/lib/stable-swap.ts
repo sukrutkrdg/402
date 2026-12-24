@@ -80,7 +80,8 @@ export async function stableSwap(params: Record<string, string>) {
   const q = r.quote ?? {};
   const buyMin =
     chain === "base"
-      ? Number((q.buy as { minAmount?: string; amount?: string } | undefined)?.minAmount ?? (q.buy as { amount?: string } | undefined)?.amount)
+      ? // The minimum only: no minimum means the worst fill is unknown, so the check fails (STOP).
+        Number((q.buy as { minAmount?: string } | undefined)?.minAmount)
       : Number((q as { minBuyAmount?: string }).minBuyAmount ?? (q as { buyAmount?: string }).buyAmount);
   const sellPeg = sRow!.pegUsd!;
   const buyPeg = bRow!.pegUsd!;
