@@ -23,6 +23,8 @@ const nextConfig = {
       { source: "/.well-known/x402.json", destination: "/api/catalog" },
       { source: "/.well-known/x402-bazaar.json", destination: "/api/catalog" },
       { source: "/.well-known/mcp.json", destination: "/api/mcp-manifest" },
+      // ERC-8257 (Agent Tool Registry) manifests, one per hero tool.
+      { source: "/.well-known/ai-tool/:slug.json", destination: "/api/ai-tool/:slug" },
       // MCP server card — lets registries (Smithery) list our tools without scanning.
       { source: "/.well-known/mcp/server-card.json", destination: "/api/mcp-server-card" },
       // Seller-origin signing: the published Ed25519 key that verifies response signatures.
