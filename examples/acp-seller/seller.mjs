@@ -85,7 +85,7 @@ async function main() {
   const payingFetch = wrapFetchWithPayment(fetch, client);
 
   const agent = await AcpAgent.create({
-    provider: await PrivyAlchemyEvmProviderAdapter.create({
+    evmProvider: await PrivyAlchemyEvmProviderAdapter.create({
       walletAddress: env.ACP_WALLET_ADDRESS,
       walletId: env.ACP_WALLET_ID,
       signerPrivateKey: env.ACP_SIGNER_PRIVATE_KEY,
