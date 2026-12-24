@@ -26,6 +26,7 @@ import { getAddress } from "viem";
 import { goPlusSecurity, dexTokenPairs } from "./upstream-cache";
 import { labelHolder, type HolderClass } from "./known-addresses";
 import { probeVaultsForToken } from "./address-probe";
+import { findVestingVault } from "./vesting-vaults";
 import { USD_STABLES } from "./stablecoin-peg";
 import { ESTABLISHED_LIQUIDITY_USD } from "./established";
 
@@ -127,6 +128,9 @@ export async function dumpRiskCore(params: Record<string, string>) {
     const goPlusNonDumpable = isTrue(h.is_locked) || BURN.has(addr) || NON_DUMPABLE_TAG.test(h.tag ?? "");
     return { h, addr, goPlusNonDumpable, isContract: isTrue(h.is_contract) };
   });
+  // A launchpad vesting vault holds tokens that mostly cannot leave yet. Read in
+  // parallel with the ERC-4626 probe; a failed read leaves the holder dumpable.
+  const vestingP = findVestingVault(address, rows.filter((r) => r.isContract).map((r) => r.addr)).catch(() => null);
   // A contract holder that is neither sourced nor one of this token's pools may
   // be an ERC-4626 vault for it. A failed read leaves it dumpable.
   const probe = rows
@@ -152,6 +156,23 @@ export async function dumpRiskCore(params: Record<string, string>) {
   // Exchange wallets stay dumpable — an exchange can sell deposits — but they
   // are many users' funds, not one holder's decision. The verdict is taken on
   // the largest NON-exchange dumpable holder; exchange share is context.
+  // Only the vault's releasable part can be sold now; the locked rest is not a bag.
+  const vesting = await vestingP;
+  if (vesting) {
+    for (const h of holders) {
+      if ((h.address ?? "").toLowerCase() !== vesting.vault) continue;
+      h.kind = "vesting/locker";
+      h.label = vesting.label;
+      h.source = vesting.source;
+      if (vesting.releasableShare === 0) {
+        h.dumpable = false;
+        h.reason = "dev-buy vesting vault: nothing is releasable yet, and the schedule cannot be shortened";
+      } else {
+        h.percent = +(h.percent * vesting.releasableShare).toFixed(2);
+        h.reason = "dev-buy vesting vault: only the part releasable now is counted as sellable";
+      }
+    }
+  }
   const dumpableAll = holders.filter((h) => h.dumpable).sort((a, b) => b.percent - a.percent);
   const cexHolders = dumpableAll.filter((h) => h.kind === "cex");
   const cexPct = +cexHolders.reduce((s, h) => s + h.percent, 0).toFixed(2);
