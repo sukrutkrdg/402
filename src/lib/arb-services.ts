@@ -7,7 +7,7 @@
  */
 import "server-only";
 import { signedCardUrl } from "./verdict-card";
-import { getAddress } from "viem";
+import { createPublicClient, erc20Abi, getAddress, http } from "viem";
 import { getSiteUrl } from "./config";
 import { evmTokenSecurity, type ArbSecurity } from "./arbitrum/token-security";
 
@@ -94,10 +94,53 @@ export function impersonationFlag(goplusId: string, address: string, symbol: str
   return null;
 }
 
+/** RPCs for chains with a canonical-stable rule, so the flag still runs when GoPlus has no data. */
+const STABLE_RULE_RPC: Record<string, () => string> = {
+  "4663": () => process.env.ROBINHOOD_RPC_URL?.trim() || "https://rpc.mainnet.chain.robinhood.com",
+};
+
+/** symbol() and name() read on-chain; nulls when unreadable. */
+async function onchainNames(goplusId: string, address: string): Promise<{ symbol: string | null; name: string | null }> {
+  const rpc = STABLE_RULE_RPC[goplusId];
+  if (!rpc) return { symbol: null, name: null };
+  try {
+    const c = createPublicClient({ transport: http(rpc(), { timeout: 6000 }) });
+    const [sym, nm] = await Promise.allSettled([
+      c.readContract({ address: getAddress(address), abi: erc20Abi, functionName: "symbol" }),
+      c.readContract({ address: getAddress(address), abi: erc20Abi, functionName: "name" }),
+    ]);
+    return { symbol: sym.status === "fulfilled" ? sym.value : null, name: nm.status === "fulfilled" ? nm.value : null };
+  } catch {
+    return { symbol: null, name: null };
+  }
+}
+
 /** token-verdict for any EVM chain GoPlus covers. */
 export async function evmTokenVerdict(chain: EvmTokenChain, params: Record<string, string>) {
   const address = addressOf(params, chain);
   const s = await evmTokenSecurity(chain.goplusId, address);
+  if (!s && STABLE_RULE_RPC[chain.goplusId]) {
+    // No GoPlus data, but an impersonation is decided by name and address alone.
+    const n = await onchainNames(chain.goplusId, address);
+    const fake = impersonationFlag(chain.goplusId, address, n.symbol, n.name);
+    if (fake) {
+      const short = `${address.slice(0, 6)}…${address.slice(-4)}`;
+      return {
+        address,
+        chain: chain.key,
+        verdict: "AVOID" as const,
+        confidence: "high" as const,
+        headline: HEADLINE.AVOID,
+        reasons: [fake, "GoPlus has no security data for this contract"],
+        recommendedMaxSizeUsd: 0,
+        detail: { tokenSymbol: n.symbol, tokenName: n.name },
+        card: `${short} → AVOID (high confidence). ${fake}`,
+        cardUrl: signedCardUrl({ v: "AVOID", addr: address, conf: "high", reason: fake }),
+        receipt: { refundable: false },
+        checkedAt: new Date().toISOString(),
+      };
+    }
+  }
   if (!s) return { ...unverified(address, { verdict: "UNKNOWN", confidence: "low", headline: HEADLINE.UNKNOWN, reasons: ["GoPlus gave no honeypot simulation for this token this call (it often has none for upgradeable proxies) — treat as UNVERIFIED, not safe."], recommendedMaxSizeUsd: null, detail: {} }, chain), card: `${address.slice(0, 6)}…${address.slice(-4)} → UNKNOWN`, cardUrl: signedCardUrl({ v: "UNKNOWN", addr: address }) };
 
   const { avoid, caution, positives } = assess(s);
