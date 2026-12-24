@@ -448,7 +448,12 @@ export async function checkNearOrder(orderId: string, secret: string) {
     throw new NearOrderError(`Swap settled but minting failed — poll again shortly (${(err as Error).message})`, 503);
   }
   // Minted: from here the lock must outlive the order, or a later poll mints again.
-  await kvSetChecked(mintLockKey(orderId), "1", ORDER_TTL).catch(() => {});
+  // A failed extension would let the 120 s lock lapse and a later poll mint twice: retry once,
+  // and say so loudly if it still fails (audit 2026-12-24).
+  const extend = () => kvSetChecked(mintLockKey(orderId), "1", ORDER_TTL).then((r) => r.ok).catch(() => false);
+  if (!(await extend()) && !(await extend())) {
+    console.error(`[near-credits] order ${orderId}: minted but the mint lock was not extended`);
+  }
   rec.sealedToken = seal(minted.creditToken, secret);
   const stored = (await kvSetChecked(orderKey(orderId), JSON.stringify(rec), ORDER_TTL)).ok;
   if (!stored) {

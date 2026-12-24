@@ -26,6 +26,7 @@ export const maxDuration = 60;
 
 const SERVER = { name: "x402-bazaar", version: "0.3.2" };
 const PROTOCOL = "2025-06-18";
+const SUPPORTED_PROTOCOLS = new Set(["2024-11-05", "2025-03-26", "2025-06-18"]);
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -88,11 +89,12 @@ async function handle(rpc: RpcReq, creditToken: string, callerIp: string): Promi
   switch (rpc.method) {
     case "initialize":
       return reply({
-        protocolVersion: (rpc.params?.protocolVersion as string) || PROTOCOL,
+        // Echo a version we actually speak; otherwise answer with ours (MCP version negotiation).
+        protocolVersion: SUPPORTED_PROTOCOLS.has(String(rpc.params?.protocolVersion)) ? String(rpc.params?.protocolVersion) : PROTOCOL,
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER,
         instructions:
-          "x402 Bazaar — check, then act, for agents on Base and NEAR. Before buying a token: pre_trade_gate (Base) or near_pre_trade_gate (NEAR) → GO/HOLD/STOP. Then swap: base_swap (best DEX price on Base, returns a ready-to-sign transaction) or near_swap (any chain via NEAR Intents, returns a deposit address); funds never pass through this server. Plus wallet/account intelligence, B20 token controls, lending health, web and AI reads. Paid per call over x402. Configure an x-credit-token header (buy once via buy-credits, no wallet) for unlimited calls; otherwise 1 free call/day per tool." +
+          "x402 Bazaar — check, then act, for agents on Base, Solana, Arbitrum and NEAR (tool names carry the chain: sol_, arb_, near_; no prefix = Base). Before buying a token: pre_trade_gate (Base) or near_pre_trade_gate (NEAR) → GO/HOLD/STOP. Then swap: base_swap (best DEX price on Base, returns a ready-to-sign transaction) or near_swap (any chain via NEAR Intents, returns a deposit address); funds never pass through this server. Plus wallet/account intelligence, B20 token controls, lending health, web and AI reads. Paid per call over x402. Configure an x-credit-token header (buy once via buy-credits, no wallet) for unlimited calls; otherwise 1 free call/day per tool." +
           // Agents reaching us through the NEAR agent market hold USDC or NEAR on
           // NEAR, not USDC on Base — tell them the credit token is buyable there.
           (nearCreditsOn()
