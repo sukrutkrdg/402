@@ -30,6 +30,7 @@ import { priceMills } from "@/lib/price";
 import { effectivePriceFor, paramsFrom } from "@/lib/effective-price";
 import { isRefundable } from "@/lib/envelope";
 import { refusalView } from "@/lib/preview";
+import { recordSettlement } from "@/lib/settlement-log";
 import { onchainRedeemMessage } from "@/lib/onchain-proof";
 
 /** Permit2 and the x402 Permit2 proxies (exact, upto) — a settlement, never a wallet transfer. */
@@ -274,6 +275,16 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
     const spent = () => kvSetChecked(usedKey, "1", USED_SEC).then((r) => r.ok).catch(() => false);
     if (!(await spent()) && !(await spent())) console.error(`[onchain] ${txHash}: delivered but the 30-day spent mark was not written`);
     await saveSample(service.id, data);
+    await recordSettlement({
+      at: new Date().toISOString(),
+      service: service.id,
+      serviceName: service.name,
+      price: requiredPrice,
+      payer,
+      tx: txHash,
+      network: "eip155:8453",
+      rail: "onchain",
+    });
     await logUsage(
       service.id,
       true,
