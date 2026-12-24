@@ -80,10 +80,19 @@ export interface Check {
   detail: string;
 }
 
+/** US and its territories: Coinbase's tokenized stocks are not offered there (Reg S). */
+export const US_JURISDICTIONS = new Set(["US", "PR", "GU", "VI", "AS", "MP", "UM"]);
+/** Comprehensively sanctioned (OFAC / EU / UK): Cuba, Iran, North Korea, Syria. */
+export const SANCTIONED_COUNTRIES = new Set(["CU", "IR", "KP", "SY"]);
+/** Sanctioned regions of Ukraine (ISO 3166-2): Crimea 43, Sevastopol 40, Donetsk 14, Luhansk 09. */
+export const SANCTIONED_UA_REGIONS = new Set(["43", "40", "14", "09"]);
+
 /** Pure: may this caller trade a tokenized stock at all? */
-export function eligibilityChecks(notUsPerson: string | undefined, requestCountry: string | undefined): Check[] {
+export function eligibilityChecks(notUsPerson: string | undefined, requestCountry: string | undefined, requestRegion?: string): Check[] {
   const stated = /^(1|true|yes)$/i.test((notUsPerson || "").trim());
   const country = (requestCountry || "").trim().toUpperCase();
+  const region = (requestRegion || "").trim().toUpperCase().replace(/^UA-/, "");
+  const sanctioned = SANCTIONED_COUNTRIES.has(country) || (country === "UA" && SANCTIONED_UA_REGIONS.has(region));
   return [
     {
       rule: "caller states it is not a US person",
@@ -92,8 +101,15 @@ export function eligibilityChecks(notUsPerson: string | undefined, requestCountr
     },
     {
       rule: "request does not come from the US",
-      ok: country !== "US",
+      ok: !US_JURISDICTIONS.has(country),
       detail: country ? `request country ${country}` : "request country not reported",
+    },
+    {
+      rule: "request does not come from a sanctioned jurisdiction",
+      ok: !sanctioned,
+      detail: sanctioned
+        ? `request from ${country}${region ? "-" + region : ""}: comprehensively sanctioned (OFAC / EU / UK); tokenized stocks are not offered there`
+        : "not Cuba, Iran, North Korea, Syria or the occupied regions of Ukraine",
     },
   ];
 }
@@ -315,7 +331,7 @@ export async function stockSafeSwap(params: Record<string, string>) {
   const STOCK_DECIMALS = await stockDecimals(stockAddr);
   const amountBaseUnits = toBaseUnits(amount, side === "buy" ? payDecimals : STOCK_DECIMALS);
 
-  const checks: Check[] = [...eligibilityChecks(params.notUsPerson, params.requestCountry)];
+  const checks: Check[] = [...eligibilityChecks(params.notUsPerson, params.requestCountry, params.requestRegion)];
   const head = { side, stock: { symbol: stock.sym, ticker: stock.ticker, name: stock.name, token: getAddress(stock.token) }, sell, buy, amount, taker };
   const stop = (reason: string, extra: Record<string, unknown> = {}) => ({
     decision: "STOP" as const,

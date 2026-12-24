@@ -12,7 +12,7 @@ import type { NextRequest } from "next/server";
 import type { ServiceDef } from "@/lib/catalog/types";
 import { kvGet } from "@/lib/kv";
 import { srcHash } from "@/lib/usage";
-import { clientCountry, clientIp } from "@/lib/rate-limit";
+import { clientCountry, clientRegion, clientIp } from "@/lib/rate-limit";
 import { tierPrice } from "@/lib/credits";
 import { translateIsLong } from "@/lib/ai";
 import { exaWantsText, exaContentsIsBatch } from "@/lib/exa";
@@ -37,7 +37,10 @@ export function paramsFrom(request: Request, service: ServiceDef) {
     }
   }
   // Set after the query is read, so a query parameter of the same name cannot fake it.
-  if (service.requestCountry) params.requestCountry = clientCountry(request);
+  if (service.requestCountry) {
+    params.requestCountry = clientCountry(request);
+    params.requestRegion = clientRegion(request);
+  }
   return params;
 }
 

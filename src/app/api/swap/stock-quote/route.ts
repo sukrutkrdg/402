@@ -11,7 +11,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { stockSafeSwap } from "@/lib/stock-safe-swap";
-import { clientCountry, clientIp, rateLimit, globalCap } from "@/lib/rate-limit";
+import { clientCountry, clientRegion, clientIp, rateLimit, globalCap } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +31,7 @@ export async function GET(req: NextRequest) {
     if (v) params[k] = v.slice(0, 100);
   }
   params.requestCountry = clientCountry(req);
+  params.requestRegion = clientRegion(req);
   try {
     return NextResponse.json(await stockSafeSwap(params));
   } catch (e) {
