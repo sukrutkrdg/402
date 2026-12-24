@@ -24,7 +24,7 @@ import { getService } from "@/lib/services";
 import { getConfig, USDC_BASE } from "@/lib/config";
 import { clientIp, rateLimitKv } from "@/lib/rate-limit";
 import { logUsage, srcHash } from "@/lib/usage";
-import { kvSetNx, kvDel, kvSet } from "@/lib/kv";
+import { kvSetNx, kvDel, kvSetChecked } from "@/lib/kv";
 import { saveSample } from "@/lib/sample-cache";
 import { priceMills } from "@/lib/price";
 import { effectivePriceFor, paramsFrom } from "@/lib/effective-price";
@@ -270,7 +270,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
 
     // Delivered: keep the hash spent for 30 days. If this write fails the short
     // hold still blocks an immediate replay; the report itself is already paid.
-    await kvSet(usedKey, "1", USED_SEC).catch(() => {});
+    // Retried once: if it never lands, the 180 s hold lapses and the hash could be redeemed again.
+    const spent = () => kvSetChecked(usedKey, "1", USED_SEC).then((r) => r.ok).catch(() => false);
+    if (!(await spent()) && !(await spent())) console.error(`[onchain] ${txHash}: delivered but the 30-day spent mark was not written`);
     await saveSample(service.id, data);
     await logUsage(
       service.id,

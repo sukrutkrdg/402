@@ -18,7 +18,7 @@ const SIG = `0x${"cd".repeat(65)}`;
 const h = vi.hoisted(() => ({
   verifyMessage: vi.fn(),
   kvDel: vi.fn(),
-  kvSet: vi.fn(async () => {}),
+  kvSet: vi.fn(async () => ({ ok: true })),
   handler: vi.fn(),
   txTo: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913" as string,
 }));
@@ -51,7 +51,7 @@ vi.mock("viem", async () => {
   };
 });
 vi.mock("@/lib/base-transport", () => ({ baseTransport: () => ({}) }));
-vi.mock("@/lib/kv", () => ({ kvSetNx: async () => true, kvDel: h.kvDel, kvSet: h.kvSet }));
+vi.mock("@/lib/kv", () => ({ kvSetNx: async () => true, kvDel: h.kvDel, kvSetChecked: h.kvSet }));
 vi.mock("@/lib/rate-limit", () => ({ clientIp: () => "1.2.3.4", rateLimitKv: async () => ({ ok: true }) }));
 vi.mock("@/lib/usage", () => ({ logUsage: async () => {}, srcHash: (s: string) => s }));
 vi.mock("@/lib/sample-cache", () => ({ saveSample: async () => {} }));

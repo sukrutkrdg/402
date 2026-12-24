@@ -41,7 +41,7 @@ export function GET() {
     {
       // MCP server-card fields (aligned with the MCP SDK initialize result).
       serverInfo: { name: "x402-bazaar", version: MCP_VERSION },
-      protocolVersion: "2024-11-05",
+      protocolVersion: "2025-06-18",
       capabilities: { tools: { listChanged: true } },
       // Free tier works with no credentials — nothing to authorize. Paid calls use
       // a prepaid credit token (x-credit-token) or a wallet key, handled by the
