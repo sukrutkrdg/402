@@ -30,3 +30,28 @@ describe("stablecoin peg classify", () => {
     expect(classify(1.03)).toEqual({ deviationBps: 300, status: "depeg" });
   });
 });
+
+import { bestPrices, STABLES } from "@/lib/stablecoin-peg";
+
+describe("stablecoin peg on Base and Solana", () => {
+  it("EURC is scored against the euro, not the dollar", () => {
+    expect(classify(1.17, 1.17).status).toBe("healthy");
+    expect(classify(1.17, 1).status).toBe("depeg");
+    expect(classify(1.17, null).status).toBe("unknown");
+  });
+  it("prices each token from its deepest pool where it is the base token", () => {
+    const m = bestPrices(
+      [
+        { baseToken: { address: "EPjF" }, priceUsd: "0.99", liquidity: { usd: 10 } },
+        { baseToken: { address: "EPjF" }, priceUsd: "0.9997", liquidity: { usd: 480000 } },
+        { baseToken: { address: "EPjF" }, priceUsd: "bad", liquidity: { usd: 9e9 } },
+      ],
+      "solana",
+    );
+    expect(m.get("EPjF")).toEqual({ priceUsd: 0.9997, liquidityUsd: 480000 });
+  });
+  it("covers both chains, with Solana mints kept case-sensitive", () => {
+    expect(STABLES.filter((s) => s.chain === "solana").map((s) => s.symbol)).toEqual(["USDC", "USDT", "PYUSD", "USDG"]);
+    expect(STABLES.find((s) => s.symbol === "EURC")!.peg).toBe("EUR");
+  });
+});
