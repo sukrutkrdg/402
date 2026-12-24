@@ -365,6 +365,8 @@ const OVERRIDES: Record<string, Record<string, string>> = {
   "scroll-token-verdict": { address: "0x06eFdBFf2a14a7c8E15944D1F4A48F9F95F663A4" },
   "bera-token-verdict": { address: "0x0555E30da8f98308EdB960aa94C0Db47230d2B9c" },
   "world-token-verdict": { address: "0x2cFc85d8E48F8EAB294be644d9E25C3030863003" },
+  "rh-safe-swap": { sell: "ETH", buy: "USDG", amount: "0.01", taker: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", maxTradeUsd: "50" },
+  "rh-token-verdict": { address: "0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34" },
   "sol-safe-swap": { sell: "USDC", buy: "SOL", amount: "10", taker: "4au4N6Z5rWjzS8BFw5Xk5mZgV5L6dU3uUyYQm5tuSxCt", maxTradeUsd: "50" },
   "sol-pre-trade-gate": { mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" },
   "sol-token-risk": { mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" },
