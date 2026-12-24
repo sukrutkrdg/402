@@ -148,6 +148,55 @@ export function invalidateGoPlusToken(): void {
   cached = null;
 }
 
+export interface GoPlusJson {
+  code?: number;
+  message?: string;
+  result?: unknown;
+}
+
+const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
+/** GoPlus answers 1 (ok), 2 (partial) or 3 (still analysing) for a served request. */
+const served = (j: GoPlusJson | null) => j != null && (j.code === 1 || j.code === 2 || j.code === 3);
+
+/**
+ * One GET to GoPlus that survives our own quota running out.
+ *
+ * GoPlus reports a used-up quota or a refused token with HTTP 200 and an error
+ * code in the body ("too many requests"), not a 429. A caller that checks only
+ * r.ok then fails although the anonymous quota would have answered: that is how
+ * 12 non-Base token-verdicts and the approval services failed in production
+ * while working locally (where no app key is set). So: our token first; on any
+ * HTTP error or unserved code, the same request anonymously; on a rate limit,
+ * one more try a moment later. Returns the parsed body, or null when nothing
+ * answered. Never throws.
+ */
+export async function goPlusGetJson(url: string, timeoutMs = 8000): Promise<GoPlusJson | null> {
+  const once = async (headers: Record<string, string>): Promise<GoPlusJson | null> => {
+    try {
+      const r = await fetch(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
+      if (!r.ok) return { code: -r.status, message: `HTTP ${r.status}` };
+      return ((await r.json().catch(() => null)) as GoPlusJson | null) ?? { code: -1, message: "unreadable response" };
+    } catch (e) {
+      return { code: -1, message: e instanceof Error ? e.message : String(e) };
+    }
+  };
+  const headers = await goPlusHeaders();
+  let j = await once(headers);
+  if (headers.authorization) {
+    if (served(j)) {
+      if (j?.code === 1) noteGoPlusTokenAccepted();
+      return j;
+    }
+    if (j?.code === 4012) invalidateGoPlusToken();
+    j = await once({});
+  }
+  if (served(j)) return j;
+  // Rate limited or a passing upstream error: one more try a moment later.
+  await sleep(1200);
+  const again = await once({});
+  return served(again) ? again : (again ?? j);
+}
+
 /** Test hook. */
 export function resetGoPlusAuth(): void {
   cached = null;

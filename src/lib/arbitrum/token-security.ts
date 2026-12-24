@@ -8,7 +8,7 @@
  * Nothing in the Base/NEAR/Solana paths imports this.
  */
 import "server-only";
-import { goPlusHeaders } from "../goplus-auth";
+import { goPlusGetJson } from "../goplus-auth";
 
 export const ARBITRUM_CHAIN_ID = "42161";
 
@@ -73,12 +73,9 @@ export async function evmTokenSecurity(chainId: string, addr: string): Promise<E
 async function fetchArbTokenSecurity(addr: string, chainId: string = ARBITRUM_CHAIN_ID): Promise<ArbSecurity | null> {
   const url = `https://api.gopluslabs.io/api/v1/token_security/${chainId}?contract_addresses=${addr}`;
   try {
-    const headers = await goPlusHeaders();
-    let r = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
-    if (!r.ok && headers.authorization) r = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    if (!r.ok) return null;
-    const j = (await r.json()) as { code?: number; result?: Record<string, Record<string, unknown>> };
-    if (j.code === 3) return null;
+    // Our quota first, the anonymous one when GoPlus refuses it (goplus-auth.ts).
+    const j = (await goPlusGetJson(url)) as { code?: number; result?: Record<string, Record<string, unknown>> } | null;
+    if (!j || (j.code !== 1 && j.code !== 2)) return null;
     // GoPlus keys the result by the lowercased address.
     const s = j.result?.[addr.toLowerCase()] ?? Object.values(j.result ?? {})[0];
     if (!s || s.is_honeypot === undefined) return null;
