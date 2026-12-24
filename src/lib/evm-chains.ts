@@ -351,8 +351,8 @@ export const EVM_CHAINS: EvmChainDef[] = [
     usdStables: ["USDG"],
     examples: "ETH, WETH, USDG, USDe…",
     exampleToken: { symbol: "USDe", address: "0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34" },
-    // Hidden until one paid production call returns GO with every guard passing.
-    listed: false,
+    // Paid production GO 12/12 via 0x, 2026-12-24 (ETH→USDG).
+    listed: true,
   },
 ];
 
