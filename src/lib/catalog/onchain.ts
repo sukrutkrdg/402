@@ -550,7 +550,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
     },
   {
       id: "gas-oracle",
-      name: "Gas Price Oracle",
+      name: "Gas Price (Base Gas Oracle)",
       tagline: "Live Base gas estimates — slow / normal / fast",
       description:
         "Returns current Base gas fees (baseFee, maxPriorityFee) and three tiered suggestions (slow, normal, fast) in Gwei, derived live from the Base RPC. Built for agents that time or cost-estimate transactions.",
@@ -587,7 +587,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
     },
   {
       id: "tx-decode",
-      name: "TX Decode",
+      name: "Transaction Decoder (TX Decode)",
       tagline: "Structural decode of any Base transaction",
       description:
         "Provide a Base transaction hash and get a structured summary: from/to, ETH value, status, gas used, block, method selector, and nonce — straight from Base RPC.",
@@ -1028,7 +1028,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
     },
   {
       id: "wallet-tokens",
-      name: "Wallet Balance (Token Portfolio)",
+      name: "Wallet Balance: All Token Balances",
       tagline: "ETH + major Base token balances with USD values",
       description:
         "Returns native ETH plus WETH, USDC, USDbC, DAI, cbETH balances for any Base address, enriched with live USD values via DexScreener. Only non-zero holdings are returned.",
@@ -1107,7 +1107,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
     },
   {
       id: "ens-resolve",
-      name: "ENS Resolver",
+      name: "ENS Resolve (ENS Name Lookup)",
       tagline: "Resolve .eth names ↔ addresses (Ethereum)",
       description:
         "Forward + reverse ENS resolution on Ethereum mainnet: turn vitalik.eth into an address, or an address into its primary ENS name. Complements the Basename resolver for Base.",
@@ -1353,7 +1353,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
     },
   {
       id: "base-block",
-      name: "Base Block",
+      name: "Block Number + Block Data (Base)",
       tagline: "Any Base block, by number, hash or tag",
       description:
         "🆕 One block on Base — height, hash, parent, timestamp and age in seconds, transaction count, gas used against the limit, and the base fee in gwei. Takes a block number, a 0x… block hash, or latest / finalized / safe / earliest. A block that isn't mined yet answers found:false with the reason rather than an error. Raw chain data, no interpretation.",
@@ -1365,7 +1365,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
     },
   {
       id: "base-tx",
-      name: "Base Transaction",
+      name: "Transaction Lookup by Hash (Base)",
       tagline: "A transaction exactly as the chain has it",
       description:
         "🆕 A Base transaction by hash, unedited: from, to, value in wei and ETH, nonce, gas, fee caps, type, and the 4-byte method selector with the calldata size. Flags a contract creation (null to) and a still-pending transaction (null block) rather than leaving you to infer either. Unknown hashes answer found:false, not an error.",
@@ -1377,7 +1377,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
     },
   {
       id: "base-receipt",
-      name: "Base Receipt",
+      name: "Transaction Receipt + Status (Base)",
       tagline: "Did it succeed, what did it cost, what did it touch",
       description:
         "🆕 The receipt for a Base transaction: success or reverted, block, gas used, effective gas price, the fee in wei and ETH, how many logs it emitted and which contracts emitted them. A contract deployment reports the new address. No receipt yet means pending, dropped, or never here — and it says which is possible instead of failing.",
@@ -1389,7 +1389,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
     },
   {
       id: "base-nonce",
-      name: "Address Nonce",
+      name: "Address Nonce (Base)",
       tagline: "How many transactions has this address sent?",
       description:
         "🆕 The next nonce for any Base address, plus its ETH balance and whether it is a contract. The count means different things either side of that line — transactions sent for a wallet, contracts deployed for a contract — so both are reported under their own name instead of one ambiguous number. What you need before building a transaction, or to tell a fresh address from a used one.",
@@ -1401,7 +1401,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
     },
   {
       id: "token-balance",
-      name: "Token Balance",
+      name: "ERC20 Token Balance (Wallet Balance)",
       tagline: "One wallet's balance of one token",
       description:
         "🆕 An ERC-20 balance on Base, in raw units and in decimals, with the token's symbol and decimals resolved in the same call. Zero is flagged explicitly, since it is the commonest answer and the one most easily confused with a failed read. An address that doesn't implement balanceOf answers found:false and says so.",
@@ -1416,7 +1416,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
     },
   {
       id: "token-supply",
-      name: "Token Supply",
+      name: "ERC20 Total Supply",
       tagline: "Total supply, in units you can actually use",
       description:
         "🆕 totalSupply for any Base token, returned raw and scaled by its decimals, alongside the name and symbol. When a contract doesn't declare decimals the answer assumes 18 and marks that it assumed — a silent guess here quietly moves every downstream number by orders of magnitude. Non-token addresses answer found:false.",
@@ -1428,7 +1428,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
     },
   {
       id: "contract-info",
-      name: "Contract Identity",
+      name: "Contract Info (Bytecode + Identity)",
       tagline: "Is it a contract, and what standard does it follow?",
       description:
         "🆕 What sits at a Base address: contract or plain wallet, and if a contract, whether it declares ERC-721 or ERC-1155 via ERC-165 or carries the ERC-20 shape, plus name, symbol, decimals and code size. Interface support is read from the contract's own declaration first and only inferred when there is none — the ordering matters, because NFTs answer totalSupply() too.",

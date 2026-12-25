@@ -383,7 +383,7 @@ export const MARKETS_SERVICES: ServiceDef[] = [
     },
   {
       id: "crypto-markets",
-      name: "Crypto Prices & Market Data",
+      name: "Crypto Price + Market Cap (Top Coins)",
       tagline: "Top assets by market cap — live price, mcap, 24h, volume",
       description:
         "Live cross-asset market data: the top coins ranked by market cap with price, market cap, 24h change and volume (CoinGecko). The global snapshot an agent reads before trading — our other price tools are Base-token-address based; this is the whole market. Pass limit= (up to 100) and vs= (usd/eur/…). Not financial advice.",
