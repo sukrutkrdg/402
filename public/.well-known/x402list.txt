@@ -1,2 +1,4 @@
 # x402-list.com domain ownership verification for the 402.com.tr Agent APIs listing.
 x402list-verify-_5ia3OpJds_oPics6t6DyENHsdyvyyzuq9Ihu-4dBGU
+# 2026-12-25 listing update request 663e8c91-520a-4fd3-afc7-f31dc5cfda47
+x402list-verify-tlaaCB-2nZniknHQ1iO1I2RWpx7I_2Bie8ogM_-XYcM
