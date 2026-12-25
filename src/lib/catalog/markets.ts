@@ -32,7 +32,7 @@ import { polymarketOdds } from "../polymarket";
 export const MARKETS_SERVICES: ServiceDef[] = [
   {
       id: "perp-funding",
-      name: "Perp Funding & Basis",
+      name: "Funding Rates (Perp Funding & Basis)",
       tagline: "The futures side of a trade — funding, OI, basis, crowding",
       description:
         "Choosing between spot and a perp? This is the data that choice needs. Aggregate OI-weighted perpetual funding, open interest and basis for a coin across venues (CoinGecko, no key): who pays whom (longs crowded vs shorts crowded), the carry you earn or bleed holding the perp, and contango vs backwardation. Verdict neutral / elevated / extreme. Pass symbol=BTC. Funding annualised as an estimate (8h intervals assumed). A market-structure signal, not a price call. Not financial advice.",
@@ -161,7 +161,7 @@ export const MARKETS_SERVICES: ServiceDef[] = [
     },
   {
       id: "multi-chain-gas",
-      name: "Multi-Chain Gas Compare",
+      name: "Multi-Chain Gas Price Compare",
       tagline: "Which chain is cheapest to operate on right now",
       description:
         "Live gas price on 13 EVM chains (Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain) turned into the USD cost of a transfer and a DEX swap at live native-token prices, ranked with the cheapest chain picked: one call instead of thirteen RPC reads. L2 L1-data fees are not included. A chain it could not read is 'unknown' and left out of the pick, never guessed. Gas units are typical estimates. Not financial advice.",
@@ -188,7 +188,7 @@ export const MARKETS_SERVICES: ServiceDef[] = [
     },
   {
       id: "stablecoin-peg",
-      name: "Stablecoin Peg Monitor",
+      name: "Stablecoin Peg & Depeg Monitor",
       tagline: "Are the dollars you're holding still worth a dollar?",
       description:
         "Live deepest-pool DEX price vs the peg for 11 stablecoins on Base (USDC, USDT, DAI, USDbC, USDS, USDe, EURC vs the euro) and Solana (USDC, USDT, PYUSD, USDG): the price you can actually exit at on that chain. A depeg is silent: balanceOf doesn't change, only what it's worth does. Per-coin deviation in bps, healthy/watch/depeg, worst case across the set. A feed outage reads as 'unknown', never healthy. symbol= / chain= to filter. Not financial advice.",
@@ -250,7 +250,7 @@ export const MARKETS_SERVICES: ServiceDef[] = [
     },
   {
       id: "swap-route",
-      name: "Swap Route + Safety",
+      name: "Swap Quote + Route Safety",
       tagline: "Where to trade it, the impact, and whether it's safe to receive",
       description:
         "Give a token and a trade size in USD → the deepest Base pool to route through, estimated price impact, a suggested slippage tolerance + minimum-out, all gated on a honeypot/sell-tax check of the token you'd receive (no point routing into something you can't sell). Moves an agent from analysis to action in one call.",
@@ -383,7 +383,7 @@ export const MARKETS_SERVICES: ServiceDef[] = [
     },
   {
       id: "crypto-markets",
-      name: "Crypto Market Data",
+      name: "Crypto Prices & Market Data",
       tagline: "Top assets by market cap — live price, mcap, 24h, volume",
       description:
         "Live cross-asset market data: the top coins ranked by market cap with price, market cap, 24h change and volume (CoinGecko). The global snapshot an agent reads before trading — our other price tools are Base-token-address based; this is the whole market. Pass limit= (up to 100) and vs= (usd/eur/…). Not financial advice.",
@@ -410,7 +410,7 @@ export const MARKETS_SERVICES: ServiceDef[] = [
     },
   {
       id: "fear-greed",
-      name: "Crypto Fear & Greed",
+      name: "Crypto Fear & Greed Index",
       tagline: "The market-mood gauge every trading agent checks (0–100)",
       description:
         "The crypto Fear & Greed Index (alternative.me): 0 = extreme fear, 100 = extreme greed, from volatility, momentum, volume, social and dominance — plus the day-over-day change and recent history. The one-number market-mood read an agent uses to size risk. Pass days= for history (up to 30). A sentiment gauge, not a signal. Not financial advice.",

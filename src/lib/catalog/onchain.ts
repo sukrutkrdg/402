@@ -481,7 +481,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
     },
   {
       id: "address-trust",
-      name: "Address Trust",
+      name: "Address Risk & Trust Score",
       tagline: "Is this counterparty Coinbase-verified or an anon/sybil?",
       description:
         "🆕 The 'who am I dealing with?' check for agents. Reads Coinbase's ONCHAIN verification (an EAS attestation by verifications.coinbase.eth) — meaning the address is tied to a KYC'd Coinbase account, the strongest sybil-resistance signal on Base — plus the address's Basename. Returns a verified/named/anonymous verdict + trust score. Pair with sign-guard/spend-audit for a full pre-transaction gate. Identity is a signal, not proof of honesty.",
@@ -507,7 +507,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
     },
   {
       id: "whale-flow",
-      name: "Whale Flow",
+      name: "Whale Alerts (Whale Flow)",
       tagline: "Is size moving to the exits right now?",
       description:
         "Flow, not snapshot: the largest transfers of a Base token in the last 24h, classified by whether whales are sending INTO DEX pools (sell pressure) or pulling OUT (accumulation) — a net sell-pressure read that decays in hours. Complements holder-forensics ('who could dump') with 'is anyone dumping now'. CDP-indexed events.",
@@ -550,7 +550,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
     },
   {
       id: "gas-oracle",
-      name: "Gas Oracle",
+      name: "Gas Price Oracle",
       tagline: "Live Base gas estimates — slow / normal / fast",
       description:
         "Returns current Base gas fees (baseFee, maxPriorityFee) and three tiered suggestions (slow, normal, fast) in Gwei, derived live from the Base RPC. Built for agents that time or cost-estimate transactions.",
@@ -1028,7 +1028,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
     },
   {
       id: "wallet-tokens",
-      name: "Wallet Token Portfolio",
+      name: "Wallet Balance (Token Portfolio)",
       tagline: "ETH + major Base token balances with USD values",
       description:
         "Returns native ETH plus WETH, USDC, USDbC, DAI, cbETH balances for any Base address, enriched with live USD values via DexScreener. Only non-zero holdings are returned.",
@@ -1070,7 +1070,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
     },
   {
       id: "contract-abi",
-      name: "Contract ABI Lookup",
+      name: "Contract ABI + Verified Source Lookup",
       tagline: "Is this Base contract verified? Get its ABI",
       description:
         "Checks Sourcify for a Base contract's verification status and returns its ABI as function/event name lists + item count (full or partial match). No API key required.",
@@ -1143,7 +1143,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
     },
   {
       id: "holders",
-      name: "Token Holder Distribution",
+      name: "Token Holders Distribution",
       tagline: "Top holders, concentration & LP lock",
       description:
         "Top-10 holders with their %, holder count, concentration level (whale risk), and LP-lock %, from GoPlus. Lets agents judge how fairly a token is distributed before trading. No API key required.",

@@ -369,7 +369,7 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
     },
   {
       id: "url-risk",
-      name: "URL Risk",
+      name: "URL Safety & Phishing Check",
       tagline: "Cheap phishing heuristics before you click",
       description:
         "Heuristic URL risk: scheme, IP hosts, deep subdomains, credential-themed labels, sensitive paths/params, optional brand= lookalike. Returns reasons + GO/HOLD/STOP. Not a malware or Safe Browsing scan.",
