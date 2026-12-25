@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { tagsFor } from "../src/lib/tags";
+import { tagsFor, INDEXED_TAGS } from "../src/lib/tags";
 
 /**
  * Discovery tags used to be `[category, "x402", "base"]` for every listing, so
@@ -67,6 +67,21 @@ describe("tags describe what a service does", () => {
       expect(new Set(t).size, `${s.id} has duplicate tags`).toBe(t.length);
       for (const tag of t) expect(tag, `${s.id}: "${tag}"`).toMatch(/^[a-z0-9-]+$/);
     }
+  });
+
+  it("puts the words that say what a service does in the first five (the index keeps only those)", () => {
+    // CDP Bazaar stores only the first INDEXED_TAGS tags. token-price used to index
+    // as onchain, evm, wallet-intel, security, data: the same five as every
+    // Onchain service without an explicit list.
+    const generic = new Set(["onchain", "evm", "wallet-intel", "security", "data", "base", "x402"]);
+    for (const s of services()) {
+      const first = tagsFor(s).slice(0, INDEXED_TAGS);
+      expect(first.some((t) => !generic.has(t)), `${s.id}: ${first.join(",")}`).toBe(true);
+    }
+    expect(tagsFor({ id: "token-price", category: "Onchain" }).slice(0, INDEXED_TAGS)).toContain("token-price");
+    expect(tagsFor({ id: "token-risk", category: "Onchain" }).slice(0, INDEXED_TAGS)).toEqual(expect.arrayContaining(["token-safety", "token-security"]));
+    expect(tagsFor({ id: "token-approvals", category: "Onchain" }).slice(0, INDEXED_TAGS)).toContain("approval-check");
+    expect(tagsFor({ id: "wallet-drain-watch", category: "Onchain" }).slice(0, INDEXED_TAGS)).toContain("wallet-risk");
   });
 
   it("falls back to the id for a service nobody listed", () => {
