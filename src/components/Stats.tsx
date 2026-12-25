@@ -242,9 +242,15 @@ export default function Stats() {
   const [settled, setSettled] = useState<SettlementRow[] | null>(null);
   const [settledOursHidden, setSettledOursHidden] = useState(true);
 
+  // The onchain payment lists only know the USDC transfer; the settlement log
+  // knows which service it bought. Join them on the tx hash.
+  const serviceByTx = new Map<string, string>();
+  for (const r of settled ?? []) if (r.tx) serviceByTx.set(r.tx.toLowerCase(), r.serviceName || r.service);
+  const serviceFor = (tx: string | null) => (tx ? serviceByTx.get(tx.toLowerCase()) : undefined);
+
   async function loadSettled(tok: string) {
     try {
-      const r = await fetch(`/api/settlements?limit=300`, { headers: { "x-stats-token": tok } });
+      const r = await fetch(`/api/settlements?limit=1000`, { headers: { "x-stats-token": tok } });
       setSettled(r.ok ? ((await r.json()) as { settlements: SettlementRow[] }).settlements : null);
     } catch {
       setSettled(null);
@@ -528,6 +534,11 @@ export default function Stats() {
                 <div className="min-w-0">
                   <div className="text-sm">
                     from <span className="font-mono">{short(p.from)}</span>
+                    {serviceFor(p.txHash) && (
+                      <span className="ml-2 rounded bg-sky-500/10 px-1.5 py-0.5 text-[11px] text-sky-300">
+                        {serviceFor(p.txHash)}
+                      </span>
+                    )}
                   </div>
                   <a
                     className="truncate font-mono text-[11px] text-sky-400 hover:underline"
@@ -777,6 +788,7 @@ export default function Stats() {
                                 {t.txHash ? `${t.txHash.slice(0, 18)}…` : "—"}
                               </a>
                               <div className="flex shrink-0 items-center gap-3 text-gray-500">
+                                {serviceFor(t.txHash) && <span className="text-sky-300">{serviceFor(t.txHash)}</span>}
                                 <span className="font-mono text-emerald-300/90">${t.usdc.toFixed(2)}</span>
                                 <span>{t.at ? timeAgo(new Date(t.at).getTime()) : "—"}</span>
                               </div>
