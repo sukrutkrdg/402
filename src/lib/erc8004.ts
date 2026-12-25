@@ -1,0 +1,38 @@
+/**
+ * ERC-8004 (Trustless Agents) registration file, served at
+ * /.well-known/agent-registration.json.
+ *
+ * The owner registers once on Base with
+ *   IdentityRegistry(0x8004A169FB4a3325136EB29fA0ceB6D2e539a432).register(AGENT_URI)
+ * Because the file lives on the same domain as every endpoint it lists, that
+ * domain counts as verified (ERC-8004 "Endpoint Domain Verification").
+ * Indexers such as Agent Arena and 8004 explorers read agents from that
+ * registry. After registering, put the minted agentId in ERC8004_AGENT_ID.
+ */
+
+export const ERC8004_REGISTRY = "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432";
+export const ERC8004_CHAIN_ID = 8453;
+export const ERC8004_AGENT_ID: number | null = null;
+export const AGENT_URI_PATH = "/.well-known/agent-registration.json";
+
+export function agentRegistration(origin: string, agentId: number | null = ERC8004_AGENT_ID) {
+  return {
+    type: "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+    name: "x402 Bazaar",
+    description:
+      "Token safety and guarded swaps for AI agents, paid per call in USDC over x402 on Base and Solana. Honeypot, rug-pull and scam checks (token-verdict, honeypot-check, sol-token-verdict, arb-token-verdict), pre-trade GO/HOLD/STOP gates, and safe-swap: the token is checked and the owner's rules applied before an unsigned swap transaction is returned (Base: better of 0x and LCX Liberty DEX; Solana: Jupiter). Known router, exact amount, payout to your own wallet; we never hold funds. $0.03 per check, $0.04 per guarded swap, one free call a day, prepaid credit packs.",
+    image: `${origin}/icon`,
+    services: [
+      { name: "web", endpoint: origin },
+      { name: "A2A", endpoint: `${origin}/.well-known/agent-card.json`, version: "0.3.0" },
+      { name: "MCP", endpoint: `${origin}/api/mcp`, version: "2025-06-18" },
+      { name: "x402", endpoint: `${origin}/.well-known/x402` },
+      { name: "email", endpoint: "contact@402.com.tr" },
+    ],
+    x402Support: true,
+    active: true,
+    registrations:
+      agentId === null ? [] : [{ agentId, agentRegistry: `eip155:${ERC8004_CHAIN_ID}:${ERC8004_REGISTRY}` }],
+    supportedTrust: [],
+  };
+}
