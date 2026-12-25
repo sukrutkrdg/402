@@ -92,7 +92,7 @@ export const SOLANA_SERVICES: ServiceDef[] = [
     name: "Solana Token Risk Score",
     tagline: "RugCheck risk score (0–100) + the flags behind it",
     description:
-      "A single risk score (0 = clean … 100 = max risk) for any SPL mint, with the danger flags and warnings behind it, from RugCheck. Low/medium/high band for a quick gate. If RugCheck does not answer, you are not charged. Not advice.",
+      "Solana token safety score: a single risk score (0 = clean … 100 = max risk) for any SPL mint, with the danger flags and warnings behind it, from RugCheck. Low/medium/high band for a quick gate. If RugCheck does not answer, you are not charged. Not advice.",
     price: "$0.02",
     icon: "◎",
     category: "Solana",
@@ -140,7 +140,7 @@ export const SOLANA_SERVICES: ServiceDef[] = [
     name: "Solana Token Price",
     tagline: "Spot USD price from the deepest DEX pair",
     description:
-      "Spot USD price for any SPL mint from the deepest DEX pair (DexScreener), with FDV and the number of pairs. No DEX price found → not charged. Not advice.",
+      "Solana token price API: spot USD crypto price for any SPL mint from the deepest DEX pair (DexScreener), with FDV and the number of pairs. No DEX price found → not charged. Not advice.",
     price: "$0.01",
     icon: "◎",
     category: "Solana",
