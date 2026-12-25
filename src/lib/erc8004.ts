@@ -12,7 +12,9 @@
 
 export const ERC8004_REGISTRY = "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432";
 export const ERC8004_CHAIN_ID = 8453;
-export const ERC8004_AGENT_ID: number | null = null;
+// Minted 2026-12-25, tx 0xb5ca2416bd9decfd2b3385e15df884e834414901f51ae87253836ac52bae76a1.
+// (1241979 is an accidental duplicate from a second click, same agentURI.)
+export const ERC8004_AGENT_ID: number | null = 1241978;
 export const AGENT_URI_PATH = "/.well-known/agent-registration.json";
 
 export function agentRegistration(origin: string, agentId: number | null = ERC8004_AGENT_ID) {
