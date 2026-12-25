@@ -51,11 +51,14 @@ curl -s https://402.com.tr/ | grep -q "The agent calls token-verdict" \
   && ok "x402-list listing live" || bad "x402-list listing missing"
 
 sec "Discovery (where agents find us)"
-# CDP Bazaar search: is token-verdict in the top 5 for what buyers type?
+# CDP Bazaar search: are we in the top 6 for what buyers type? (best: token-verdict itself)
 for q in "token safety" "honeypot check" "rug check" "is this token safe"; do
   enc=$(printf '%s' "$q" | sed 's/ /%20/g')
-  r=$(curl -s -m 20 "https://api.cdp.coinbase.com/platform/v2/x402/discovery/search?query=$enc&limit=5" | grep -c '402.com.tr/api/x402/token-verdict')
-  [ "$r" -gt 0 ] && ok "Bazaar search '$q': token-verdict in top 5" || todo "Bazaar search '$q': token-verdict NOT in top 5"
+  res=$(curl -s -m 20 "https://api.cdp.coinbase.com/platform/v2/x402/discovery/search?query=$enc&limit=6")
+  ours=$(printf '%s' "$res" | grep -o '402.com.tr/api/x402/[a-z0-9-]*' | sed 's#.*/##' | sort -u | tr '\n' ' ')
+  if printf '%s' "$ours" | grep -qw token-verdict; then won "Bazaar '$q': token-verdict in top 6";
+  elif [ -n "$ours" ]; then ok "Bazaar '$q': ours in top 6 ($ours) - goal: token-verdict";
+  else todo "Bazaar '$q': none of ours in top 6"; fi
 done
 # vet402: WARN until they pay-test us (free re-measure asked 25 Dec)
 V4=$(curl -s -m 20 'https://vet402.com/api/v1/check?url=https://402.com.tr/api/x402/token-verdict' | grep -o '"recommendation":"[A-Z]*"' | head -1)
