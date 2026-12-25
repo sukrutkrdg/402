@@ -164,6 +164,8 @@ export interface LaunchpadOrigin {
   basis: string;
   /** Launchpad-specific facts a trader should know, reported as context. */
   context: string | null;
+  /** The token contract has no owner at all by design, whatever owner_address a feed reports. */
+  ownerlessByDesign?: boolean;
   source: string;
 }
 
@@ -301,6 +303,87 @@ async function fromBaseStonk(token: Address): Promise<LaunchpadOrigin | null> {
   };
 }
 
+// ---- Bankr Hook (bankr_v4) launches ----
+// BankrLaunchFactory records every token it launched: launcherOf(token) is the
+// launching wallet, zero for anything else. Verified sources (Sourcify, 8453):
+// BankrLaunchToken has no owner(), mint, tax, pause or blocklist function; its
+// only admin is metadata, and a "controller" (Bankr) that can only lift the
+// launch-day 2% wallet cap. GoPlus reports the factory owner as owner_address.
+// Fee read on chain 2026-12-26: BankrHookLens.currentFeePips(poolId, isBuy) =
+// 17,500 pips (1e6 = 100%) = the 1.75% Bankr documents.
+// Source: github.com/BankrBot/skills bankr/references/token-deployment.md
+export const BANKR_LAUNCH_FACTORY: Address = "0x8cdE4Edb9A51909eef93F102f5Ce1b950769792E";
+export const BANKR_HOOK: Address = "0xf8Df392d399aF9c1235B02e5df8c56fEdb7978Cc";
+export const BANKR_HOOK_LENS: Address = "0xDdD53dEE69C7183dE68e54A1926Fc7BDA6fF7aCb";
+const bankrFactoryAbi = [
+  { type: "function", name: "launcherOf", stateMutability: "view", inputs: [{ name: "token", type: "address" }], outputs: [{ type: "address" }] },
+  { type: "function", name: "poolOf", stateMutability: "view", inputs: [{ name: "token", type: "address" }], outputs: [{ type: "bytes32" }] },
+] as const;
+const bankrLensAbi = [
+  { type: "function", name: "currentFeePips", stateMutability: "view", inputs: [{ name: "poolId", type: "bytes32" }, { name: "isBuy", type: "bool" }], outputs: [{ type: "uint24" }] },
+] as const;
+const bankrTokenAbi = [
+  { type: "function", name: "capEnd", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "capDisabled", stateMutability: "view", inputs: [], outputs: [{ type: "bool" }] },
+] as const;
+
+/** Pips (1e6 = 100%) to percent; null outside 0–100%. Pure. */
+export function pipsPct(pips: number): number | null {
+  return Number.isFinite(pips) && pips >= 0 && pips <= 1_000_000 ? pips / 10_000 : null;
+}
+
+/** The launch-day wallet cap line, or null once it has ended. Pure. */
+export function bankrCapLine(capEnd: bigint | null, capDisabled: boolean | null, nowSec = Math.floor(Date.now() / 1000)): string | null {
+  if (capEnd === null || capDisabled === true || Number(capEnd) <= nowSec) return null;
+  const h = Math.max(1, Math.round((Number(capEnd) - nowSec) / 3600));
+  return `Launch-day wallet cap: no wallet may hold more than 2% of supply for about ${h} more hour${h === 1 ? "" : "s"}; a buy above that reverts (nothing is lost but gas).`;
+}
+
+async function fromBankr(token: Address): Promise<LaunchpadOrigin | null> {
+  const launcher = await client.readContract({ address: BANKR_LAUNCH_FACTORY, abi: bankrFactoryAbi, functionName: "launcherOf", args: [token] });
+  if (!launcher || /^0x0{40}$/i.test(launcher)) return null;
+  let poolId: Hex | null = null;
+  let buyTaxPct: number | null = null;
+  let sellTaxPct: number | null = null;
+  let cap: string | null = null;
+  try {
+    poolId = await client.readContract({ address: BANKR_LAUNCH_FACTORY, abi: bankrFactoryAbi, functionName: "poolOf", args: [token] });
+    const [buy, sell] = await Promise.all(
+      [true, false].map((isBuy) => client.readContract({ address: BANKR_HOOK_LENS, abi: bankrLensAbi, functionName: "currentFeePips", args: [poolId!, isBuy] })),
+    );
+    buyTaxPct = pipsPct(Number(buy));
+    sellTaxPct = pipsPct(Number(sell));
+  } catch {
+    /* origin stands; the fee is reported as unread */
+  }
+  try {
+    const [capEnd, capDisabled] = await Promise.all([
+      client.readContract({ address: token, abi: bankrTokenAbi, functionName: "capEnd" }),
+      client.readContract({ address: token, abi: bankrTokenAbi, functionName: "capDisabled" }),
+    ]);
+    cap = bankrCapLine(capEnd, capDisabled);
+  } catch {
+    /* no cap line */
+  }
+  return {
+    launchpad: "Bankr Hook",
+    factory: BANKR_LAUNCH_FACTORY,
+    hook: BANKR_HOOK,
+    poolId,
+    buyTaxPct,
+    sellTaxPct,
+    taxSource: buyTaxPct !== null ? "BankrHookLens currentFeePips() on chain" : null,
+    metadataEditable: null,
+    basis: `BankrLaunchFactory ${BANKR_LAUNCH_FACTORY} records this token (launcherOf = ${getAddress(launcher)}) on Base; BankrLaunchToken is a fixed 100B-supply ERC-20 with no owner, mint, tax, pause or blocklist function (verified source)`,
+    context: [
+      "Bankr Hook launch: 1.75% fee on every trade, taken by the pool hook in the quote token; creator allocations (if any) vest over a year.",
+      cap,
+    ].filter(Boolean).join(" "),
+    ownerlessByDesign: true,
+    source: "https://github.com/BankrBot/skills/blob/main/bankr/references/token-deployment.md",
+  };
+}
+
 /**
  * The first launchpad that recognises this token, or null. Every source is read
  * independently; a failed read is treated as "not recognised".
@@ -312,8 +395,8 @@ export async function launchpadOrigin(address: string): Promise<LaunchpadOrigin 
   } catch {
     return null;
   }
-  const [registry, zora, baseStonk] = await Promise.allSettled([fromRegistrySuites(token), fromZora(token), baseStonkCached(token)]);
-  for (const r of [registry, zora, baseStonk]) if (r.status === "fulfilled" && r.value) return r.value;
+  const [registry, zora, bankr, baseStonk] = await Promise.allSettled([fromRegistrySuites(token), fromZora(token), fromBankr(token), baseStonkCached(token)]);
+  for (const r of [registry, zora, bankr, baseStonk]) if (r.status === "fulfilled" && r.value) return r.value;
   return null;
 }
 

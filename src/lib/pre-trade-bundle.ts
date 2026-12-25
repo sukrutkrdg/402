@@ -178,6 +178,13 @@ export function viewOwner(o: OwnerPowersOut, established = false, ownerlessOnCha
   if (o.verdict === "limited_controls" && established) {
     return { status: "clean", decision: o.verdict, saw, reason: `issuer controls on an established token, reported as context: ${o.powers.map((p) => p.flag).join(", ") || "ownership kept"}` };
   }
+  // A launchpad token with no owner at all by design (Bankr Hook): the factory
+  // confirms the launch and the chain shows no owner()/getOwner(), yet GoPlus
+  // names an owner_address (the factory's owner). With no power flagged, that
+  // "not renounced" has nothing behind it.
+  if (o.verdict === "limited_controls" && o.powers.length === 0 && launchpad?.ownerlessByDesign && ownerlessOnChain) {
+    return { status: "clean", decision: o.verdict, saw: { ...saw, launchpad: launchpad.launchpad, factory: launchpad.factory }, reason: launchpadOwnerReason(launchpad) };
+  }
   if (o.verdict === "weaponizable" || o.verdict === "limited_controls") {
     return { status: "risk", decision: o.verdict, saw, reason: `mutable owner controls remain: ${o.powers.map((p) => p.flag).join(", ") || "ownership not renounced"}` };
   }
