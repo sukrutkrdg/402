@@ -33,6 +33,7 @@ import { getConfig } from "@/lib/config";
 import { exampleInputFor } from "@/lib/discovery-examples";
 import { priceCents } from "@/lib/price";
 import { indexFreshKey, INDEX_FRESH_SECONDS, indexSeededKey, INDEX_SEEDED_SECONDS, MISSING_KEY } from "@/lib/index-freshness";
+import { listingFingerprint, listingFpKey, LISTING_FP_SECONDS } from "@/lib/listing-fingerprint";
 import { probeAi } from "@/lib/ai-probe";
 import { alertOwner, clearAlert } from "@/lib/alert-owner";
 import { checkSurfaces, edgeClientCheck } from "@/lib/surface-check";
@@ -221,21 +222,30 @@ Wallet: ${funds.address}`);
   );
 
   const freshness = await kvGetMany(
-    pool.flatMap((s) => [indexFreshKey(s.id), indexSeededKey(s.id)]),
+    pool.flatMap((s) => [indexFreshKey(s.id), indexSeededKey(s.id), listingFpKey(s.id)]),
   );
   const staleSet: Array<{ s: (typeof pool)[number]; seededAt: number }> = [];
   for (const [i, s] of pool.entries()) {
     // Fresh already — either this cron settled it recently, or, better, a real
     // customer did. Unless discovery says it is not there at all, in which case
     // our record of having paid is exactly the thing that is wrong.
-    const fresh = freshness[i * 2];
-    if (!only.length && !missingNow.has(s.id) && fresh) {
+    const fresh = freshness[i * 3];
+    // What the index last saw of it. No record is a baseline, not a change: the
+    // first run after this shipped would otherwise re-buy the whole catalogue.
+    // A record that differs means the name, tags, description or price changed
+    // since the index last settled it, so freshness is exactly the wrong signal.
+    const fp = listingFingerprint(s);
+    const seenFp = freshness[i * 3 + 2];
+    const changed = Boolean(seenFp) && seenFp !== fp;
+    if (!seenFp && fresh && !dryRun) await kvSet(listingFpKey(s.id), fp, LISTING_FP_SECONDS);
+    if (!only.length && !missingNow.has(s.id) && fresh && !changed) {
       results.push({ service: s.id, status: "fresh" });
       continue;
     }
-    const seen = freshness[i * 2 + 1];
+    const seen = freshness[i * 3 + 1];
     const seededAt = Number(seen);
-    staleSet.push({ s, seededAt: Number.isFinite(seededAt) && seen ? seededAt : 0 });
+    // A changed listing goes first: it is the one whose index entry is wrong now.
+    staleSet.push({ s, seededAt: changed ? -1 : Number.isFinite(seededAt) && seen ? seededAt : 0 });
   }
   staleSet.sort((a, b) => a.seededAt - b.seededAt);
 
@@ -318,6 +328,7 @@ Wallet: ${funds.address}`);
         // Dated, so the next run with a backlog knows this one is now the least
         // urgent rather than merely "not fresh".
         await kvSet(indexSeededKey(s.id), String(Date.now()), INDEX_SEEDED_SECONDS);
+        await kvSet(listingFpKey(s.id), listingFingerprint(s), LISTING_FP_SECONDS);
       }
     } catch (e) {
       results.push({ service: s.id, status: e instanceof Error ? e.message.slice(0, 60) : "error" });
