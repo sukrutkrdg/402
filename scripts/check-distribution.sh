@@ -50,6 +50,24 @@ curl -s https://402.com.tr/ | grep -q "The agent calls token-verdict" \
 [ "$(curl -s -o /dev/null -w '%{http_code}' https://x402-list.com/services/402-com-tr-agent-apis)" = "200" ] \
   && ok "x402-list listing live" || bad "x402-list listing missing"
 
+sec "Bankr x402 Cloud (token-verdict proxy)"
+# Local only: the credit token lives outside the repo; the Bankr CLI reads ~/.bankr/config.json.
+BK_DIR="${BANKR_X402_DIR:-$HOME/Desktop/402-proof/bankr-x402}"
+BK_URL="https://x402.bankr.bot/0xa13ac0cedee89fd26b4b60f0371cae0ed48017bf/token-verdict?address=$TOKEN"
+[ "$(curl -s -m 20 -o /dev/null -w '%{http_code}' "$BK_URL")" = "402" ] && ok "Bankr endpoint answers 402" || bad "Bankr endpoint not answering 402"
+if [ -f "$BK_DIR/.secret/credit-token" ]; then
+  BAL=$(curl -s -m 20 -H "x-credit-token: $(cat "$BK_DIR/.secret/credit-token")" https://402.com.tr/api/credits/balance | grep -o '"balanceUsd":[0-9.]*' | cut -d: -f2)
+  if [ -z "$BAL" ]; then bad "Bankr proxy credit balance unreadable"
+  elif awk "BEGIN{exit !($BAL < 0.30)}"; then bad "Bankr proxy credits LOW: \$$BAL (buy a new pack, then bankr x402 env set X402B_CREDIT_TOKEN=...)"
+  else ok "Bankr proxy credits \$$BAL"; fi
+else todo "Bankr credit token file not found ($BK_DIR/.secret/credit-token)"; fi
+if command -v bankr >/dev/null 2>&1; then
+  SALES=$(bankr x402 list 2>/dev/null | grep -o 'token-verdict.*in sales' | head -1)
+  [ -n "$SALES" ] && ok "Bankr sales: $SALES" || todo "Bankr sales unreadable (bankr login?)"
+  bankr x402 search "honeypot check" 2>/dev/null | grep -q '0xa13ac0cedee89fd26b4b60f0371cae0ed48017bf' \
+    && won "Bankr marketplace lists our token-verdict" || todo "Bankr marketplace: not discoverable yet"
+fi
+
 sec "Discovery (where agents find us)"
 # CDP Bazaar search: are we in the top 6 for what buyers type? (best: token-verdict itself)
 for q in "token safety" "honeypot check" "rug check" "is this token safe"; do
