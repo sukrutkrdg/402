@@ -45,10 +45,33 @@ for p in "" app terms privacy agents; do
   c=$(curl -s -o /dev/null -w '%{http_code}' "https://402.com.tr/$p")
   [ "$c" = "200" ] && ok "/$p -> 200" || bad "/$p -> $c"
 done
-curl -s https://402.com.tr/ | grep -q "one call before every trade" \
+curl -s https://402.com.tr/ | grep -q "The agent calls token-verdict" \
   && ok "homepage features token-verdict" || bad "homepage no longer features token-verdict"
 [ "$(curl -s -o /dev/null -w '%{http_code}' https://x402-list.com/services/402-com-tr-agent-apis)" = "200" ] \
   && ok "x402-list listing live" || bad "x402-list listing missing"
+
+sec "Discovery (where agents find us)"
+# CDP Bazaar search: are we in the top 6 for what buyers type? (best: token-verdict itself)
+for q in "token safety" "honeypot check" "rug check" "is this token safe"; do
+  enc=$(printf '%s' "$q" | sed 's/ /%20/g')
+  res=$(curl -s -m 20 "https://api.cdp.coinbase.com/platform/v2/x402/discovery/search?query=$enc&limit=6")
+  ours=$(printf '%s' "$res" | grep -o '402.com.tr/api/x402/[a-z0-9-]*' | sed 's#.*/##' | sort -u | tr '\n' ' ')
+  if printf '%s' "$ours" | grep -qw token-verdict; then won "Bazaar '$q': token-verdict in top 6";
+  elif [ -n "$ours" ]; then ok "Bazaar '$q': ours in top 6 ($ours) - goal: token-verdict";
+  else todo "Bazaar '$q': none of ours in top 6"; fi
+done
+# vet402: WARN until they pay-test us (free re-measure asked 25 Dec)
+V4=$(curl -s -m 20 'https://vet402.com/api/v1/check?url=https://402.com.tr/api/x402/token-verdict' | grep -o '"recommendation":"[A-Z]*"' | head -1)
+case "$V4" in *ALLOW*) won "vet402 $V4";; "") todo "vet402 check unreadable";; *) todo "vet402 $V4 (goal ALLOW)";; esac
+# Public verdict track record (cron 04:30 UTC)
+curl -s -m 20 https://402.com.tr/accuracy | grep -q 'Recording started' \
+  && todo "/accuracy: no measured tokens yet" || ok "/accuracy shows measured tokens"
+# Official MCP Registry + agent cards
+MV=$(curl -s -m 20 'https://registry.modelcontextprotocol.io/v0/servers?search=tr.com.402' | grep -o '"version":"[^"]*"' | head -1)
+[ -n "$MV" ] && ok "MCP Registry tr.com.402/x402-bazaar $MV" || bad "MCP Registry entry missing"
+for w in agent-card.json agent-registration.json; do
+  [ "$(curl -s -o /dev/null -w '%{http_code}' "https://402.com.tr/.well-known/$w")" = "200" ] && ok "/.well-known/$w" || bad "/.well-known/$w missing"
+done
 
 printf "\n\033[1mHEALTH: %d ✅  /  %d ❌\033[0m   (🎯 items above = growth targets, open a PR)\n" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] && echo "Health all green. Advance one 🎯 target today (see memory: 402-growth-dashboard)." || echo "Fix the ❌ above first — something that was live went down."
