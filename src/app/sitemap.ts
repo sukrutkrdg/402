@@ -28,6 +28,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${site}/radar`, lastModified: now, priority: 0.6 },
     { url: `${site}/leaderboard`, lastModified: now, priority: 0.6 },
     { url: `${site}/embed`, lastModified: now, priority: 0.6 },
+    { url: `${site}/accuracy`, lastModified: now, priority: 0.6 },
     { url: `${site}/docs/response-signature`, lastModified: now, priority: 0.4 },
     { url: `${site}/privacy`, lastModified: now, priority: 0.3 },
     { url: `${site}/terms`, lastModified: now, priority: 0.3 },

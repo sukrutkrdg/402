@@ -16,6 +16,10 @@
     {
       "path": "/api/cron/stock-actions",
       "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/cron/verdict-outcomes",
+      "schedule": "30 4 * * *"
     }
   ]
 }
