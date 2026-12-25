@@ -203,6 +203,15 @@ interface Payers {
   note?: string;
 }
 
+interface SalesRow { service: string; name: string; calls: number; usd: number }
+interface SalesSummary {
+  since: string | null;
+  periods: { day: SalesRow[]; week: SalesRow[]; month: SalesRow[]; all: SalesRow[] };
+  daily: { date: string; calls: number; usd: number; services: SalesRow[] }[];
+}
+type SalesPeriod = "day" | "week" | "month" | "all";
+const PERIOD_LABEL: Record<SalesPeriod, string> = { day: "Today", week: "7 days", month: "30 days", all: "All time" };
+
 interface SettlementRow {
   at: string;
   service: string;
@@ -249,6 +258,20 @@ export default function Stats() {
   const serviceByTx = new Map<string, string>();
   for (const r of settled ?? []) if (r.tx) serviceByTx.set(r.tx.toLowerCase(), r.serviceName || r.service);
   const serviceFor = (tx: string | null) => (tx ? serviceByTx.get(tx.toLowerCase()) : undefined);
+
+  // Sales by service: which services sell, per period, with a 30-day trend.
+  const [sales, setSales] = useState<SalesSummary | null>(null);
+  const [salesPeriod, setSalesPeriod] = useState<SalesPeriod>("week");
+  const [salesOurs, setSalesOurs] = useState(false);
+  const [hoverDay, setHoverDay] = useState<number | null>(null);
+  async function loadSales(tok: string, ours: boolean) {
+    try {
+      const r = await fetch(`/api/settlements/summary${ours ? "?ours=1" : ""}`, { headers: { "x-stats-token": tok } });
+      setSales(r.ok ? ((await r.json()) as SalesSummary) : null);
+    } catch {
+      setSales(null);
+    }
+  }
 
   async function loadSettled(tok: string) {
     try {
@@ -303,6 +326,7 @@ export default function Stats() {
       }
       loadPayers(payersDate, tok);
       loadSettled(tok);
+      loadSales(tok, salesOurs);
       try {
         localStorage.setItem("x402_stats_token", tok);
       } catch {
@@ -569,6 +593,124 @@ export default function Stats() {
             ))}
           </div>
         )}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Sales by service</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-lg border border-base-line p-0.5 text-xs">
+              {(Object.keys(PERIOD_LABEL) as SalesPeriod[]).map((k) => (
+                <button
+                  key={k}
+                  onClick={() => setSalesPeriod(k)}
+                  className={`rounded-md px-2.5 py-1 ${salesPeriod === k ? "bg-white/10 text-white" : "text-gray-400 hover:text-white"}`}
+                >
+                  {PERIOD_LABEL[k]}
+                </button>
+              ))}
+            </div>
+            <label className="flex items-center gap-2 text-xs text-gray-400">
+              <input
+                type="checkbox"
+                checked={salesOurs}
+                onChange={(e) => {
+                  setSalesOurs(e.target.checked);
+                  loadSales(token, e.target.checked);
+                }}
+              />
+              include our own wallets
+            </label>
+          </div>
+        </div>
+        <p className="text-xs text-gray-500">
+          Settled payments per service (x402 and the on-chain rail, all chains). Counted from{" "}
+          {sales?.since ? sales.since.slice(0, 10) : "the first recorded sale"}; payments before 25 Dec 2026, or made while KV was
+          down, are on-chain but not tagged with a service.
+        </p>
+        {sales === null && <div className="card px-4 py-6 text-center text-sm text-gray-500">Loading…</div>}
+        {sales && (() => {
+          const rows = sales.periods[salesPeriod];
+          const max = Math.max(1, ...rows.map((r) => r.calls));
+          const calls = rows.reduce((n, r) => n + r.calls, 0);
+          const usd = rows.reduce((n, r) => n + r.usd, 0);
+          const dmax = Math.max(1, ...sales.daily.map((d) => d.calls));
+          const hd = hoverDay !== null ? sales.daily[hoverDay] : null;
+          return (
+            <div className="grid gap-3 lg:grid-cols-2">
+              <div className="card p-4">
+                <div className="flex items-baseline justify-between">
+                  <div className="label">{PERIOD_LABEL[salesPeriod]} · by service</div>
+                  <div className="font-mono text-xs text-gray-400">
+                    {calls} call{calls === 1 ? "" : "s"} · <span className="text-emerald-300">${usd.toFixed(3)}</span>
+                  </div>
+                </div>
+                {rows.length === 0 ? (
+                  <p className="mt-4 text-sm text-gray-500">No sales in this period.</p>
+                ) : (
+                  <ul className="mt-3 flex flex-col gap-2" aria-label="Sales by service">
+                    {rows.slice(0, 15).map((r) => (
+                      <li key={r.service} className="text-xs" title={`${r.name}: ${r.calls} calls, ${r.usd.toFixed(3)}`}>
+                        <div className="mb-1 flex justify-between gap-3">
+                          <span className="truncate text-gray-300">{r.name}</span>
+                          <span className="shrink-0 font-mono text-gray-400">
+                            {r.calls} · ${r.usd.toFixed(3)}
+                          </span>
+                        </div>
+                        <div className="h-2 w-full rounded bg-white/5">
+                          <div className="h-2 rounded bg-sky-400" style={{ width: `${Math.max(2, (r.calls / max) * 100)}%` }} />
+                        </div>
+                      </li>
+                    ))}
+                    {rows.length > 15 && <li className="text-[10px] text-gray-500">+{rows.length - 15} more services</li>}
+                  </ul>
+                )}
+              </div>
+              <div className="card p-4">
+                <div className="flex items-baseline justify-between">
+                  <div className="label">Paid calls per day · last 30 days</div>
+                  <div className="font-mono text-xs text-gray-400">
+                    {hd ? (
+                      <>
+                        {hd.date}: {hd.calls} · <span className="text-emerald-300">${hd.usd.toFixed(3)}</span>
+                      </>
+                    ) : (
+                      "hover a day"
+                    )}
+                  </div>
+                </div>
+                <div className="mt-3 flex h-32 items-end gap-[2px]" onMouseLeave={() => setHoverDay(null)}>
+                  {sales.daily.map((d, i) => (
+                    <div
+                      key={d.date}
+                      className="flex h-full flex-1 cursor-default items-end"
+                      onMouseEnter={() => setHoverDay(i)}
+                      title={`${d.date}: ${d.calls} calls, ${d.usd.toFixed(3)}${d.services.length ? " — " + d.services.slice(0, 3).map((s) => `${s.name} ${s.calls}`).join(", ") : ""}`}
+                    >
+                      <div
+                        className={`w-full rounded-t ${hoverDay === i ? "bg-sky-300" : "bg-sky-400/80"}`}
+                        style={{ height: d.calls ? `${Math.max(3, (d.calls / dmax) * 100)}%` : "1px", opacity: d.calls ? 1 : 0.3 }}
+                      />
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-1 flex justify-between text-[10px] text-gray-500">
+                  <span>{sales.daily[0]?.date}</span>
+                  <span>{sales.daily[sales.daily.length - 1]?.date}</span>
+                </div>
+                {hd && hd.services.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {hd.services.map((s) => (
+                      <span key={s.service} className="rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] text-sky-300/90">
+                        {s.name} ×{s.calls}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
       </section>
 
       <section className="flex flex-col gap-3">

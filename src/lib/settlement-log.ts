@@ -15,6 +15,17 @@
 
 import "server-only";
 import { kvGetMany, kvLPush, kvLRange, kvSet } from "./kv";
+import { getConfig } from "./config";
+import { getBuyerAddress } from "./x402-client";
+import { recordSale } from "./sales-by-service";
+
+/** Is this payer one of our own wallets (config list, payTo, keepalive buyer)? */
+export function isOwnPayer(payer: string): boolean {
+  const p = payer.toLowerCase();
+  if (getConfig().ownWallets.includes(p)) return true;
+  const buyer = getBuyerAddress();
+  return !!buyer && buyer.toLowerCase() === p;
+}
 
 export interface Settlement {
   at: string;
@@ -37,7 +48,11 @@ const txKey = (hash: string) => `settlement:tx:${hash.toLowerCase()}`;
 export async function recordSettlement(s: Settlement): Promise<void> {
   if (!s.tx) return;
   try {
-    await Promise.all([kvLPush(LIST, JSON.stringify(s), MAX), kvSet(txKey(s.tx), s.service, TX_TTL)]);
+    await Promise.all([
+      kvLPush(LIST, JSON.stringify(s), MAX),
+      kvSet(txKey(s.tx), s.service, TX_TTL),
+      recordSale(s.at, s.service, s.price, isOwnPayer(s.payer)),
+    ]);
   } catch {
     /* best-effort */
   }
