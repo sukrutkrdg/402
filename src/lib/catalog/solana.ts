@@ -89,7 +89,7 @@ export const SOLANA_SERVICES: ServiceDef[] = [
   },
   {
     id: "sol-token-risk",
-    name: "Solana Token Risk Score",
+    name: "Solana Token Safety Score",
     tagline: "RugCheck risk score (0–100) + the flags behind it",
     description:
       "Solana token safety score: a single risk score (0 = clean … 100 = max risk) for any SPL mint, with the danger flags and warnings behind it, from RugCheck. Low/medium/high band for a quick gate. If RugCheck does not answer, you are not charged. Not advice.",

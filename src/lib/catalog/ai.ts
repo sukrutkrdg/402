@@ -65,7 +65,7 @@ export const AI_SERVICES: ServiceDef[] = [
     },
   {
       id: "ai-wallet-security",
-      name: "AI Wallet Security Audit",
+      name: "Wallet Risk & Security Audit (AI)",
       tagline: "What can drain this wallet — and what to revoke",
       description:
         "Wallet risk check with an AI security audit: pulls a wallet's active token approvals and writes overall risk level, USD at risk, and concrete revoke recommendations (which token/spender and why). The wallet-safety check agents and users run before trusting an address.",

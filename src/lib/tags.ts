@@ -46,7 +46,14 @@ const CATEGORY_TAGS: Record<string, string[]> = {
  */
 const SERVICE_TAGS: Record<string, string[]> = {
   // Token safety — the category we compete in.
-  "token-risk": ["security", "token-safety", "honeypot", "rug-pull", "rug-check", "scam", "contract-risk"],
+  "token-risk": ["token-safety", "token-security", "honeypot", "rug-check", "scam-check", "security", "rug-pull", "contract-risk"],
+  "token-price": ["token-price", "crypto-price", "price", "usd-price", "dexscreener"],
+  "multi-price": ["crypto-price", "token-price", "batch-price", "portfolio-price", "price"],
+  "sol-price": ["solana-token-price", "token-price", "solana", "crypto-price", "spl"],
+  "sol-token-risk": ["solana-token-safety", "token-safety", "rugcheck", "solana", "risk-score"],
+  "wallet-drain-watch": ["wallet-risk", "wallet-security", "drain", "eip-7702", "approvals"],
+  "ai-wallet-security": ["wallet-risk", "wallet-security", "security-audit", "approvals", "revoke"],
+  "token-approvals": ["approval-check", "token-approvals", "allowance", "revoke", "wallet-security"],
   "rug-score": ["rug-pull", "rug-check", "token-safety", "scam", "risk-score"],
   sellability: ["honeypot", "can-i-sell", "sell-tax", "transfer-restriction", "token-safety", "exit"],
   "contract-danger": ["contract-risk", "token-safety", "mint", "pause", "blacklist", "upgradeable", "scam"],
@@ -57,7 +64,7 @@ const SERVICE_TAGS: Record<string, string[]> = {
   "clanker-token-audit": ["clanker", "token-launch", "launch-verification", "provenance", "lp-lock", "farcaster", "memecoin"],
   "rug-monitor": ["rug-pull", "liquidity-drop", "monitor", "alert", "webhook", "token-safety"],
   "sign-guard": ["transaction-safety", "calldata", "approval", "sign", "wallet-security", "drainer"],
-  "approval-advisor": ["approval", "allowance", "revoke", "wallet-security", "drain-risk"],
+  "approval-advisor": ["approval-check", "revoke", "allowance", "wallet-security", "drain-risk"],
   "revoke-builder": ["revoke", "approval", "allowance", "wallet-security"],
   "deep-dd": ["due-diligence", "token-safety", "honeypot", "rug-check", "exit-liquidity", "research"],
   // Pre-trade safety suite — the differentiated reads agents search for by symptom.
@@ -161,19 +168,28 @@ const SERVICE_TAGS: Record<string, string[]> = {
 const MAX_TAGS = 12;
 
 /** Search tags for a listing. Always includes `x402` and `base` last. */
+/**
+ * The CDP Bazaar index keeps only the first INDEXED_TAGS tags of a listing
+ * (checked 2026-12-25: every entry, ours and competitors', carries exactly 5).
+ * Category words used to come second, so for every service without an explicit
+ * list the five indexed tags were the same generic category words and the
+ * words that say what it does (token-price -> token, price) were cut. Order is
+ * now: explicit list, then words from the id, then category words.
+ */
+export const INDEXED_TAGS = 5;
+
 export function tagsFor(service: { id: string; category?: string }): string[] {
   const out = new Set<string>();
   for (const t of SERVICE_TAGS[service.id] ?? []) out.add(t);
-  for (const t of CATEGORY_TAGS[service.category ?? ""] ?? [String(service.category ?? "").toLowerCase()]) {
-    if (t) out.add(t);
-  }
-  // The id is already written for a human to read; mine it for anything the
-  // lists above missed, so a service added later is never left with three
-  // generic words.
+  // The id is already written for a human to read; its words say what the
+  // service does, so they come before the generic category words.
   for (const word of service.id.split("-")) {
-    if (out.size >= MAX_TAGS) break;
     if (word.length > 2 && !STOPWORDS.has(word)) out.add(word);
   }
-  const tags = [...out].slice(0, MAX_TAGS);
-  return [...tags.filter((t) => t !== "x402" && t !== "base"), "base", "x402"];
+  for (const t of CATEGORY_TAGS[service.category ?? ""] ?? [String(service.category ?? "").toLowerCase()]) {
+    if (out.size >= MAX_TAGS) break;
+    if (t) out.add(t);
+  }
+  const tags = [...out].filter((t) => t !== "x402" && t !== "base").slice(0, MAX_TAGS);
+  return [...tags, "base", "x402"];
 }
