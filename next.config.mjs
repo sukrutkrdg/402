@@ -30,6 +30,8 @@ const nextConfig = {
       // A2A agent card (current name, plus the older agent.json some crawlers still read).
       { source: "/.well-known/agent-card.json", destination: "/api/a2a/card" },
       { source: "/.well-known/agent.json", destination: "/api/a2a/card" },
+      // ERC-8004 registration file (the agentURI registered on Base).
+      { source: "/.well-known/agent-registration.json", destination: "/api/agent-registration" },
       // Seller-origin signing: the published Ed25519 key that verifies response signatures.
       { source: "/.well-known/402-signing-key.json", destination: "/api/signing-key" },
       // AI/agent discovery files.
