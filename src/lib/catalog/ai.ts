@@ -89,7 +89,7 @@ export const AI_SERVICES: ServiceDef[] = [
     },
   {
       id: "ai-contract-risk",
-      name: "AI Contract Risk Explainer",
+      name: "Smart Contract Audit (AI Risk Explainer)",
       tagline: "What dangerous powers a contract has, in plain English",
       description:
         "Combines security flags with the verified ABI's function names, then AI explains the contract's dangerous capabilities — owner can mint, pause, blacklist, upgrade or self-destruct — with a danger level. Goes beyond raw flags to read what the contract can actually do.",

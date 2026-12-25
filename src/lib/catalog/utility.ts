@@ -38,7 +38,7 @@ export const UTILITY_SERVICES: ServiceDef[] = [
   },
   {
       id: "morpho-health",
-      name: "Morpho Position Health",
+      name: "Morpho Health Factor & Liquidation Risk",
       tagline: "Is this Morpho lending position about to be liquidated?",
       description:
         "🆕 First lending tooling in the catalog. Reads a Morpho Blue position on Base (the largest lending venue on Base) and returns its liquidation health in one call: health factor, current vs liquidation LTV, and the exact collateral price drop that triggers liquidation. Built for borrowing agents and treasuries that need to know how close they are before the market cuts them — Morpho's own API is deferred. Pass wallet= and optionally market= (defaults to cbBTC/USDC). Not financial advice.",
@@ -159,7 +159,7 @@ export const UTILITY_SERVICES: ServiceDef[] = [
     },
   {
       id: "yield-scout",
-      name: "Idle USDC Yield Scout",
+      name: "DeFi Yields Scout (Idle USDC)",
       tagline: "Where should an agent's idle USDC sit on Base right now?",
       description:
         "Every pre-funded agent wallet carries idle USDC that earns nothing. This reads the live USDC supply rate across Base money markets (Aave v3, Moonwell) straight from each protocol — not a feed — and returns the best, with the annual yield on your balance so you can weigh moving against the gas. Rates are variable and change every block; a venue it could not read is excluded from 'best', never sent funds on an unconfirmed rate. Pass amount= for the yield projection. Not financial advice.",
