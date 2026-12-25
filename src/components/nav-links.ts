@@ -44,6 +44,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/radar", label: "Radar" },
       { href: "/scout", label: "Service scout" },
       { href: "/status", label: "System status" },
+      { href: "/accuracy", label: "Track record" },
       {
         href: "https://docs.cdp.coinbase.com/x402/core-concepts/builder-codes",
         label: "x402 docs",
@@ -85,6 +86,7 @@ export const FOOTER_LINKS = [
       { href: "/radar", label: "Radar" },
       { href: "/scout", label: "Service scout" },
       { href: "/status", label: "System status" },
+      { href: "/accuracy", label: "Track record" },
       { href: "/near", label: "NEAR" },
     ],
   },
