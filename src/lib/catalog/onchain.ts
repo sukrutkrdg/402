@@ -79,7 +79,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       name: "Token Risk Check",
       tagline: "Pre-trade safety score for any Base token",
       description:
-        "Use when an agent asks \"is this Base token safe?\" before buying, holding or listing it. One scam/rug check read live from Base RPC + GoPlus: honeypot, buy/sell tax, hidden or reclaimable owner, pausable transfers, blacklist, holder concentration (sellable holders only), LP lock and upgradeable proxy. Returns a 0-100 score, flags and a GO/HOLD/STOP receipt. On established tokens (50k+ holders, $1M+ liquidity) admin controls are context, not risk.",
+        "Token safety and token security check for any Base token: is this token safe, or a scam? Use before buying, holding or listing it. One scam/rug check read live from Base RPC + GoPlus: honeypot, buy/sell tax, hidden or reclaimable owner, pausable transfers, blacklist, holder concentration (sellable holders only), LP lock and upgradeable proxy. Returns a 0-100 score, flags and a GO/HOLD/STOP receipt. On established tokens (50k+ holders, $1M+ liquidity) admin controls are context, not risk.",
       price: "$0.03",
       icon: "🛡️",
       category: "Onchain",
@@ -578,7 +578,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       name: "Token Price",
       tagline: "DEX price & liquidity for any Base token",
       description:
-        "Pass a Base token contract address and get the current USD price, 24h change, liquidity, and volume from DexScreener (highest-liquidity pair auto-selected). No API key required.",
+        "Token price API: crypto price lookup for any Base token by contract address. Current USD price, 24h change, liquidity and volume from DexScreener (highest-liquidity pair auto-selected). No API key required.",
       price: "$0.02",
       icon: "💲",
       category: "Onchain",
@@ -908,7 +908,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       name: "Wallet Drain Watch",
       tagline: "The three ways an agent wallet gets emptied, in one verdict",
       description:
-        "One GO/REVIEW/STOP across every drain vector: EIP-7702 delegation (a hostile delegate is total takeover), Base Account spend permissions (unbounded, non-expiring pulls), and ERC-20 approvals (unlimited allowance to unknown spenders). Composes wallet-delegation + spend-audit + approval-advisor so an agent checks its whole surface in one call instead of three; drill into each vector for detail. A vector that could not be read is 'unknown', never clear. Not financial advice.",
+        "Wallet risk check: one GO/REVIEW/STOP across every drain vector: EIP-7702 delegation (a hostile delegate is total takeover), Base Account spend permissions (unbounded, non-expiring pulls), and ERC-20 approvals (unlimited allowance to unknown spenders). Composes wallet-delegation + spend-audit + approval-advisor so an agent checks its whole surface in one call instead of three; drill into each vector for detail. A vector that could not be read is 'unknown', never clear. Not financial advice.",
       price: "$0.06",
       icon: "🩸",
       category: "Onchain",
@@ -987,7 +987,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       name: "Approval Exposure + Revoke Advisor",
       tagline: "Which approvals could drain you — and revoke order",
       description:
-        "Ranks a wallet's active token approvals by USD-at-risk x unlimited-allowance x unlabelled-spender, and returns a prioritised revoke queue. Approvals are the #1 drain vector; this tells an agent exactly what to revoke first.",
+        "Token approval check with a revoke queue: ranks a wallet's active token approvals by USD-at-risk x unlimited-allowance x unlabelled-spender, and returns a prioritised revoke queue. Approvals are the #1 drain vector; this tells an agent exactly what to revoke first.",
       price: "$0.05",
       icon: "🧹",
       category: "Onchain",
@@ -1158,7 +1158,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       name: "Batch Token Prices",
       tagline: "Prices for up to 10 Base tokens at once",
       description:
-        "Pass a comma-separated list of up to 10 Base token addresses and get USD price + 24h change for each in one call. Ideal for agents pricing a portfolio or watchlist.",
+        "Crypto price API in batch: token prices for up to 10 Base token addresses (comma-separated) in one call, USD price + 24h change for each. Ideal for agents pricing a portfolio or watchlist.",
       price: "$0.02",
       icon: "🧾",
       category: "Onchain",
@@ -1300,7 +1300,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       name: "Token Approval Risk",
       tagline: "Open allowances & USD at risk for a wallet",
       description:
-        "Lists a wallet's active token approvals — which contracts can spend its tokens, the allowance, USD value at risk and a risk factor (revoke.cash-style). Essential wallet-security check for agents and users.",
+        "Approval check for any wallet: lists its active token approvals — which contracts can spend its tokens, the allowance, USD value at risk and a risk factor (revoke.cash-style). Essential wallet-security check for agents and users.",
       price: "$0.02",
       icon: "🔓",
       category: "Onchain",
