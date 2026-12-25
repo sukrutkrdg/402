@@ -721,7 +721,8 @@ export default function Stats() {
               </p>
             )}
             <div className="card divide-y divide-base-line/60">
-              {payers.wallets!.map((w) => {
+              {/* Ours are listed last and tagged, never counted in the figures above. */}
+              {[...payers.wallets!, ...(payers.ownWallets?.wallets ?? []).map((w) => ({ ...w, ours: true }))].map((w) => {
                 const open = openWallet === w.wallet;
                 return (
                   <div key={w.wallet}>
@@ -731,7 +732,8 @@ export default function Stats() {
                     >
                       <div className="flex min-w-0 items-center gap-2">
                         <span className="text-gray-500">{open ? "▾" : "▸"}</span>
-                        <span className="font-mono text-sm">{short(w.wallet)}</span>
+                        <span className={`font-mono text-sm ${w.ours ? "text-gray-500" : ""}`}>{short(w.wallet)}</span>
+                        {w.ours && <span className="text-[10px] text-amber-300/70">ours</span>}
                         {(() => {
                           // What was bought, visible without opening the row: today's
                           // payments joined to the settlement log, else the lifetime tally.
