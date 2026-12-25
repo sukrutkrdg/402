@@ -10,7 +10,8 @@
 
 import { timed, errorStatus } from "@/lib/health";
 import { timingSafeEqual, createHash } from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
+import { chainForService, recordVerdict, verdictFromBody } from "@/lib/verdict-ledger";
 import { withX402, type RouteConfig } from "@x402/next";
 import { decodePaymentResponseHeader } from "@x402/core/http";
 import { recordSettlement } from "@/lib/settlement-log";
@@ -924,6 +925,26 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
               network: String(s.network || ""),
               rail: "x402",
             });
+            // Track record: what did we say about this token, and what was it worth?
+            const chain = chainForService(service.id);
+            if (chain && res.status === 200) {
+              const body: unknown = await res.clone().json().catch(() => null);
+              const v = verdictFromBody(body);
+              const qs = new URL(req.url).searchParams;
+              const address = v?.address ?? qs.get("address") ?? qs.get("mint") ?? qs.get("token") ?? "";
+              if (v && address) {
+                after(() =>
+                  recordVerdict({
+                    at: new Date().toISOString(),
+                    service: service.id,
+                    chain,
+                    address,
+                    verdict: v.verdict,
+                    confidence: v.confidence,
+                  }),
+                );
+              }
+            }
           }
         } catch {
           /* an undecodable header costs a stats row, never the response */
