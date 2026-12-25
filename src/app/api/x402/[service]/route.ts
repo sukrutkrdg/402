@@ -270,6 +270,12 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
    * malformed token falls through to the IP path, which is where anything
    * unpaid belongs.
    */
+  // A bare challenge costs nothing upstream, but a 429 on it costs us the
+  // listing: CDP Bazaar health-probes and re-crawls every route, and needs 99%
+  // availability (99.5% for priority). 60/min/IP let one crawler pass over the
+  // 285 routes get 429 on most of them (measured 2026-12-25). 600 still bounds
+  // a single IP hammering one instance.
+  const BARE_CHALLENGES_PER_MINUTE = 600;
   const presented = req.headers.get("x-credit-token") || "";
   // buy-credits never takes the credit path, so a token header there must not
   // buy the prepaid ceiling (or dodge the unknown-token counter): it stays per IP.
@@ -299,7 +305,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
   const rl = prepaid
     ? await rateLimitKv(`x402:ck:${creditHandle(presented)}`, PREPAID_PER_MINUTE, 60)
     : bareChallenge
-      ? rateLimit(`x402:bare:${clientIp(req)}`, 60, 60_000)
+      ? rateLimit(`x402:bare:${clientIp(req)}`, BARE_CHALLENGES_PER_MINUTE, 60_000)
       : await rateLimitKv(`x402:${clientIp(req)}`, 60, 60);
   if (!rl.ok) {
     return NextResponse.json(
