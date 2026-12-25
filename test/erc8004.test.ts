@@ -13,6 +13,7 @@ describe("ERC-8004 registration file", () => {
     for (const s of r.services) if (s.name !== "email") expect(s.endpoint.startsWith(O)).toBe(true);
     expect(r.services.find((s) => s.name === "A2A")?.endpoint).toBe(`${O}/.well-known/agent-card.json`);
     expect(r.registrations).toEqual([]);
+    expect(agentRegistration(O).registrations[0].agentId).toBe(1241978);
     expect(AGENT_URI_PATH).toBe("/.well-known/agent-registration.json");
   });
   it("lists the on-chain registration once an agentId exists", () => {
