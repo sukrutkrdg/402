@@ -51,6 +51,7 @@ import { challengeInputFor, paymentPayloadHint } from "@/lib/challenge-input";
 import { payerFromHeaders, networkFromHeaders, paymentReplayId, rawPaymentHeader } from "@/lib/payer";
 import { getBuyerAddress } from "@/lib/x402-client";
 import { indexFreshKey, INDEX_FRESH_SECONDS, indexSeededKey, INDEX_SEEDED_SECONDS } from "@/lib/index-freshness";
+import { listingFingerprint, listingFpKey, LISTING_FP_SECONDS } from "@/lib/listing-fingerprint";
 import { tagsFor } from "@/lib/tags";
 import { returningCallerNote } from "@/lib/repeat-caller";
 import { loadPreview, savePreview } from "@/lib/preview-cache";
@@ -689,6 +690,8 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
     // clear the freshness flag but leave the service looking equally urgent to
     // one that has not settled in a month.
     await kvSet(indexSeededKey(service.id), String(Date.now()), INDEX_SEEDED_SECONDS);
+    // And what the index now shows of it, so the keepalive knows this one is current.
+    await kvSet(listingFpKey(service.id), listingFingerprint(service), LISTING_FP_SECONDS);
     // Lowercase before hashing: the payers dashboard hashes the lowercased
     // address from CDP SQL — a checksummed hash here would never match it.
     const payer = payerFromHeaders(request.headers);
