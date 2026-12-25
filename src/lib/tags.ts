@@ -128,13 +128,13 @@ const SERVICE_TAGS: Record<string, string[]> = {
   "portfolio-scan": ["portfolio", "holdings", "token-safety", "wallet-intel"],
   "spend-audit": ["spend-permission", "base-account", "wallet-security", "allowance"],
   // Raw reads — the shape with the widest reach on the network.
-  "base-block": ["json-rpc", "block", "chain-read", "primitive"],
-  "base-tx": ["json-rpc", "transaction", "chain-read", "primitive"],
-  "base-receipt": ["json-rpc", "receipt", "chain-read", "primitive"],
-  "base-nonce": ["json-rpc", "nonce", "chain-read", "primitive"],
-  "token-balance": ["erc20-balance", "token-balance", "wallet-balance", "erc20", "balance", "json-rpc", "chain-read"],
-  "token-supply": ["json-rpc", "erc20", "supply", "chain-read", "primitive"],
-  "contract-info": ["json-rpc", "contract", "bytecode", "chain-read", "primitive"],
+  "base-block": ["block-number", "block-data", "latest-block", "json-rpc", "chain-read"],
+  "base-tx": ["transaction-lookup", "tx-by-hash", "transaction", "json-rpc", "chain-read"],
+  "base-receipt": ["transaction-receipt", "tx-status", "receipt", "json-rpc", "chain-read"],
+  "base-nonce": ["address-nonce", "transaction-count", "nonce", "json-rpc", "chain-read"],
+  "token-balance": ["erc20-balance", "wallet-balance", "token-balance", "live-balance", "erc20", "json-rpc"],
+  "token-supply": ["erc20-total-supply", "total-supply", "erc20", "supply", "json-rpc"],
+  "contract-info": ["contract-info", "bytecode", "is-contract", "contract", "json-rpc"],
   "ens-resolve": ["ens-resolve", "ens", "ens-lookup", "name-resolution", "reverse-ens", "chain-read"],
   "near-token-safety": ["near", "nep-141", "token-safety", "upgradeability", "chain-read"],
   "near-account": ["near", "account", "access-keys", "wallet-intel", "chain-read"],
@@ -195,13 +195,43 @@ const MAX_TAGS = 12;
  */
 export const INDEXED_TAGS = 5;
 
+/** Short chain prefixes in ids, spelled the way an agent types them. */
+const CHAIN_WORDS: Record<string, string> = {
+  sol: "solana", rh: "robinhood", eth: "ethereum", arb: "arbitrum", op: "optimism", bsc: "bnb-chain",
+  avax: "avalanche", bera: "berachain", world: "world-chain",
+};
+const CHAIN_TAGS = new Set([
+  "base", "solana", "near", "b20", "polygon", "linea", "unichain", "sonic", "scroll",
+  ...Object.values(CHAIN_WORDS),
+]);
+
+/**
+ * The id as one phrase, chain prefix spelled out: sol-token-verdict ->
+ * solana-token-verdict; b20-freeze-check stays. Measured 2026-12-25: 125 of
+ * 283 services were absent from a search for their own leading tag, because
+ * that tag was one generic word (sol, b20, token, stock, wallet). The phrase
+ * is what an agent searching for this exact job types.
+ */
+export function needPhrase(id: string): string {
+  const [head, ...rest] = id.split("-");
+  return [CHAIN_WORDS[head] ?? head, ...rest].join("-");
+}
+
 export function tagsFor(service: { id: string; category?: string }): string[] {
   const out = new Set<string>();
-  for (const t of SERVICE_TAGS[service.id] ?? []) out.add(t);
+  const explicit = SERVICE_TAGS[service.id] ?? [];
+  // A hand-written lead that is already a phrase (token-safety, erc20-balance)
+  // keeps first place; a one-word or chain-name lead gives it to the phrase.
+  const lead = explicit[0];
+  const strongLead = Boolean(lead) && lead.includes("-") && !CHAIN_TAGS.has(lead);
+  const phrase = needPhrase(service.id);
+  if (!strongLead && phrase.includes("-")) out.add(phrase);
+  for (const t of explicit) out.add(t);
   // The id is already written for a human to read; its words say what the
   // service does, so they come before the generic category words.
   for (const word of service.id.split("-")) {
-    if (word.length > 2 && !STOPWORDS.has(word)) out.add(word);
+    const w = CHAIN_WORDS[word] ?? word;
+    if (w.length > 2 && !STOPWORDS.has(w)) out.add(w);
   }
   for (const t of CATEGORY_TAGS[service.category ?? ""] ?? [String(service.category ?? "").toLowerCase()]) {
     if (out.size >= MAX_TAGS) break;

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { tagsFor, INDEXED_TAGS } from "../src/lib/tags";
+import { tagsFor, INDEXED_TAGS, needPhrase } from "../src/lib/tags";
 
 /**
  * Discovery tags used to be `[category, "x402", "base"]` for every listing, so
@@ -90,5 +90,28 @@ describe("tags describe what a service does", () => {
     expect(t).toContain("liquidation");
     expect(t).toContain("morpho");
     expect(t.length).toBeGreaterThan(3);
+  });
+});
+
+describe("need phrase leads", () => {
+  it("spells chain prefixes out", () => {
+    expect(needPhrase("sol-token-verdict")).toBe("solana-token-verdict");
+    expect(needPhrase("rh-stock-verify")).toBe("robinhood-stock-verify");
+    expect(needPhrase("b20-gate")).toBe("b20-gate");
+  });
+  it("the phrase is the first indexed tag when the hand-written lead is one word or a chain", () => {
+    expect(tagsFor({ id: "sol-token-verdict", category: "Onchain" })[0]).toBe("solana-token-verdict");
+    expect(tagsFor({ id: "eth-safe-swap", category: "Onchain" })[0]).toBe("ethereum-safe-swap");
+    expect(tagsFor({ id: "web-search", category: "Utility" })[0]).toBe("web-search");
+  });
+  it("a hand-written phrase lead keeps first place", () => {
+    expect(tagsFor({ id: "token-risk", category: "Onchain" })[0]).toBe("token-safety");
+    expect(tagsFor({ id: "token-balance", category: "Onchain" })[0]).toBe("erc20-balance");
+    expect(tagsFor({ id: "base-block", category: "Onchain" })[0]).toBe("block-number");
+  });
+  it("no chain abbreviation wastes an indexed slot", () => {
+    const t = tagsFor({ id: "sol-token-verdict", category: "Onchain" }).slice(0, INDEXED_TAGS);
+    expect(t).not.toContain("sol");
+    expect(t).toContain("solana");
   });
 });
