@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { tagsFor, INDEXED_TAGS, needPhrase } from "../src/lib/tags";
+import { SERVICES } from "@/lib/services";
 
 /**
  * Discovery tags used to be `[category, "x402", "base"]` for every listing, so
@@ -113,5 +114,17 @@ describe("need phrase leads", () => {
     const t = tagsFor({ id: "sol-token-verdict", category: "Onchain" }).slice(0, INDEXED_TAGS);
     expect(t).not.toContain("sol");
     expect(t).toContain("solana");
+  });
+});
+
+describe("token-safety heroes lead with the words agents search for", () => {
+  // Measured 2026-12-25 on CDP Bazaar: token-verdict (most payers in the
+  // category) was absent from "token safety honeypot", "rug check" and
+  // "is this token safe"; the indexer keeps only the first five tags.
+  it.each(["token-verdict", "sol-token-verdict", "arb-token-verdict"])("%s", (id) => {
+    const s = SERVICES.find((x) => x.id === id)!;
+    expect(s.description.startsWith("Token safety check, honeypot check and rug check")).toBe(true);
+    const first5 = tagsFor(s).slice(0, 5);
+    for (const t of ["token-safety", "honeypot-check", "rug-check"]) expect(first5).toContain(t);
   });
 });
