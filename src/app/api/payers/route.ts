@@ -19,6 +19,7 @@ import { srcHash, getPayerServices } from "@/lib/usage";
 import { SERVICES } from "@/lib/services";
 import { getBuyerAddress } from "@/lib/x402-client";
 import { externalByChain } from "@/lib/keepalive-economics";
+import { classifyPayer } from "@/lib/address-poisoning";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -104,6 +105,7 @@ export async function GET(req: NextRequest) {
     wallet: string;
     txCount: number;
     totalUsdc: number;
+    microTotal: bigint;
     firstAt: string | null;
     lastAt: string | null;
     txs: { txHash: string | null; usdc: number; at: string | null }[];
@@ -115,12 +117,19 @@ export async function GET(req: NextRequest) {
     const from = (r.parameters?.from ?? "").toLowerCase();
     if (!/^0x[0-9a-f]{40}$/.test(from)) continue;
     const usd = toUsdc(r.parameters?.value ?? "0");
+    let micro = 0n;
+    try {
+      micro = BigInt(r.parameters?.value ?? "0");
+    } catch {
+      /* ignore */
+    }
     totalUsdc += usd;
     const at = r.block_timestamp ?? null;
     const w =
       byWallet.get(from) ??
-      ({ wallet: from, txCount: 0, totalUsdc: 0, firstAt: at, lastAt: at, txs: [] } as Wallet);
+      ({ wallet: from, txCount: 0, totalUsdc: 0, microTotal: 0n, firstAt: at, lastAt: at, txs: [] } as Wallet);
     w.txCount += 1;
+    w.microTotal += micro;
     w.totalUsdc = +(w.totalUsdc + usd).toFixed(2);
     if (at && (!w.lastAt || at > w.lastAt)) w.lastAt = at;
     if (at && (!w.firstAt || at < w.firstAt)) w.firstAt = at;
@@ -132,6 +141,20 @@ export async function GET(req: NextRequest) {
   // the full tally per service. Both come from our usage log, keyed by the same
   // hash of the lowercased address the paid path records. Best-effort — a
   // missing tally must never cost us the on-chain row it belongs to.
+  // Known = ours plus every wallet that sent a real amount today, so a vanity
+  // look-alike of either is caught. Dust and look-alikes skip the KV enrichment.
+  const known = new Set(ourWallets);
+  for (const w of byWallet.values()) if (w.microTotal >= 1000n && !ourWallets.has(w.wallet)) known.add(w.wallet);
+  const ignored: { wallet: string; txCount: number; reason: string; imitates?: string }[] = [];
+  for (const w of [...byWallet.values()]) {
+    if (ourWallets.has(w.wallet)) continue;
+    const v = classifyPayer(w.wallet, w.microTotal, [...known].filter((k) => k !== w.wallet));
+    if (v.spoof) {
+      ignored.push({ wallet: w.wallet, txCount: w.txCount, reason: v.reason!, imitates: v.imitates });
+      byWallet.delete(w.wallet);
+    }
+  }
+
   const wallets = await Promise.all(
     [...byWallet.values()]
       .sort((a, b) => b.totalUsdc - a.totalUsdc)
@@ -148,8 +171,10 @@ export async function GET(req: NextRequest) {
         const services = Object.entries(tally)
           .map(([id, calls]) => ({ id, name: nameById[id] ?? id, calls }))
           .sort((a, b) => b.calls - a.calls);
+        const { microTotal: _m, ...rest } = w;
+        void _m;
         return {
-          ...w,
+          ...rest,
           firstService,
           services,
           serviceCalls: services.reduce((n, s) => n + s.calls, 0),
@@ -205,7 +230,9 @@ export async function GET(req: NextRequest) {
       totalUsdc: sum(ours, (w) => w.totalUsdc),
       wallets: ours,
     },
+    /** Dust and look-alike (address-poisoning) transfers: not purchases, never counted. */
+    ignored,
     grossUsdc: +totalUsdc.toFixed(2),
-    note: "Authoritative on-chain USDC receipts into the seller wallet for this UTC day (CDP-indexed). Includes any direct transfers, not only x402 settlements. Headline totals exclude wallets listed in OWN_WALLETS; those are reported under ownWallets.",
+    note: "Authoritative on-chain USDC receipts into the seller wallet for this UTC day (CDP-indexed). Includes any direct transfers, not only x402 settlements. Headline totals exclude our own wallets (OWN_WALLETS, OWN_WALLETS_EXTRA, payTo, the keepalive buyer), reported under ownWallets, and dust or look-alike transfers (address poisoning), reported under ignored.",
   });
 }

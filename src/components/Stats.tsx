@@ -198,6 +198,8 @@ interface Payers {
   wallets?: PayerWallet[];
   /** Our own wallets, counted apart so testing never reads as demand. */
   ownWallets?: { configured: number; walletCount: number; txCount: number; totalUsdc: number; wallets?: PayerWallet[] };
+  /** Dust and look-alike (address-poisoning) transfers, never counted. */
+  ignored?: { wallet: string; txCount: number; reason: string; imitates?: string }[];
   note?: string;
 }
 
@@ -704,6 +706,14 @@ export default function Stats() {
                 {payers.ownWallets!.wallets?.map((w) => short(w.wallet)).join(", ")}
               </p>
             )}
+            {(payers.ignored?.length ?? 0) > 0 && (
+              <p className="text-[11px] text-rose-300/80" title="Vanity addresses that copy the start and end of a real wallet and send dust, hoping someone copies them from the history. Never send to an address copied from this list.">
+                Ignored (address poisoning / dust, not purchases): {payers.ignored!.length} wallet
+                {payers.ignored!.length === 1 ? "" : "s"}, {payers.ignored!.reduce((n, w) => n + w.txCount, 0)} transfer
+                {payers.ignored!.reduce((n, w) => n + w.txCount, 0) === 1 ? "" : "s"} —{" "}
+                {payers.ignored!.map((w) => short(w.wallet) + (w.imitates ? ` imitates ${short(w.imitates)}` : " dust")).join(", ")}
+              </p>
+            )}
             {payers.ownWallets?.configured === 1 && (
               <p className="text-[11px] text-amber-400/80">
                 Only the seller wallet is registered as ours. Set OWN_WALLETS or OWN_WALLETS_EXTRA (comma-separated) so test and self-buy
@@ -722,6 +732,21 @@ export default function Stats() {
                       <div className="flex min-w-0 items-center gap-2">
                         <span className="text-gray-500">{open ? "▾" : "▸"}</span>
                         <span className="font-mono text-sm">{short(w.wallet)}</span>
+                        {(() => {
+                          // What was bought, visible without opening the row: today's
+                          // payments joined to the settlement log, else the lifetime tally.
+                          const bought = [...new Set(w.txs.map((t) => serviceFor(t.txHash)).filter(Boolean))] as string[];
+                          const names = bought.length ? bought : (w.services ?? []).slice(0, 2).map((x) => x.name);
+                          return names.length ? (
+                            <span className="shrink-0 truncate rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-300/90">
+                              {names.join(", ")}
+                            </span>
+                          ) : (
+                            <span className="shrink-0 text-[10px] text-gray-600" title="No settlement record for this payment (for example it settled while KV was down)">
+                              service not recorded
+                            </span>
+                          );
+                        })()}
                         {w.firstService && (
                           <span className="shrink-0 truncate rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] text-sky-300/90">
                             first: {w.firstService}
