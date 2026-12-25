@@ -175,8 +175,14 @@ export function getConfig(): AppConfig {
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean),
-    // payTo is always ours; the rest come from OWN_WALLETS (comma-separated).
-    ownWallets: [...(process.env.OWN_WALLETS || "").split(","), process.env.PAY_TO_ADDRESS || ""]
+    // payTo is always ours; the rest come from OWN_WALLETS and OWN_WALLETS_EXTRA
+    // (comma-separated). A sensitive Vercel var cannot be read back to append to
+    // it, so new wallets go into the second one instead of retyping the first.
+    ownWallets: [
+      ...(process.env.OWN_WALLETS || "").split(","),
+      ...(process.env.OWN_WALLETS_EXTRA || "").split(","),
+      process.env.PAY_TO_ADDRESS || "",
+    ]
       .map((s) => s.trim().toLowerCase())
       .filter((s) => /^0x[0-9a-f]{40}$/.test(s)),
   };

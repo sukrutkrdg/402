@@ -706,7 +706,7 @@ export default function Stats() {
             )}
             {payers.ownWallets?.configured === 1 && (
               <p className="text-[11px] text-amber-400/80">
-                Only the seller wallet is registered as ours. Set OWN_WALLETS (comma-separated) so test and self-buy
+                Only the seller wallet is registered as ours. Set OWN_WALLETS or OWN_WALLETS_EXTRA (comma-separated) so test and self-buy
                 wallets stop counting as demand.
               </p>
             )}
