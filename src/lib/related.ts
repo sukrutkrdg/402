@@ -45,6 +45,7 @@ const PAIRS: Record<string, string[]> = {
   // NEAR: a caller asking about a NEAR token or account wants the next NEAR
   // step, not the Base toolkit that shares its category.
   "base-swap": ["safe-swap", "pre-trade-gate", "swap-route", "sellability"],
+  "honeypot-check": ["safe-swap", "token-verdict", "sol-token-verdict"],
   "safe-swap": ["token-verdict", "base-swap", "sign-guard", "sol-safe-swap"],
   "stock-safe-swap": ["stock-quote-check", "pre-trade-gate", "safe-swap"],
   "sol-safe-swap": ["sol-token-verdict", "safe-swap", "sol-sellability"],
