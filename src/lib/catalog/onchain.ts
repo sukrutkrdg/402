@@ -141,6 +141,24 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       handler: tokenVerdict,
     },
   {
+      id: "honeypot-check",
+      // Same engine and price as token-verdict, under the name agents search for.
+      // CDP discovery search weights the URL path: "honeypot" queries return only
+      // services with honeypot in the path, so the hero alone never surfaced.
+      name: "Honeypot Check",
+      tagline: "Can you sell it after you buy it? Honeypot check for any Base token",
+      description:
+        "Honeypot check for any Base token: can you sell after you buy? Checks sellability, buy and sell tax, owner powers that can block selling, exit liquidity and the deployer, then gives one SAFE / CAUTION / AVOID verdict with the reasons. Same engine and price as token-verdict. A gating check that could not run is UNKNOWN, not charged. Not financial advice.",
+      price: "$0.03",
+      icon: "🍯",
+      category: "Onchain",
+      params: [
+        { name: "address", label: "Token contract address", placeholder: "0x… token", required: true },
+        { name: "amountUsd", label: "Trade size in USD (optional — sizes the max-safe check)", placeholder: "1000" },
+      ],
+      handler: tokenVerdict,
+    },
+  {
       id: "sign-guard",
       name: "Sign Guard",
       tagline: "Should the agent sign THIS calldata? GO/HOLD/STOP",
