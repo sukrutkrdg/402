@@ -130,7 +130,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       name: "Token Verdict",
       tagline: "SAFE / CAUTION / AVOID for any Base token — one call",
       description:
-        "One call, one answer: SAFE / CAUTION / AVOID for any Base token. Runs the full pre-trade safety stack (honeypot, sell-tax, owner powers, exit-liquidity, deployer, B20 seize/freeze) and distils it to a single plain-language verdict with the reasons behind it, a confidence, a max safe size and a shareable card. The depth of pre-trade-bundle, reduced to the one decision an agent needs before it buys. A gating check that could not run is UNKNOWN, not charged. Not financial advice.",
+        "Honeypot, rug-pull and scam check for any Base token: one SAFE / CAUTION / AVOID verdict before you buy. Runs the full pre-trade token safety stack (honeypot, sell-tax, owner powers, exit-liquidity, deployer, B20 seize/freeze) and distils it to one plain-language verdict with the reasons behind it, a confidence, a max safe size and a shareable card. A gating check that could not run is UNKNOWN, not charged. Not financial advice.",
       price: "$0.03",
       icon: "⚖️",
       category: "Onchain",

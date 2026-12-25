@@ -16,7 +16,7 @@ export const ARBITRUM_SERVICES: ServiceDef[] = [
     name: "Arbitrum Token Verdict",
     tagline: "One call → SAFE / CAUTION / AVOID for any Arbitrum token",
     description:
-      "🆕 token-verdict for Arbitrum (chain 42161) — one call → SAFE / CAUTION / AVOID for any token: honeypot, buy/sell tax, mintable supply, owner powers (reclaim/hidden owner), pausable transfers, blacklist, upgradeable proxy, source verification, LP-lock and top-10 holder concentration, from GoPlus. Same output shape as the Base hero. An unreadable security check is UNKNOWN, not charged. Not advice.",
+      "Honeypot, rug-pull and scam check for any Arbitrum token (chain 42161): one SAFE / CAUTION / AVOID verdict from honeypot, buy/sell tax, mintable supply, owner powers (reclaim/hidden owner), pausable transfers, blacklist, upgradeable proxy, source verification, LP-lock and top-10 holder concentration, from GoPlus. Same output shape as the Base hero. An unreadable security check is UNKNOWN, not charged. Not advice.",
     price: "$0.03",
     icon: "🔵",
     category: "Arbitrum",

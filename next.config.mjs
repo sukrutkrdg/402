@@ -27,6 +27,9 @@ const nextConfig = {
       { source: "/.well-known/ai-tool/:slug.json", destination: "/api/ai-tool/:slug" },
       // MCP server card — lets registries (Smithery) list our tools without scanning.
       { source: "/.well-known/mcp/server-card.json", destination: "/api/mcp-server-card" },
+      // A2A agent card (current name, plus the older agent.json some crawlers still read).
+      { source: "/.well-known/agent-card.json", destination: "/api/a2a/card" },
+      { source: "/.well-known/agent.json", destination: "/api/a2a/card" },
       // Seller-origin signing: the published Ed25519 key that verifies response signatures.
       { source: "/.well-known/402-signing-key.json", destination: "/api/signing-key" },
       // AI/agent discovery files.

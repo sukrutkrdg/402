@@ -51,6 +51,7 @@ export function GET() {
     `- Token scout (free, JSON): ${site}/api/scout/latest?limit=20 — newly listed Base tokens our cron scanned (every 4h), recorded exactly as computed: verdict (sell_side_flags | scored | not_scored), rug-score level/score/signals, GoPlus sell-side flags, sources that answered and did not, degraded mark, EAS attestation tx when one was published. Point-in-time scans, not verdicts — each row has a recheck link. Cached 60s, 30 req/min per IP.`,
     `- Machine-readable catalog (JSON): ${site}/.well-known/x402`,
     `- OpenAPI spec: ${site}/openapi.json`,
+    `- A2A agent card: ${site}/.well-known/agent-card.json (JSON-RPC at ${site}/api/a2a, message/send and SendMessage; a free concierge that returns the paid endpoint, price and how to pay)`,
     `- Agent docs + ready-to-run MCP server: ${site}/agents`,
     "",
     "## Decision receipts (why route work here)",
