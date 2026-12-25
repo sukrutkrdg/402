@@ -10,6 +10,7 @@ import { signedCardUrl } from "./verdict-card";
 import { createPublicClient, erc20Abi, getAddress, http } from "viem";
 import { getSiteUrl } from "./config";
 import { evmTokenSecurity, type ArbSecurity } from "./arbitrum/token-security";
+import { bankrLaunch, top10Excluding, type BankrLaunch } from "./bankr-launch";
 
 /** The chain a token-safety read runs on: GoPlus chain id, response key, display name. */
 export interface EvmTokenChain {
@@ -146,9 +147,13 @@ export async function evmTokenVerdict(chain: EvmTokenChain, params: Record<strin
   const { avoid, caution, positives } = assess(s);
   const fake = impersonationFlag(chain.goplusId, address, s.tokenSymbol, s.tokenName);
   if (fake) avoid.unshift(fake);
+  const bankr = await bankrLaunch(chain.goplusId, address);
+  const launchNotes = bankr ? applyBankrLaunch(bankr, s, caution, positives) : null;
   const verdict: Verdict = avoid.length ? "AVOID" : caution.length ? "CAUTION" : "SAFE";
   const reasons = (avoid.length ? avoid : caution.length ? caution : positives).slice(0, 4);
-  const confidence: "high" | "medium" = "high";
+  // No sell simulation (GoPlus left the taxes blank) is not a clean sell read.
+  const confidence: "high" | "medium" = s.sellTaxPct === null && verdict !== "AVOID" ? "medium" : "high";
+  if (s.sellTaxPct === null && verdict !== "AVOID") positives.push("Sell tax was not simulated for this token (no indexed pool) — confidence medium");
   const recommendedMaxSizeUsd = verdict === "AVOID" ? 0 : null;
   const short = `${address.slice(0, 6)}…${address.slice(-4)}`;
   const card = `${short} → ${verdict} (${confidence} confidence). ${reasons[0] ?? ""}`;
@@ -176,12 +181,32 @@ export async function evmTokenVerdict(chain: EvmTokenChain, params: Record<strin
       top10Pct: s.top10Pct,
       holderCount: s.holderCount,
       positives,
+      ...(launchNotes ? { launchpad: launchNotes } : {}),
     },
     card,
     cardUrl,
     receipt: { confidence: { band: confidence }, refundable: false },
     checkedAt: now(),
   };
+}
+
+/**
+ * A factory-confirmed Bankr Hook launch: the pool and the vesting escrow are not
+ * sellers, so they leave the concentration figure, and the launch terms are told.
+ * Mutates the caution / positives lists. Exported for tests.
+ */
+export function applyBankrLaunch(b: BankrLaunch, s: ArbSecurity, caution: string[], positives: string[]) {
+  const holders = s.topHolders ?? [];
+  const infraPct = b.infra.map((i) => ({ ...i, percent: +(holders.find((h) => h.address === i.address)?.percent ?? 0).toFixed(2) }));
+  const top10 = holders.length ? +top10Excluding(holders, b.infra.map((i) => i.address)).toFixed(2) : null;
+  const idx = caution.findIndex((c) => c.startsWith("Top-10 holders own"));
+  if (idx >= 0) caution.splice(idx, 1);
+  if (top10 !== null && top10 >= 50) caution.push(`Top-10 holders outside the pool and vesting escrow own ${top10.toFixed(0)}% — concentrated`);
+  const split = infraPct.filter((i) => i.percent > 0).map((i) => `${i.percent.toFixed(0)}% ${i.role}`).join(", ");
+  positives.unshift(
+    `Bankr Hook launch (BankrLaunchFactory ${b.factory.slice(0, 6)}…${b.factory.slice(-4)} records it): fixed 100B supply, no owner, mint, tax, pause or blocklist function${split ? `; ${split}` : ""}${b.feePct !== null ? `; ${b.feePct}% fee per trade, taken by the pool hook` : ""}`,
+  );
+  return { launchpad: "Bankr Hook", factory: b.factory, feePct: b.feePct, infra: infraPct, top10ExcludingInfraPct: top10 };
 }
 
 /** arb-sellability — honeypot / can-you-sell for an Arbitrum token. */

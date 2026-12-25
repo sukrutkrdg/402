@@ -38,6 +38,8 @@ export interface ArbSecurity {
   holderCount: number | null;
   lpLockedPct: number | null;
   top10Pct: number | null;
+  /** The top holders as GoPlus lists them, percent of supply (0–100). */
+  topHolders?: { address: string; percent: number; isContract: boolean }[];
 }
 
 const bool = (v: unknown): boolean | null => (v === "1" ? true : v === "0" ? false : null);
@@ -82,7 +84,7 @@ async function fetchArbTokenSecurity(addr: string, chainId: string = ARBITRUM_CH
 
     const lp = Array.isArray(s.lp_holders) ? (s.lp_holders as Array<{ is_locked?: number; percent?: string }>) : [];
     const lpLocked = lp.filter((h) => h.is_locked === 1).reduce((n, h) => n + (Number(h.percent) || 0), 0) * 100;
-    const holders = Array.isArray(s.holders) ? (s.holders as Array<{ percent?: string }>) : [];
+    const holders = Array.isArray(s.holders) ? (s.holders as Array<{ address?: string; percent?: string; is_contract?: number }>) : [];
     const top10 = holders.slice(0, 10).reduce((n, h) => n + (Number(h.percent) || 0), 0) * 100;
     const owner = typeof s.owner_address === "string" ? s.owner_address.trim() : "";
 
@@ -109,6 +111,7 @@ async function fetchArbTokenSecurity(addr: string, chainId: string = ARBITRUM_CH
       holderCount: s.holder_count != null ? Number(s.holder_count) : null,
       lpLockedPct: lp.length ? lpLocked : null,
       top10Pct: holders.length ? top10 : null,
+      topHolders: holders.slice(0, 10).map((h) => ({ address: String(h.address ?? "").toLowerCase(), percent: (Number(h.percent) || 0) * 100, isContract: h.is_contract === 1 })),
     };
   } catch {
     return null;
