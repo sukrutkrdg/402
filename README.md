@@ -6,8 +6,6 @@
 [![Live APIs: 285](https://img.shields.io/badge/live%20APIs-285-0052FF)](https://402.com.tr/api/catalog)
 [![Status: live](https://img.shields.io/badge/status-live%20on%20mainnet-brightgreen)](https://402.com.tr)
 
-[![402.com.tr on Agent Charts, ranked weekly by AI-agent spend](https://agentcharts.xyz/badges/402.com.tr/compact.svg)](https://agentcharts.xyz/sellers/402.com.tr/)
-
 **Guarded swaps for AI agents.** `safe-swap` (Base + 13 more EVM chains, Robinhood Chain included), `sol-safe-swap`, `stock-safe-swap` (tokenized stocks & ETFs, pay USDC or ETH), `stable-swap` (stablecoin ↔ stablecoin or USD ↔ EUR, both pegs checked) and `near-swap` (cross-chain) return a ready-to-sign transaction only after the token **and** the route pass checks — known router, exact amount, payout to the agent's own wallet; a refused swap is not charged. Try it in the browser at [402.com.tr/swap](https://402.com.tr/swap).
 
 Around it, a **live pay-per-call API marketplace** led by **token-verdict** — one call → SAFE / CAUTION / AVOID for any **Base, Solana, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain or Robinhood Chain** token, plus **Robinhood Chain** tokenized-stock authenticity (bytecode match + Robinhood's official Stock Token API). Settles in USDC on **Base or Solana** over x402; NEAR agents pay from **NEAR** via credits — [402.com.tr](https://402.com.tr) · [402.com.tr/near](https://402.com.tr/near).

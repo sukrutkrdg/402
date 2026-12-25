@@ -15,10 +15,6 @@ export function SiteFooter() {
               <span className="brand-copy"><strong>x402 Bazaar</strong><small>Agent API network</small></span>
             </Link>
             <p>Pay-per-call APIs for agents. USDC settlement over x402 with onchain attribution.</p>
-            <a className="footer-badge" href="https://agentcharts.xyz/sellers/402.com.tr/" target="_blank" rel="noreferrer">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="https://agentcharts.xyz/badges/402.com.tr/compact-dark.svg" height={40} loading="lazy" alt="402.com.tr on Agent Charts" />
-            </a>
           </div>
           {FOOTER_LINKS.map((group) => (
             <div key={group.title}>
