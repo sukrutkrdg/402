@@ -13,6 +13,7 @@
 
 import "server-only";
 import Redis from "ioredis";
+import { kvMode, maybeFlush, noteCommand, refuseCommand } from "./kv-budget";
 
 const REDIS_URL_ENV = process.env.REDIS_URL || "";
 const URL_ENV = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || "";
@@ -56,6 +57,7 @@ export function kvAnalyticsOff(): boolean {
  *  consult this. */
 export function kvSoftBudgetExceeded(): boolean {
   if (kvAnalyticsOff()) return true;
+  if (kvMode() !== "normal") return true;
   if (REDIS_URL_ENV) return false;
   if (new Date().toISOString().slice(0, 10) !== budgetDay) return false;
   return budgetUsed >= Number(process.env.KV_DAILY_SOFT_BUDGET || 12_000);
@@ -108,7 +110,20 @@ async function redisCommand<T>(args: (string | number)[]): Promise<T> {
 // (missing key). Callers that must not surface a transient failure as a real "0"
 // use this via cmdRead() to retry only the transport-failure case.
 async function cmdOnce<T = unknown>(args: (string | number)[]): Promise<{ ok: boolean; result: T | null }> {
+  // Past the monthly/daily hard budget only money-path keys reach KV (src/lib/kv-budget.ts).
+  if (refuseCommand(args)) return { ok: false, result: null };
   countCommands(1);
+  noteCommand(args);
+  const r = await rawCommand<T>(args);
+  maybeFlush(async (a) => {
+    const f = await rawCommand(a);
+    if (!f.ok) throw new Error("kv budget flush failed");
+    return f.result;
+  });
+  return r;
+}
+
+async function rawCommand<T = unknown>(args: (string | number)[]): Promise<{ ok: boolean; result: T | null }> {
   if (REDIS_URL_ENV) {
     try {
       return { ok: true, result: await redisCommand<T>(args) };
@@ -215,6 +230,8 @@ async function cmdRead<T = unknown>(args: (string | number)[]): Promise<T | null
  */
 export async function kvPipeline(commands: (string | number)[][]): Promise<unknown[] | null> {
   if (!kvConfigured()) return null;
+  if (commands.some((command) => refuseCommand(command))) return null;
+  for (const command of commands) noteCommand(command);
   if (REDIS_URL_ENV) {
     countCommands(commands.length);
     try {

@@ -3,6 +3,7 @@ import { Target } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
 import { pageMetadata } from "@/lib/page-metadata";
 import { readSummary, HORIZONS } from "@/lib/verdict-ledger";
+import { snapshot } from "@/lib/snapshot";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,10 @@ function H({ children }: { children: React.ReactNode }) {
 const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "—");
 
 export default async function AccuracyPage() {
-  const s = await readSummary();
+  // One KV read per instance per 10 minutes: crawlers must not spend the free KV quota.
+  const s = await snapshot("page:accuracy", 600_000, readSummary)
+    .then((r) => r.value)
+    .catch(() => null);
   return (
     <article className="legal-page">
       <PageHero

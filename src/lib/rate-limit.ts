@@ -8,6 +8,7 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { kvIncr, kvConfigured, kvPipeline } from "./kv";
+import { kvMode } from "./kv-budget";
 
 const hits = new Map<string, number[]>();
 const blockedUntil = new Map<string, number>();
@@ -38,6 +39,8 @@ export async function rateLimitKv(
   windowSec: number,
 ): Promise<{ ok: boolean; retryAfterMs: number }> {
   if (!kvConfigured()) return rateLimit(key, limit, windowSec * 1000);
+  // Over the shared KV budget: limit per instance instead of spending commands.
+  if (kvMode() !== "normal") return rateLimit(key, limit, windowSec * 1000);
   const now = Date.now();
   const until = blockedUntil.get(key);
   if (until !== undefined) {
