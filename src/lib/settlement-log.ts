@@ -91,10 +91,45 @@ export async function servicesForTxs(hashes: string[]): Promise<Record<string, s
   }
 }
 
+/** Chains we settle on: label + explorer. Unknown EVM chains fall back to Blockscan. */
+const CHAINS: Record<string, { label: string; tx: string; addr: string }> = {
+  "eip155:8453": { label: "base", tx: "https://basescan.org/tx/", addr: "https://basescan.org/address/" },
+  "eip155:42161": { label: "arbitrum", tx: "https://arbiscan.io/tx/", addr: "https://arbiscan.io/address/" },
+  "eip155:1": { label: "ethereum", tx: "https://etherscan.io/tx/", addr: "https://etherscan.io/address/" },
+  "eip155:10": { label: "optimism", tx: "https://optimistic.etherscan.io/tx/", addr: "https://optimistic.etherscan.io/address/" },
+  "eip155:137": { label: "polygon", tx: "https://polygonscan.com/tx/", addr: "https://polygonscan.com/address/" },
+};
+const SOLANA = { label: "solana", tx: "https://solscan.io/tx/", addr: "https://solscan.io/account/" };
+function chainOf(network: string): { label: string; tx: string; addr: string } {
+  if (network.startsWith("solana:")) return SOLANA;
+  return CHAINS[network] ?? { label: network.replace(/^eip155:/, "chain "), tx: "https://blockscan.com/tx/", addr: "https://blockscan.com/address/" };
+}
+
 /** Explorer links for a settlement's chain. Pure. */
 export function explorerTx(network: string, tx: string): string {
-  return network.startsWith("solana:") ? `https://solscan.io/tx/${tx}` : `https://basescan.org/tx/${tx}`;
+  return chainOf(network).tx + tx;
 }
 export function explorerAddress(network: string, addr: string): string {
-  return network.startsWith("solana:") ? `https://solscan.io/account/${addr}` : `https://basescan.org/address/${addr}`;
+  return chainOf(network).addr + addr;
+}
+
+/** Short chain label for a CAIP-2 network ("base", "solana", "arbitrum", …). Pure. */
+export function chainLabel(network: string): string {
+  return chainOf(network).label;
+}
+
+/**
+ * Settlement-log rows for one UTC day on chains other than Base. The Base CDP
+ * index behind /api/payers never sees them, so without this a Solana agent's
+ * payment shows in "who bought what" and the sales chart but not in the day's
+ * paying wallets. Pure.
+ */
+export function nonBaseSettlementsOn(rows: Settlement[], ymd: string): Settlement[] {
+  return rows.filter((r) => r.at?.slice(0, 10) === ymd && r.network !== "eip155:8453" && !!r.tx && !!r.payer);
+}
+
+/** "$0.03" -> 0.03. Pure. */
+export function priceUsd(price: string): number {
+  const n = Number(String(price).replace(/[^0-9.]/g, ""));
+  return Number.isFinite(n) ? n : 0;
 }

@@ -20,6 +20,7 @@ import { SERVICES } from "@/lib/services";
 import { getBuyerAddress } from "@/lib/x402-client";
 import { externalByChain } from "@/lib/keepalive-economics";
 import { classifyPayer } from "@/lib/address-poisoning";
+import { chainLabel, explorerAddress, explorerTx, listSettlements, nonBaseSettlementsOn, priceUsd } from "@/lib/settlement-log";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -108,7 +109,9 @@ export async function GET(req: NextRequest) {
     microTotal: bigint;
     firstAt: string | null;
     lastAt: string | null;
-    txs: { txHash: string | null; usdc: number; at: string | null }[];
+    chain: string;
+    walletUrl: string;
+    txs: { txHash: string | null; usdc: number; at: string | null; url?: string; service?: string }[];
   }
   const byWallet = new Map<string, Wallet>();
   let totalUsdc = 0;
@@ -127,7 +130,7 @@ export async function GET(req: NextRequest) {
     const at = r.block_timestamp ?? null;
     const w =
       byWallet.get(from) ??
-      ({ wallet: from, txCount: 0, totalUsdc: 0, microTotal: 0n, firstAt: at, lastAt: at, txs: [] } as Wallet);
+      ({ wallet: from, txCount: 0, totalUsdc: 0, microTotal: 0n, firstAt: at, lastAt: at, chain: "base", walletUrl: `https://basescan.org/address/${from}#tokentxns`, txs: [] } as Wallet);
     w.txCount += 1;
     w.microTotal += micro;
     w.totalUsdc = +(w.totalUsdc + usd).toFixed(2);
@@ -155,10 +158,59 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // Solana and Arbitrum settlements never reach the Base CDP index above. Our
+  // own settlement log has them (payer, service, price, tx), so add that day's
+  // rows here; otherwise a Solana agent shows in "who bought what" but not as a
+  // paying wallet. These are settled x402 payments, not raw transfers, so the
+  // dust/look-alike filter above does not apply. Solana addresses are
+  // case-sensitive base58: keep them as recorded.
+  const logServices = new Map<string, Map<string, number>>();
+  const allLog = await listSettlements(1000);
+  // All-time settled calls per payer from the log, so a wallet whose KV tally was
+  // lost (or never written) still shows the calls we can prove, instead of 0.
+  const logCalls = new Map<string, number>();
+  for (const r of allLog) {
+    const k = r.payer.startsWith("0x") ? r.payer.toLowerCase() : r.payer;
+    logCalls.set(k, (logCalls.get(k) ?? 0) + 1);
+  }
+  for (const r of nonBaseSettlementsOn(allLog, date)) {
+    const evm = r.payer.startsWith("0x");
+    const key = evm ? r.payer.toLowerCase() : r.payer;
+    const chain = chainLabel(r.network);
+    const id = `${chain}:${key}`;
+    const usd = priceUsd(r.price);
+    totalUsdc += usd;
+    const w =
+      byWallet.get(id) ??
+      ({ wallet: key, txCount: 0, totalUsdc: 0, microTotal: 0n, firstAt: r.at, lastAt: r.at, chain, walletUrl: explorerAddress(r.network, key), txs: [] } as Wallet);
+    w.txCount += 1;
+    w.totalUsdc = +(w.totalUsdc + usd).toFixed(4);
+    if (!w.lastAt || r.at > w.lastAt) w.lastAt = r.at;
+    if (!w.firstAt || r.at < w.firstAt) w.firstAt = r.at;
+    if (w.txs.length < 50) w.txs.push({ txHash: r.tx, usdc: usd, at: r.at, url: explorerTx(r.network, r.tx), service: r.serviceName });
+    byWallet.set(id, w);
+    const t = logServices.get(id) ?? new Map<string, number>();
+    t.set(r.service, (t.get(r.service) ?? 0) + 1);
+    logServices.set(id, t);
+  }
+
   const wallets = await Promise.all(
     [...byWallet.values()]
       .sort((a, b) => b.totalUsdc - a.totalUsdc)
       .map(async (w) => {
+        const fromLog = logServices.get(`${w.chain}:${w.wallet}`);
+        if (fromLog) {
+          const services = [...fromLog].map(([id, calls]) => ({ id, name: nameById[id] ?? id, calls })).sort((a, b) => b.calls - a.calls);
+          const { microTotal: _mm, ...rest } = w;
+          void _mm;
+          return {
+            ...rest,
+            firstService: services[0]?.name ?? null,
+            services,
+            serviceCalls: Math.max(services.reduce((n, x) => n + x.calls, 0), logCalls.get(w.wallet) ?? 0),
+            ours: ourWallets.has(w.wallet.toLowerCase()),
+          };
+        }
         const hash = srcHash(w.wallet.toLowerCase());
         let firstService: string | null = null;
         try {
@@ -177,7 +229,7 @@ export async function GET(req: NextRequest) {
           ...rest,
           firstService,
           services,
-          serviceCalls: services.reduce((n, s) => n + s.calls, 0),
+          serviceCalls: Math.max(services.reduce((n, s) => n + s.calls, 0), logCalls.get(w.wallet) ?? 0),
           ours: ourWallets.has(w.wallet.toLowerCase()),
         };
       }),
@@ -233,6 +285,6 @@ export async function GET(req: NextRequest) {
     /** Dust and look-alike (address-poisoning) transfers: not purchases, never counted. */
     ignored,
     grossUsdc: +totalUsdc.toFixed(2),
-    note: "Authoritative on-chain USDC receipts into the seller wallet for this UTC day (CDP-indexed). Includes any direct transfers, not only x402 settlements. Headline totals exclude our own wallets (OWN_WALLETS, OWN_WALLETS_EXTRA, payTo, the keepalive buyer), reported under ownWallets, and dust or look-alike transfers (address poisoning), reported under ignored.",
+    note: "Base: authoritative on-chain USDC receipts into the seller wallet for this UTC day (CDP-indexed). Solana and Arbitrum: settled x402 payments from our settlement log, each linked to its tx. Base figures include any direct transfers, not only x402 settlements. Headline totals exclude our own wallets (OWN_WALLETS, OWN_WALLETS_EXTRA, payTo, the keepalive buyer), reported under ownWallets, and dust or look-alike transfers (address poisoning), reported under ignored.",
   });
 }
