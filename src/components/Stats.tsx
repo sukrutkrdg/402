@@ -181,7 +181,10 @@ interface PayerWallet {
   services?: { id: string; name: string; calls: number }[];
   serviceCalls?: number;
   ours?: boolean;
-  txs: { txHash: string | null; usdc: number; at: string | null }[];
+  /** "base" | "solana" | "arbitrum" (Base from CDP, others from the settlement log). */
+  chain?: string;
+  walletUrl?: string;
+  txs: { txHash: string | null; usdc: number; at: string | null; url?: string; service?: string }[];
 }
 interface Payers {
   date: string;
@@ -867,7 +870,7 @@ export default function Stats() {
               {[...payers.wallets!, ...(payers.ownWallets?.wallets ?? []).map((w) => ({ ...w, ours: true }))].map((w) => {
                 const open = openWallet === w.wallet;
                 return (
-                  <div key={w.wallet}>
+                  <div key={`${w.chain ?? "base"}:${w.wallet}`}>
                     <button
                       onClick={() => setOpenWallet(open ? null : w.wallet)}
                       className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-white/5"
@@ -875,11 +878,14 @@ export default function Stats() {
                       <div className="flex min-w-0 items-center gap-2">
                         <span className="text-gray-500">{open ? "▾" : "▸"}</span>
                         <span className={`shrink-0 whitespace-nowrap font-mono text-sm ${w.ours ? "text-gray-500" : ""}`}>{short(w.wallet)}</span>
+                        {w.chain && w.chain !== "base" && (
+                          <span className="shrink-0 rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] capitalize text-violet-300">{w.chain}</span>
+                        )}
                         {w.ours && <span className="shrink-0 text-[10px] text-amber-300/70">ours</span>}
                         {(() => {
                           // What was bought, visible without opening the row: today's
                           // payments joined to the settlement log, else the lifetime tally.
-                          const bought = [...new Set(w.txs.map((t) => serviceFor(t.txHash)).filter(Boolean))] as string[];
+                          const bought = [...new Set(w.txs.map((t) => t.service ?? serviceFor(t.txHash)).filter(Boolean))] as string[];
                           const names = bought.length ? bought : (w.services ?? []).slice(0, 2).map((x) => x.name);
                           // Two names at most: a wallet that bought ten services must not
                           // squeeze its own address into one character per line.
@@ -948,8 +954,8 @@ export default function Stats() {
                         )}
                         <div className="mb-1 flex items-center justify-between text-[10px] text-gray-500">
                           <span>{w.txCount} payment{w.txCount === 1 ? "" : "s"} this day</span>
-                          <a className="text-sky-400 hover:underline" href={BASESCAN_TOKENTX(w.wallet)} target="_blank" rel="noreferrer">
-                            wallet on BaseScan ↗
+                          <a className="text-sky-400 hover:underline" href={w.walletUrl ?? BASESCAN_TOKENTX(w.wallet)} target="_blank" rel="noreferrer">
+                            wallet on {w.chain === "solana" ? "Solscan" : w.chain === "arbitrum" ? "Arbiscan" : "BaseScan"} ↗
                           </a>
                         </div>
                         <div className="divide-y divide-base-line/40">
@@ -957,14 +963,14 @@ export default function Stats() {
                             <div key={i} className="flex items-center justify-between gap-3 py-1.5 text-xs">
                               <a
                                 className="truncate font-mono text-[11px] text-sky-400 hover:underline"
-                                href={t.txHash ? BASESCAN_TX(t.txHash) : "#"}
+                                href={t.url ?? (t.txHash ? BASESCAN_TX(t.txHash) : "#")}
                                 target="_blank"
                                 rel="noreferrer"
                               >
                                 {t.txHash ? `${t.txHash.slice(0, 18)}…` : "—"}
                               </a>
                               <div className="flex shrink-0 items-center gap-3 text-gray-500">
-                                {serviceFor(t.txHash) && <span className="text-sky-300">{serviceFor(t.txHash)}</span>}
+                                {(t.service ?? serviceFor(t.txHash)) && <span className="text-sky-300">{t.service ?? serviceFor(t.txHash)}</span>}
                                 <span className="font-mono text-emerald-300/90">${t.usdc.toFixed(2)}</span>
                                 <span>{t.at ? timeAgo(new Date(t.at).getTime()) : "—"}</span>
                               </div>
