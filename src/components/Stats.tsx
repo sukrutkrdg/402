@@ -874,16 +874,19 @@ export default function Stats() {
                     >
                       <div className="flex min-w-0 items-center gap-2">
                         <span className="text-gray-500">{open ? "▾" : "▸"}</span>
-                        <span className={`font-mono text-sm ${w.ours ? "text-gray-500" : ""}`}>{short(w.wallet)}</span>
-                        {w.ours && <span className="text-[10px] text-amber-300/70">ours</span>}
+                        <span className={`shrink-0 whitespace-nowrap font-mono text-sm ${w.ours ? "text-gray-500" : ""}`}>{short(w.wallet)}</span>
+                        {w.ours && <span className="shrink-0 text-[10px] text-amber-300/70">ours</span>}
                         {(() => {
                           // What was bought, visible without opening the row: today's
                           // payments joined to the settlement log, else the lifetime tally.
                           const bought = [...new Set(w.txs.map((t) => serviceFor(t.txHash)).filter(Boolean))] as string[];
                           const names = bought.length ? bought : (w.services ?? []).slice(0, 2).map((x) => x.name);
+                          // Two names at most: a wallet that bought ten services must not
+                          // squeeze its own address into one character per line.
+                          const shown = names.slice(0, 2).join(", ") + (names.length > 2 ? ` +${names.length - 2} more` : "");
                           return names.length ? (
-                            <span className="shrink-0 truncate rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-300/90">
-                              {names.join(", ")}
+                            <span className="min-w-0 truncate whitespace-nowrap rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-300/90" title={names.join(", ")}>
+                              {shown}
                             </span>
                           ) : (
                             <span className="shrink-0 text-[10px] text-gray-600" title="No settlement record for this payment (for example it settled while KV was down)">
@@ -892,7 +895,7 @@ export default function Stats() {
                           );
                         })()}
                         {w.firstService && (
-                          <span className="shrink-0 truncate rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] text-sky-300/90">
+                          <span className="hidden shrink-0 truncate whitespace-nowrap rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] text-sky-300/90 sm:inline">
                             first: {w.firstService}
                           </span>
                         )}
@@ -933,6 +936,10 @@ export default function Stats() {
                               ))}
                             </div>
                           </div>
+                        ) : w.txs.some((t) => serviceFor(t.txHash)) ? (
+                          <p className="mb-2 text-[10px] text-gray-500">
+                            Services for these payments come from the settlement log (listed per payment below); no lifetime tally for this wallet yet.
+                          </p>
                         ) : (
                           <p className="mb-2 text-[10px] text-gray-500">
                             No service attributed — the settlement predates per-wallet tracking, or it was a direct
