@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { repeatBuyers } from "@/lib/returning-agents";
 
 interface Payment {
   from: string;
@@ -712,6 +713,101 @@ export default function Stats() {
                 )}
               </div>
             </div>
+          );
+        })()}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Returning agents</h2>
+          <span className="text-[10px] text-gray-500">external wallets only · every chain</span>
+        </div>
+        <p className="-mt-1 text-xs text-gray-500">
+          A first purchase can be a test. A wallet that pays again, above all on a later day, is an agent that kept
+          using us: the number that matters most. From the settlement log (since 24 Dec 2026, last 1000 payments).
+        </p>
+        {(() => {
+          if (settled === null) return <div className="card px-4 py-6 text-center text-sm text-gray-500">Loading…</div>;
+          const rb = repeatBuyers(settled);
+          if (!rb.buyers) return <div className="card px-4 py-6 text-center text-sm text-gray-500">No external buyers recorded yet.</div>;
+          const returning = rb.wallets.filter((w) => w.payments >= 2);
+          const chainOf = (n: string) => (n.startsWith("solana:") ? "Solana" : n === "eip155:42161" ? "Arbitrum" : n === "eip155:8453" ? "Base" : n);
+          return (
+            <>
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="card p-4">
+                  <div className="label">Returning wallets</div>
+                  <div className="mt-1 font-mono text-2xl font-bold text-emerald-300">
+                    {rb.repeatBuyers}
+                    <span className="text-sm text-gray-500"> / {rb.buyers}</span>
+                  </div>
+                  <div className="mt-1 text-[10px] text-gray-500">paid 2+ times</div>
+                </div>
+                <div className="card p-4">
+                  <div className="label">Repeat rate</div>
+                  <div className="mt-1 font-mono text-2xl font-bold">{rb.repeatRatePct}%</div>
+                  <div className="mt-1 text-[10px] text-gray-500">of external buyers</div>
+                </div>
+                <div className="card p-4">
+                  <div className="label">Came back another day</div>
+                  <div className="mt-1 font-mono text-2xl font-bold text-sky-300">{rb.returnedLaterDay}</div>
+                  <div className="mt-1 text-[10px] text-gray-500">paid on 2+ different days</div>
+                </div>
+                <div className="card p-4">
+                  <div className="label">Repeat payments</div>
+                  <div className="mt-1 font-mono text-2xl font-bold">
+                    {rb.repeatPayments}
+                    <span className="text-sm text-gray-500"> / {rb.totalPayments}</span>
+                  </div>
+                  <div className="mt-1 text-[10px] text-gray-500">2nd+ purchases of all payments</div>
+                </div>
+              </div>
+              {returning.length === 0 ? (
+                <div className="card px-4 py-4 text-sm text-gray-400">
+                  No wallet has come back yet: all {rb.buyers} external buyer{rb.buyers === 1 ? "" : "s"} paid once.
+                </div>
+              ) : (
+                <div className="card overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="text-[10px] uppercase tracking-wide text-gray-500">
+                      <tr>
+                        <th className="px-4 py-2 font-medium">Wallet</th>
+                        <th className="px-2 py-2 font-medium">Chain</th>
+                        <th className="px-2 py-2 text-right font-medium">Payments</th>
+                        <th className="px-2 py-2 text-right font-medium">Days</th>
+                        <th className="px-2 py-2 font-medium">Services</th>
+                        <th className="px-2 py-2 text-right font-medium">Paid</th>
+                        <th className="px-4 py-2 font-medium">First → last</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-base-line/40">
+                      {returning.map((w) => (
+                        <tr key={w.network + w.payer}>
+                          <td className="px-4 py-2 font-mono">
+                            {w.payerUrl ? (
+                              <a className="text-sky-400 hover:underline" href={w.payerUrl} target="_blank" rel="noreferrer">{short(w.payer)}</a>
+                            ) : (
+                              short(w.payer)
+                            )}
+                            {w.days >= 2 && <span className="ml-2 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">came back</span>}
+                          </td>
+                          <td className="px-2 py-2 text-gray-400">{chainOf(w.network)}</td>
+                          <td className="px-2 py-2 text-right font-mono">{w.payments}×</td>
+                          <td className="px-2 py-2 text-right font-mono">{w.days}</td>
+                          <td className="max-w-[16rem] truncate px-2 py-2 text-gray-300" title={w.services.map((x) => `${x.name} ×${x.calls}`).join(", ")}>
+                            {w.services.map((x) => `${x.name} ×${x.calls}`).join(", ")}
+                          </td>
+                          <td className="px-2 py-2 text-right font-mono text-emerald-300/90">${w.usd.toFixed(3)}</td>
+                          <td className="whitespace-nowrap px-4 py-2 text-gray-500">
+                            {w.firstAt.slice(5, 10)} → {w.lastAt.slice(5, 10)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
           );
         })()}
       </section>
