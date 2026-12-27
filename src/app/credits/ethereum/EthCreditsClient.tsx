@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useAccount, useConnect, useSignMessage } from "wagmi";
+import { sdk } from "@farcaster/miniapp-sdk";
+import { stringToHex } from "viem";
+import { mainnet } from "viem/chains";
+import { useAccount, useConnect, useDisconnect, useSignMessage, useSwitchChain } from "wagmi";
 import type { Connector } from "wagmi";
+import type { EthProvider } from "@/lib/x402-wallet";
 
 interface Tier {
   tier: string;
@@ -67,8 +71,10 @@ export default function EthCreditsClient({
   minConfirmations: number;
   tiers: Tier[];
 }) {
-  const { address, isConnected } = useAccount();
+  const { address, chainId, connector, isConnected } = useAccount();
   const { connectors, connectAsync } = useConnect();
+  const { disconnectAsync } = useDisconnect();
+  const { switchChainAsync } = useSwitchChain();
   const { signMessageAsync } = useSignMessage();
   const [txHash, setTxHash] = useState("");
   const [manualSig, setManualSig] = useState("");
@@ -86,6 +92,31 @@ export default function EthCreditsClient({
       /* storage unavailable */
     }
   }, []);
+
+  // If the visitor previously connected to 402.com.tr on Base, wallets like OKX
+  // remember Base as the site's dApp network and show a mismatch warning. Sync
+  // the dApp binding to Ethereum Mainnet (0x1) as soon as this page mounts.
+  useEffect(() => {
+    if (!isConnected || !connector || chainId === mainnet.id) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        if (await sdk.isInMiniApp().catch(() => false)) return;
+        if (cancelled) return;
+        const provider = (await connector.getProvider().catch(() => null)) as EthProvider | null;
+        if (provider) {
+          await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x1" }] });
+        } else {
+          await switchChainAsync({ chainId: mainnet.id });
+        }
+      } catch {
+        /* user can still switch manually or sign directly */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isConnected, connector, chainId, switchChainAsync]);
 
   function keep(m: Minted) {
     setMinted(m);
@@ -116,6 +147,8 @@ export default function EthCreditsClient({
     keep(j as Minted);
   }
 
+  const isFc = (c: Connector) => /farcaster/i.test(c.id) || /farcaster/i.test(c.type);
+
   async function connectAndClaim(chosen?: Connector) {
     const h = txHash.trim().toLowerCase();
     if (!TX_RE.test(h)) {
@@ -125,20 +158,64 @@ export default function EthCreditsClient({
     setBusy(true);
     setError(null);
     try {
-      if (!isConnected) {
-        const list = chosen ? [chosen] : connectors;
-        if (!chosen && list.length > 1) {
-          setPicker(list);
-          setBusy(false);
-          return;
+      let inMiniApp = false;
+      try {
+        inMiniApp = await sdk.isInMiniApp();
+      } catch {
+        inMiniApp = false;
+      }
+
+      let acct = address as `0x${string}` | undefined;
+      let conn = connector;
+
+      if (!isConnected || !acct || !conn || (chosen && conn.id !== chosen.id)) {
+        let preferred = chosen;
+        if (!preferred) {
+          if (inMiniApp) {
+            preferred = connectors.find(isFc) ?? connectors[0];
+          } else {
+            const web = connectors.filter((c) => !isFc(c));
+            if (web.length > 1) {
+              setPicker(web);
+              setBusy(false);
+              return;
+            }
+            preferred = web[0] ?? connectors[0];
+          }
         }
-        if (!list[0]) {
+        if (!preferred) {
           throw new Error("No browser wallet found. You can also sign externally and paste the signature below.");
         }
-        await connectAsync({ connector: list[0] });
+        // wagmiConfig lists Base first for x402; pass mainnet (chainId 1) explicitly
+        // so wallets like OKX connect on Ethereum Mainnet instead of Base.
+        const res = await connectAsync({ connector: preferred, chainId: mainnet.id });
+        acct = res.accounts?.[0];
+        conn = preferred;
         setPicker(null);
       }
-      const signature = await signMessageAsync({ message: claimMessage(h) });
+      if (!acct || !conn) {
+        throw new Error("Could not connect wallet. Approve the connection in your wallet and retry.");
+      }
+
+      const msg = claimMessage(h);
+      let signature: string;
+      const provider = ((await conn.getProvider().catch(() => null)) as EthProvider | null);
+      if (provider) {
+        if (!inMiniApp && chainId !== mainnet.id) {
+          await provider
+            .request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x1" }] })
+            .catch(() => {
+              /* personal_sign is chain-agnostic; proceed even if wallet keeps its active chain */
+            });
+        }
+        signature = (await provider.request({
+          method: "personal_sign",
+          params: [stringToHex(msg), acct],
+        })) as string;
+      } else {
+        signature = await signMessageAsync({ account: acct, message: msg });
+      }
+
       await submitClaim(h, signature);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not sign or claim credits.");
@@ -264,7 +341,33 @@ export default function EthCreditsClient({
             {busy ? "Verifying…" : isConnected ? "Sign & claim with connected wallet" : "Connect wallet & claim"}
           </button>
           {isConnected && address && (
-            <span className="text-xs text-gray-400">Connected: {address.slice(0, 6)}…{address.slice(-4)}</span>
+            <span className="flex flex-wrap items-center gap-2 text-xs text-gray-400">
+              <span>
+                Connected: {address.slice(0, 6)}…{address.slice(-4)}
+                {chainId === mainnet.id ? " (Ethereum)" : ""}
+              </span>
+              {chainId !== mainnet.id && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    switchChainAsync({ chainId: mainnet.id }).catch(() => {});
+                  }}
+                  className="text-amber-300 underline hover:text-amber-200"
+                >
+                  Switch dApp to Ethereum
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  disconnectAsync().catch(() => {});
+                  setPicker(null);
+                }}
+                className="underline hover:text-gray-200"
+              >
+                Change wallet
+              </button>
+            </span>
           )}
         </div>
 

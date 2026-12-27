@@ -4,7 +4,7 @@ import { CREDIT_TIERS } from "@/lib/credits";
 import { ethCreditsOn, MIN_CONFIRMATIONS, MIN_USD } from "@/lib/eth-credits";
 import { pageMetadata } from "@/lib/page-metadata";
 import { PageHero } from "@/components/ui/PageHero";
-import { Providers } from "../../app/providers";
+import { EthProviders } from "./EthProviders";
 import EthCreditsClient from "./EthCreditsClient";
 
 export const metadata = pageMetadata({
@@ -50,7 +50,7 @@ export default function EthCreditsPage() {
           .
         </section>
       ) : (
-        <Providers>
+        <EthProviders>
           <EthCreditsClient
             payTo={cfg.payTo}
             usdcAddress={ETH_USDC_CHECKSUM}
@@ -58,7 +58,7 @@ export default function EthCreditsPage() {
             minConfirmations={MIN_CONFIRMATIONS}
             tiers={tiers}
           />
-        </Providers>
+        </EthProviders>
       )}
     </div>
   );
