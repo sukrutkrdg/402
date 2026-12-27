@@ -36,7 +36,9 @@ export function GET() {
     // accepts[] carries both); NEAR agents fund a prepaid credit token from NEAR
     // and call with x-credit-token — no Base/Solana wallet needed.
     networks: [
-      { chain: "Base", network: "eip155:8453", asset: "USDC", settlement: "x402-exact" },
+      // payTo here lets an agent compare it with the 402 challenge before it signs
+      // (same address as accepts[].payTo for eip155:8453).
+      { chain: "Base", network: "eip155:8453", asset: "USDC", ...(cfg.payTo ? { payTo: cfg.payTo } : {}), settlement: "x402-exact" },
       ...(isSolanaPaymentsEnabled()
         ? [{ chain: "Solana", network: SOLANA_NETWORK, asset: SOLANA_USDC, payTo: getSolanaPayTo(), settlement: "x402-exact" }]
         : []),
