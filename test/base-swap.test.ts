@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { baseSwap, baseSwapFee } from "@/lib/base-swap";
+import { baseSwap, baseSwapFee, swapOn, ETH_MAINNET_USDT, type SwapChain } from "@/lib/base-swap";
+import { decodeFunctionData, erc20Abi, type PublicClient } from "viem";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -70,5 +71,63 @@ describe("baseSwap", () => {
   it("requires a taker wallet", async () => {
     vi.stubEnv("ZEROX_API_KEY", "k");
     await expect(baseSwap({ sell: "USDC", buy: "ETH", amount: "10" })).rejects.toThrow(/taker/);
+  });
+
+  it("prepends an approve(spender, 0) reset step and calldata for Ethereum L1 USDT when current allowance > 0", async () => {
+    vi.stubEnv("ZEROX_API_KEY", "k");
+    const ethChain: SwapChain = {
+      id: 1,
+      name: "Ethereum",
+      key: "ethereum",
+      lcx: true,
+      majors: {
+        ETH: { address: "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE", decimals: 18 },
+        USDT: { address: "0xdAC17F958D2ee523a2206206994597C13D831ec7", decimals: 6 },
+      },
+      examples: "ETH, USDT",
+      client: () => ({}) as PublicClient,
+      canSell: async () => ({ canSell: true, riskLevel: "low", reasons: [] }),
+      book: false,
+    };
+
+    // Non-zero existing USDT allowance (2.5 USDT = 2_500_000) → must reset to 0 first
+    stub0x({
+      ...QUOTE,
+      issues: {
+        allowance: { actual: "2500000", spender: "0x0000000000001fF3684f28c67538d4D072C22734" },
+        balance: null,
+      },
+    });
+    const withReset = await swapOn(ethChain, { sell: "USDT", buy: "ETH", amount: "10", taker: TAKER });
+    expect(withReset.sell.address.toLowerCase()).toBe(ETH_MAINNET_USDT);
+    expect(withReset.needsApproval).toMatchObject({
+      spender: "0x0000000000001fF3684f28c67538d4D072C22734",
+      currentAllowance: "2500000",
+      resetToZeroFirst: true,
+    });
+    expect(withReset.steps[0]).toMatch(/Reset USDT allowance to 0 first/);
+    expect(withReset.steps[1]).toMatch(/Approve once/);
+    const decodedReset = decodeFunctionData({
+      abi: erc20Abi,
+      data: withReset.needsApproval!.resetTransaction!.data as `0x${string}`,
+    });
+    expect(decodedReset).toEqual({
+      functionName: "approve",
+      args: ["0x0000000000001fF3684f28c67538d4D072C22734", 0n],
+    });
+    const decodedApprove = decodeFunctionData({
+      abi: erc20Abi,
+      data: withReset.needsApproval!.approveTransaction!.data as `0x${string}`,
+    });
+    expect(decodedApprove).toEqual({
+      functionName: "approve",
+      args: ["0x0000000000001fF3684f28c67538d4D072C22734", 10_000_000n],
+    });
+
+    // Zero existing USDT allowance → normal single-step approve (no reset needed)
+    stub0x(QUOTE);
+    const noReset = await swapOn(ethChain, { sell: "USDT", buy: "ETH", amount: "10", taker: TAKER });
+    expect(noReset.needsApproval).not.toHaveProperty("resetToZeroFirst");
+    expect(noReset.steps[0]).toMatch(/Approve once/);
   });
 });

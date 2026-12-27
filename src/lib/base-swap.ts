@@ -30,13 +30,15 @@
 
 import "server-only";
 import { withBuilderCode } from "./builder-attribution";
-import { createPublicClient, erc20Abi, formatUnits, parseUnits, getAddress, type Address, type PublicClient } from "viem";
+import { createPublicClient, encodeFunctionData, erc20Abi, formatUnits, parseUnits, getAddress, type Address, type PublicClient } from "viem";
 import { base } from "viem/chains";
 import { baseTransport } from "./base-transport";
 import { sellability } from "./sellability";
 import { lcxBaseQuote, FEE_CONTRACT } from "./base-swap-lcx";
 
 const NATIVE = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE";
+/** Tether USDT on Ethereum L1 reverts on approve(spender, newAmount) when current allowance > 0 unless reset to 0 first. */
+export const ETH_MAINNET_USDT = "0xdac17f958d2ee523a2206206994597c13d831ec7";
 
 /** Majors: named by symbol, skip the sellability check. */
 export const BASE_MAJORS: Record<string, { address: string; decimals: number }> = {
@@ -289,11 +291,40 @@ export async function swapOn(chain: SwapChain, params: Record<string, string>) {
   const allowance = q.issues?.allowance ?? null;
   const short = q.issues?.balance ?? null;
 
+  // Ethereum mainnet USDT reverts if approve(spender, amount) is called while current allowance > 0.
+  let usdtExistingAllowance: bigint | null = null;
+  if (allowance && chain.id === 1 && sell.address.toLowerCase() === ETH_MAINNET_USDT) {
+    if (allowance.actual && /^\d+$/.test(allowance.actual)) {
+      usdtExistingAllowance = BigInt(allowance.actual);
+    } else {
+      usdtExistingAllowance = await chain
+        .client()
+        .readContract({
+          address: sell.address as Address,
+          abi: erc20Abi,
+          functionName: "allowance",
+          args: [taker as Address, allowance.spender as Address],
+        })
+        .catch(() => null);
+    }
+  }
+  const resetToZeroFirst = usdtExistingAllowance !== null && usdtExistingAllowance > 0n;
+
   const steps: string[] = [];
   if (short) steps.push(`Your wallet holds ${fmt(short.actual, sell.decimals)} ${sell.symbol}; the swap needs ${fmt(short.expected, sell.decimals)}. Top up first.`);
   if (allowance) {
+    const spenderLabel = !viaLcx
+      ? "0x's AllowanceHolder contract"
+      : allowance.spender.toLowerCase() === FEE_CONTRACT.toLowerCase()
+        ? "LCX Liberty DEX's fee contract, which swaps through its router"
+        : "the LCX Liberty DEX router";
+    if (resetToZeroFirst && usdtExistingAllowance !== null) {
+      steps.push(
+        `Reset USDT allowance to 0 first: Ethereum mainnet USDT reverts on approve(spender, amount) when current allowance (${fmt(usdtExistingAllowance.toString(), sell.decimals)} USDT) is non-zero — call approve(${allowance.spender}, 0) on USDT (${sell.address}) from ${taker} first.`,
+      );
+    }
     steps.push(
-      `Approve once: call approve(${allowance.spender}, amount) on ${sell.symbol} (${sell.address}) from ${taker}. The spender is ${!viaLcx ? "0x's AllowanceHolder contract" : allowance.spender.toLowerCase() === FEE_CONTRACT.toLowerCase() ? "LCX Liberty DEX's fee contract, which swaps through its router" : "the LCX Liberty DEX router"}.`,
+      `Approve once: call approve(${allowance.spender}, amount) on ${sell.symbol} (${sell.address}) from ${taker}. The spender is ${spenderLabel}.`,
     );
   }
   steps.push(`Send the transaction below from ${taker} on ${chain.name} (chainId ${chain.id}). It reverts, costing only gas, if the price moves beyond ${slippage / 100}%.`);
@@ -320,7 +351,32 @@ export async function swapOn(chain: SwapChain, params: Record<string, string>) {
       zeroExFee: q.fees?.zeroExFee ? `${fmt(q.fees.zeroExFee.amount, q.fees.zeroExFee.token.toLowerCase() === buy.address.toLowerCase() ? buy.decimals : sell.decimals)} ${q.fees.zeroExFee.token.toLowerCase() === buy.address.toLowerCase() ? buy.symbol : sell.symbol}` : null,
       networkFeeEth: q.totalNetworkFee ? formatUnits(BigInt(q.totalNetworkFee), 18) : null,
     },
-    needsApproval: allowance ? { token: sell.address, spender: allowance.spender } : null,
+    needsApproval: allowance
+      ? {
+          token: sell.address,
+          spender: allowance.spender,
+          ...(resetToZeroFirst && usdtExistingAllowance !== null
+            ? {
+                currentAllowance: usdtExistingAllowance.toString(),
+                resetToZeroFirst: true,
+                resetTransaction: {
+                  chainId: chain.id,
+                  from: taker,
+                  to: sell.address,
+                  data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [allowance.spender as Address, 0n] }),
+                  value: "0",
+                },
+                approveTransaction: {
+                  chainId: chain.id,
+                  from: taker,
+                  to: sell.address,
+                  data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [allowance.spender as Address, sellAmount] }),
+                  value: "0",
+                },
+              }
+            : {}),
+        }
+      : null,
     insufficientBalance: Boolean(short),
     tokenSafety: safety,
     transaction: {

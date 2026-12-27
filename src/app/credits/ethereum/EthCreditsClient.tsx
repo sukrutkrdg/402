@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { sdk } from "@farcaster/miniapp-sdk";
 import { stringToHex } from "viem";
 import { mainnet } from "viem/chains";
@@ -83,6 +83,7 @@ export default function EthCreditsClient({
   const [error, setError] = useState<string | null>(null);
   const [minted, setMinted] = useState<Minted | null>(null);
   const [copied, setCopied] = useState(false);
+  const mintedRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     try {
@@ -118,12 +119,18 @@ export default function EthCreditsClient({
     };
   }, [isConnected, connector, chainId, switchChainAsync]);
 
-  function keep(m: Minted) {
+  function keep(m: Minted, scroll = false) {
     setMinted(m);
     try {
       sessionStorage.setItem(STASH, JSON.stringify(m));
     } catch {
       /* private mode */
+    }
+    if (scroll && typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      requestAnimationFrame(() => {
+        mintedRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
     }
   }
 
@@ -144,7 +151,7 @@ export default function EthCreditsClient({
     });
     const j = (await r.json()) as Partial<Minted> & { error?: string };
     if (!r.ok) throw new Error(j.error ?? "Claim failed");
-    keep(j as Minted);
+    keep(j as Minted, true);
   }
 
   const isFc = (c: Connector) => /farcaster/i.test(c.id) || /farcaster/i.test(c.type);
@@ -252,7 +259,7 @@ export default function EthCreditsClient({
   return (
     <div className="flex flex-col gap-6">
       {minted && (
-        <section className="page-panel flex flex-col gap-3 border-emerald-500/40 bg-emerald-500/5">
+        <section ref={mintedRef} className="page-panel flex flex-col gap-3 border-emerald-500/40 bg-emerald-500/5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold text-emerald-300">Credit token minted — save it now</h2>
             <span className="text-xs text-gray-400">
