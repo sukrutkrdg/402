@@ -16,7 +16,9 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { verifyMessage } from "viem";
+import { createPublicClient, http, verifyMessage } from "viem";
+import { base, mainnet } from "viem/chains";
+import { baseTransport } from "@/lib/base-transport";
 import { recoverCredits, CreditRecoveryStuck } from "@/lib/credits";
 import { kvConfigured, kvSetNx, kvDel } from "@/lib/kv";
 import { clientIp, rateLimitKv } from "@/lib/rate-limit";
@@ -71,9 +73,30 @@ export async function POST(req: NextRequest) {
   const message = recoveryMessage(address, issuedAt);
   let valid = false;
   try {
+    // Fast local path for EOAs (no RPC round trip).
     valid = await verifyMessage({ address: address as `0x${string}`, message, signature: signature as `0x${string}` });
   } catch {
     valid = false;
+  }
+  if (!valid) {
+    // Smart wallets (ERC-1271 / ERC-6492) need an RPC check on Base or Ethereum.
+    const clients = [
+      createPublicClient({ chain: base, transport: baseTransport(8000) }),
+      createPublicClient({
+        chain: mainnet,
+        transport: http(process.env.ETHEREUM_RPC_URL?.trim() || "https://ethereum-rpc.publicnode.com", { timeout: 8000 }),
+      }),
+    ];
+    for (const c of clients) {
+      try {
+        if (await c.verifyMessage({ address: address as `0x${string}`, message, signature: signature as `0x${string}` })) {
+          valid = true;
+          break;
+        }
+      } catch {
+        /* try next chain */
+      }
+    }
   }
   if (!valid) {
     return NextResponse.json({ error: "Signature does not match that address." }, { status: 401 });

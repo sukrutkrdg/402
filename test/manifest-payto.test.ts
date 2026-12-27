@@ -13,6 +13,8 @@ describe("manifest networks carry the payTo for Base", () => {
       const j = (await GET().json()) as { networks: { network?: string; payTo?: string }[] };
       const baseNet = j.networks.find((n) => n.network === "eip155:8453");
       expect(baseNet?.payTo).toBe("0x973a31858f4d2125f48c880542da11a2796f12d6");
+      const ethNet = j.networks.find((n) => n.network === "eip155:1");
+      expect(ethNet?.payTo).toBe("0x973a31858f4d2125f48c880542da11a2796f12d6");
     } finally {
       if (prev === undefined) delete process.env.PAY_TO_ADDRESS; else process.env.PAY_TO_ADDRESS = prev;
     }

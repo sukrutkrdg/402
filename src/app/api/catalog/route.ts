@@ -11,6 +11,7 @@ import { getConfig, getSiteUrl, isSolanaPaymentsEnabled, SOLANA_NETWORK, SOLANA_
 import { POLICY_VERSION } from "@/lib/envelope";
 import { exampleInputFor } from "@/lib/discovery-examples";
 import { nearFunding } from "@/lib/near-funding";
+import { ethCreditsOn, ethFunding, ETH_NETWORK } from "@/lib/eth-credits";
 import { tagsFor } from "@/lib/tags";
 
 // Checks that carry the FULL decision receipt (confidence/refusal/refund), vs the
@@ -42,6 +43,16 @@ export function GET() {
       ...(isSolanaPaymentsEnabled()
         ? [{ chain: "Solana", network: SOLANA_NETWORK, asset: SOLANA_USDC, payTo: getSolanaPayTo(), settlement: "x402-exact" }]
         : []),
+      ...(ethCreditsOn()
+        ? [{
+            chain: "Ethereum",
+            network: ETH_NETWORK,
+            asset: "USDC",
+            ...(cfg.payTo ? { payTo: cfg.payTo } : {}),
+            settlement: "credits",
+            note: "Send one plain USDC transfer on Ethereum mainnet (see payment.ethereum) to claim an x-credit-token — then call any endpoint with no gas and no per-call signature.",
+          }]
+        : []),
       { chain: "NEAR", settlement: "credits", note: "Fund a prepaid credit token from NEAR (see payment.near), then send x-credit-token on any endpoint — no Base/Solana wallet needed." },
     ],
     builderCode: cfg.appBuilderCode,
@@ -58,6 +69,7 @@ export function GET() {
       freeTier: "1 free call per service per day per IP (full result) — ASK for it with ?free=1 or the header x-402-free: 1; a request without that flag returns the 402 challenge. After the daily call is used the same flag returns a preview (headline only) with an 'unlock' message. Services with freeTier:false (AI/metered) are always paid.",
       credits: "Prepaid alternative: one x402 settlement on /api/x402/buy-credits (tier=0.25|1|5|20|50|100|250 USD; bigger packs carry a bigger bonus — $5 +10%, $20 +20%, $50 +30%, $100 +40%, $250 +50%, so a high-frequency agent's effective per-call price falls as it commits) returns a bearer creditToken (shown once). Send it as the x-credit-token header on any paid call — the price is debited from your balance, no per-call signature or settlement. Responses carry paidVia:'credits', creditBalanceUsd, and the x-credit-balance header (cents). Balance lasts 180 days.",
       // Other ways to fund the same payment; the challenge above is unchanged.
+      ...(ethCreditsOn() ? { ethereum: ethFunding(SITE_URL, cfg.payTo) } : {}),
       near: nearFunding(SITE_URL),
     },
     errors: {

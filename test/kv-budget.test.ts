@@ -44,6 +44,7 @@ describe("kv budget", () => {
     expect(refuseCommand(["SET", "x402:auth:abc", "1", "NX", "EX", 900])).toBe(false);
     expect(refuseCommand(["EVAL", "script", 1, "credit:abc", 5])).toBe(false);
     expect(refuseCommand(["SET", "near:order:1", "{}"])).toBe(false);
+    expect(refuseCommand(["SET", "ethcredit:tx:0xabc", "1", "NX", "EX", 180])).toBe(false);
     expect(refuseCommand(["PING"])).toBe(false);
     __test.reset();
     expect(refuseCommand(["GET", "sample:token-verdict"])).toBe(false);
