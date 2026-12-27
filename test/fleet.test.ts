@@ -625,8 +625,8 @@ describe("swap policy bound to a child", () => {
     });
 
   it("merges toward the stricter side", () => {
-    const p = { minVerdict: "SAFE" as const, maxTradeUsd: 100, maxSlippageBps: 50, allowTokens: ["usdc", "weth"] };
-    expect(applySwapPolicy({ minVerdict: "CAUTION", maxTradeUsd: "500", maxSlippageBps: "30" }, p)).toMatchObject({ minVerdict: "SAFE", maxTradeUsd: "100", maxSlippageBps: "30", allowTokens: "usdc,weth" });
+    const p = { minVerdict: "SAFE" as const, maxTradeUsd: 100, maxSlippageBps: 50, maxGasPct: 12, allowTokens: ["usdc", "weth"] };
+    expect(applySwapPolicy({ minVerdict: "CAUTION", maxTradeUsd: "500", maxSlippageBps: "30", maxGasPct: "25" }, p)).toMatchObject({ minVerdict: "SAFE", maxTradeUsd: "100", maxSlippageBps: "30", maxGasPct: "12", allowTokens: "usdc,weth" });
     expect(applySwapPolicy({ allowTokens: "USDC,ETH" }, p).allowTokens).toBe("usdc");
     expect(applySwapPolicy({ allowMutableSellControls: "1" }, p)).not.toHaveProperty("allowMutableSellControls");
     expect(applySwapPolicy({ allowTokens: "ETH" }, p).allowTokens).toBe("__none__");
@@ -635,9 +635,10 @@ describe("swap policy bound to a child", () => {
   it("validates the policy", () => {
     expect(() => parseSwapPolicy({ minVerdict: "AVOID" })).toThrow(FleetError);
     expect(() => parseSwapPolicy({ maxTradeUsd: -1 })).toThrow(FleetError);
+    expect(() => parseSwapPolicy({ maxGasPct: 120 })).toThrow(FleetError);
     expect(() => parseSwapPolicy({})).toThrow(FleetError);
     expect(parseSwapPolicy(null)).toBeNull();
-    expect(parseSwapPolicy({ allowTokens: ["USDC"] })).toEqual({ allowTokens: ["usdc"] });
+    expect(parseSwapPolicy({ allowTokens: ["USDC"], maxGasPct: 15 })).toEqual({ allowTokens: ["usdc"], maxGasPct: 15 });
   });
 
   it("refuses base-swap uncharged and enforces the policy on safe-swap", async () => {

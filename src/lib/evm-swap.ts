@@ -13,6 +13,7 @@
 
 import "server-only";
 import { createPublicClient, http, type PublicClient } from "viem";
+import { ethTransport } from "./eth-transport";
 import { swapOn, type SwapChain } from "./base-swap";
 import { safeSwapOn, type SafeSwapChain } from "./safe-swap";
 import { evmTokenVerdict, evmSellability, evmTokenRisk, type EvmTokenChain } from "./arb-services";
@@ -34,7 +35,10 @@ export function swapChainOf(def: EvmChainDef): SwapChain {
     display: def.display,
     examples: def.examples,
     client: () =>
-      createPublicClient({ chain: def.viem, transport: http(process.env[def.rpcEnv] || def.rpcFallback, { timeout: 8000 }) }) as PublicClient,
+      createPublicClient({
+        chain: def.viem,
+        transport: def.id === 1 ? ethTransport(8000) : http(process.env[def.rpcEnv] || def.rpcFallback, { timeout: 8000 }),
+      }) as PublicClient,
     canSell: async (address) => {
       const s = await evmTokenSecurity(def.goplusId, address);
       if (!s) return { canSell: null, riskLevel: "unknown", reasons: ["GoPlus could not be read"] };
@@ -45,8 +49,8 @@ export function swapChainOf(def: EvmChainDef): SwapChain {
         reasons: blocked ? ["honeypot, sell-all block or a sell tax of 50% or more (GoPlus)"] : [],
       };
     },
-    // The /stats ledger books Base swaps only.
-    book: false,
+    // Book quotes on chains where LCX + 0x compete (Ethereum, Optimism) alongside Base/Arbitrum.
+    book: Boolean(def.lcx),
   };
 }
 

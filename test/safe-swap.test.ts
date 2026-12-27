@@ -9,6 +9,11 @@ vi.mock("@/lib/zeroex-settler", () => ({ zeroExSettlers: () => settlersMock() })
 // market-price-check.test.ts. Here it passes, so these tests stay offline.
 vi.mock("@/lib/market-price-check", () => ({
   priceImpactCheck: async () => ({ rule: "price within 10% of the market (independent of the router)", ok: true, detail: "mocked" }),
+  dexUsdPrices: async () =>
+    new Map([
+      ["0x4200000000000000000000000000000000000006", 3000],
+      ["0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2", 3000],
+    ]),
 }));
 vi.mock("@/lib/token-verdict", () => ({ tokenVerdict: (p: Record<string, string>) => verdictMock(p) }));
 vi.mock("@/lib/base-swap", async () => {
@@ -17,7 +22,7 @@ vi.mock("@/lib/base-swap", async () => {
 });
 
 import { encodeFunctionData } from "viem";
-import { safeSwap, SETTLER_ABI } from "@/lib/safe-swap";
+import { safeSwap, safeSwapOn, SETTLER_ABI, ETH_PRIVATE_BROADCAST_RPCS, type SafeSwapChain } from "@/lib/safe-swap";
 import { zeroExCalldata } from "./fixtures/zero-ex-calldata";
 
 const OWNER_CLEAN = { detail: { checks: { ownerPowers: { status: "clean", reason: "ownership renounced" } } } };
@@ -232,5 +237,62 @@ describe("safe-swap sell-switch guard", () => {
     expect((await safeSwap({ sell: "USDC", buy: TOKEN, amount: "100", taker: TAKER })).reason).toMatch(/not confirmed/);
     verdictMock.mockResolvedValue({ verdict: "SAFE", confidence: "high", reasons: [], recommendedMaxSizeUsd: null });
     expect((await safeSwap({ sell: "USDC", buy: TOKEN, amount: "100", taker: TAKER })).reason).toMatch(/could not be read/);
+  });
+});
+
+describe("Ethereum L1 MEV protection and maxGasPct guard", () => {
+  const ethCfg: SafeSwapChain = {
+    chain: {
+      id: 1,
+      name: "Ethereum",
+      key: "ethereum",
+      lcx: true,
+      majors: {
+        ETH: { address: "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE", decimals: 18 },
+        WETH: { address: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", decimals: 18 },
+        USDC: { address: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", decimals: 6 },
+      },
+      examples: "ETH, WETH, USDC",
+      client: () => ({}) as never,
+      canSell: async () => ({ canSell: true, riskLevel: "low", reasons: [] }),
+      book: true,
+    },
+    swap: (p) => swapMock(p),
+    usdStables: new Set(["USDC"]),
+    verdictOf: async () => ({ verdict: "SAFE", confidence: "high", reasons: [], recommendedMaxSizeUsd: null, ownerView: { status: "clean" }, source: "eth-token-verdict" }),
+  };
+
+  it("attaches private-mempool broadcast hints on Ethereum L1 and stops when gas exceeds maxGasPct", async () => {
+    // 0.001 ETH gas @ $3000 = $3.00 gas on a $10 USDC trade = 30%
+    const ethUsdc = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
+    const ethWeth = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2";
+    const data = zeroExCalldata({ sellToken: ethUsdc, sellAmount: 10_000_000n, buyToken: ethWeth, recipient: TAKER, minOut: 3_069_000_000_000_000n });
+    const ethQuote = {
+      router: "0x Swap API (AllowanceHolder)",
+      sell: { symbol: "USDC", address: ethUsdc, amount: "10", amountBaseUnits: "10000000" },
+      buy: { symbol: "WETH", address: ethWeth, amount: "0.0031", minAmount: "0.003069", amountBaseUnits: "3100000000000000", minAmountBaseUnits: "3069000000000000" },
+      fees: { networkFeeEth: "0.001" },
+      needsApproval: null,
+      insufficientBalance: false,
+      slippageBps: 100,
+      transaction: { chainId: 1, from: TAKER, to: AH, data, value: "0", gas: "180000" },
+    };
+
+    swapMock.mockResolvedValue(ethQuote);
+    const go = await safeSwapOn(ethCfg, { sell: "USDC", buy: "WETH", amount: "10", taker: TAKER });
+    expect(go.decision).toBe("GO");
+    if (go.decision === "GO") {
+      expect(go.mevProtection).toMatchObject({
+        privateBroadcastRecommended: true,
+        recommendedRpcs: [...ETH_PRIVATE_BROADCAST_RPCS],
+      });
+      expect(go.mevProtection?.slippageWarning).toMatch(/Flashbots Protect/);
+    }
+
+    // With maxGasPct=15, $3.00 gas on $10 trade (30%) triggers STOP
+    swapMock.mockResolvedValue(ethQuote);
+    const stopped = await safeSwapOn(ethCfg, { sell: "USDC", buy: "WETH", amount: "10", taker: TAKER, maxGasPct: "15" });
+    expect(stopped.decision).toBe("STOP");
+    expect(stopped.reason).toMatch(/network gas at most 15% of trade: ~\$3\.00 gas \(30\.0% of \$10\.00 trade\)/);
   });
 });

@@ -61,12 +61,14 @@ function CopyRow({ label, value }: { label: string; value: string }) {
 export default function EthCreditsClient({
   payTo,
   usdcAddress,
+  usdtAddress,
   minUsd,
   minConfirmations,
   tiers,
 }: {
   payTo: string;
   usdcAddress: string;
+  usdtAddress: string;
   minUsd: number;
   minConfirmations: number;
   tiers: Tier[];
@@ -303,14 +305,15 @@ export default function EthCreditsClient({
       )}
 
       <section className="page-panel flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">1. Send USDC on Ethereum mainnet</h2>
+        <h2 className="text-lg font-semibold">1. Send USDC or USDT on Ethereum mainnet</h2>
         <p className="text-sm text-gray-400">
           From your own wallet (not an exchange withdrawal — you must sign with the sending address), send at least{" "}
-          <strong className="text-gray-200">{minUsd} USDC</strong> with a plain ERC-20 transfer. Wait{" "}
+          <strong className="text-gray-200">{minUsd} USDC or USDT</strong> with a plain ERC-20 transfer. Wait{" "}
           {minConfirmations} blocks (~30 seconds) and claim within 24 hours.
         </p>
         <CopyRow label="Seller receiving address (payTo)" value={payTo} />
         <CopyRow label="USDC contract on Ethereum (eip155:1)" value={usdcAddress} />
+        <CopyRow label="USDT contract on Ethereum (eip155:1)" value={usdtAddress} />
         <div className="flex flex-wrap gap-2 pt-1 text-xs text-gray-400">
           {tiers.map((t) => {
             const bonusPct = Math.round(((t.credits - t.usd * 100) / (t.usd * 100)) * 100);

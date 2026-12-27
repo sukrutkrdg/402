@@ -45,7 +45,8 @@ vi.mock("viem", async (orig) => {
 });
 
 const PAYTO = "0x973a31858f4d2125f48c880542da11a2796f12d6";
-import { readEthPayment, creditsForPayment, ethCreditClaimMessage, ETH_USDC } from "@/lib/eth-credits";
+const ETH_DAI = "0x6b175474e89094c44da98b954eedeac495271d0f";
+import { readEthPayment, creditsForPayment, ethCreditClaimMessage, ETH_USDC, ETH_USDT } from "@/lib/eth-credits";
 
 const TRANSFER = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
 const transferLog = (from: string, to: string, micro: bigint, token = ETH_USDC) => ({
@@ -57,12 +58,16 @@ const HASH = "0x" + "ab".repeat(32);
 
 describe("readEthPayment", () => {
   const payer = "0x1111111111111111111111111111111111111111";
-  it("sums one sender's USDC transfers to payTo", () => {
+  it("sums one sender's USDC or USDT transfers to payTo, and rejects mixed assets", () => {
     const r = readEthPayment({ status: "success", logs: [transferLog(payer, PAYTO, 3_000_000n), transferLog(payer, PAYTO, 2_000_000n)] }, PAYTO);
-    expect(r).toEqual({ ok: true, payer, paidMicro: 5_000_000n });
+    expect(r).toEqual({ ok: true, payer, paidMicro: 5_000_000n, asset: "USDC" });
+    const usdt = readEthPayment({ status: "success", logs: [transferLog(payer, PAYTO, 5_000_000n, ETH_USDT)] }, PAYTO);
+    expect(usdt).toEqual({ ok: true, payer, paidMicro: 5_000_000n, asset: "USDT" });
+    const mixed = readEthPayment({ status: "success", logs: [transferLog(payer, PAYTO, 3_000_000n, ETH_USDC), transferLog(payer, PAYTO, 2_000_000n, ETH_USDT)] }, PAYTO);
+    expect(mixed.ok).toBe(false);
   });
   it("ignores other tokens and other recipients", () => {
-    const r = readEthPayment({ status: "success", logs: [transferLog(payer, PAYTO, 9n, "0xdac17f958d2ee523a2206206994597c13d831ec7"), transferLog(payer, payer, 9n)] }, PAYTO);
+    const r = readEthPayment({ status: "success", logs: [transferLog(payer, PAYTO, 9n, ETH_DAI), transferLog(payer, payer, 9n)] }, PAYTO);
     expect(r.ok).toBe(false);
   });
   it("refuses two payers, a failed tx, an x402 settlement and Permit2", () => {
@@ -74,9 +79,9 @@ describe("readEthPayment", () => {
     expect(readEthPayment({ status: "success", to: "0x000000000022d473030f116ddee9f6b43ac78ba3", logs: [transferLog(payer, PAYTO, 5_000_000n)] }, PAYTO).ok).toBe(false);
     expect(readEthPayment({ status: "success", to: ETH_USDC, logs: [transferLog(payer, PAYTO, 5_000_000n), { address: "0x402085c248eea27d92e8b30b2c58ed07f9e20001", topics: [], data: "0x" }] }, PAYTO).ok).toBe(false);
   });
-  it("ignores AuthorizationUsed emitted by a non-USDC token", () => {
-    const otherAuth = { address: "0xdac17f958d2ee523a2206206994597c13d831ec7", topics: ["0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5"], data: "0x" };
-    expect(readEthPayment({ status: "success", logs: [transferLog(payer, PAYTO, 5_000_000n), otherAuth] }, PAYTO)).toEqual({ ok: true, payer, paidMicro: 5_000_000n });
+  it("ignores AuthorizationUsed emitted by a non-accepted token", () => {
+    const otherAuth = { address: ETH_DAI, topics: ["0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5"], data: "0x" };
+    expect(readEthPayment({ status: "success", logs: [transferLog(payer, PAYTO, 5_000_000n), otherAuth] }, PAYTO)).toEqual({ ok: true, payer, paidMicro: 5_000_000n, asset: "USDC" });
   });
 });
 

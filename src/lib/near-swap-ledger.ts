@@ -29,6 +29,7 @@ export const BASE_SWAP_LEDGER = {
 
 interface BaseQuoteRecord {
   t: string;
+  chain?: string;
   sell: string;
   buy: string;
   amount: string;

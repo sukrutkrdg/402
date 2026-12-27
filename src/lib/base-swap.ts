@@ -270,11 +270,12 @@ export async function swapOn(chain: SwapChain, params: Record<string, string>) {
   if (chain.book && taker.toLowerCase() !== "0xd8da6bf26964af9d7eed9e03e53415d37aa96045" && !q.issues?.balance && !q.issues?.allowance) {
     // EURC excluded: it is a EUR stablecoin, and booking its amount as `usd`
     // overstated every EURC-sell quote in the ledger by the FX rate.
-    const stable = /^(USDC|USDBC|DAI)$/i.test(sell.symbol);
+    const stable = /^(USDC|USDC\.E|USDBC|USDT|DAI)$/i.test(sell.symbol);
     await import("./near-swap-ledger")
       .then((m) =>
         m.recordBaseSwapQuote({
           t: new Date().toISOString(),
+          chain: chain.key,
           sell: sell.symbol,
           buy: buy.symbol,
           amount: formatUnits(sellAmount, sell.decimals),

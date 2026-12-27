@@ -1,0 +1,80 @@
+# Devam-Et — 27 Aralık 2026 Geliştirme ve Mimari Özeti (Claude Code Handoff)
+
+Bu doküman, 27 Aralık 2026 akşamı **LCX (Nikhil Sharma) 5 Ocak 2027 Salı 12:30 canlı görüşmesi** hazırlıkları ve mimari sağlamlaştırma kapsamında yapılan tüm geliştirmeleri, canlı doğrulamaları, değiştirilen dosyaları ve bir sonraki aşama için kalan işleri özetler.
+
+---
+
+## 1. Ticari Bağlam (Nikhil / LCX Mail Zinciri)
+- **LCX Tespiti 1:** `/.well-known/x402` içerisindeki `networks[]` dizisinde Solana'nın `payTo` adresi vardı, Base'in yoktu → `#260` (`a5b89ae`) ile çözüldü.
+- **LCX Tespiti 2:** *"AI wallets start on Ethereum, and your payments happen on Base and Solana. So at the start an AI wallet can read your entry, but cannot pay for safe-swap yet."*
+- **Çözüm Mimarisi:** Ethereum L1'de çağrı başı x402 settlement gas ücreti `$0.03–$0.04`'lık çağrıdan pahalı olduğu için, **Ethereum mainnet (`eip155:1`) üzerinde tek seferlik düz ERC-20 `USDC` veya `USDT` transferi (min $1) + aynı cüzdanla `personal_sign` → ön ödemeli `x-credit-token` (`ck_…`)** akışı kuruldu. Sonraki tüm çağrılar (`safe-swap`, `eth-safe-swap`, `token-verdict` vb.) sıfır gas ve sıfır çağrı-başı imzayla bu bakiyeden düşer.
+- **5 Ocak 2027 12:30 Görüşme Akışı:** Nikhil 4 Ocak Pazartesi kendi kısmını yazılı paylaşacak; canlı görüşmede önce honeypot `STOP` (imzalanacak işlem dönmemesi), ardından Ethereum kredi + guarded `safe-swap` / `eth-safe-swap` ve LCX Liberty Wallet günlük limit / karar görünümü gösterilecek.
+
+---
+
+## 2. Tamamlanan PR'lar ve Değişiklikler
+
+### PR #261 (`a9d0d16`) — Ethereum Mainnet Prepaid Credits (Uçtan Uca)
+- **`src/lib/eth-credits.ts` & `src/app/api/credits/ethereum/route.ts`:**
+  - `GET /api/credits/ethereum` (ödeme kuralları, `payTo`, kabul edilen kontratlar) ve `POST /api/credits/ethereum` (`{ txHash, signature }` doğrulaması + `mintCredits` + `linkCreditOwner` + `recordSettlement`).
+  - `MIN_CONFIRMATIONS = 2`, `MAX_AGE_SEC = 86400` (24 saat), `MIN_USD = 1`, `ETH_CREDITS=off` kill-switch.
+  - `creditsForPayment`: IEEE-754 float kırpma hatasını (`10245 * 1.4 = 14342.999999999998` → 1 cent kayıp) önlemek için tam sayı aritmetiğine (`Math.floor((paidCents * t.credits) / Math.round(t.usd * 100))`) geçirildi.
+  - `kvSetNx` yerine `kvSetNxResult` kullanılarak **KV kesintisi (`503`)** ile **tekrarlanan talep (`409`)** birbirinden ayrıldı.
+- **`src/lib/kv-budget.ts`:**
+  - `ESSENTIAL` para-yolu allowlist'ine `"ethcredit:tx:"` eklendi (Upstash sert limit modunda geçerli ödemelerin reddedilmesi önlendi).
+- **`src/app/api/credits/recover/route.ts`:**
+  - Hızlı lokal EOA `verifyMessage` başarısız olursa Base ve Ethereum RPC üzerinden **ERC-1271 / ERC-6492 smart wallet** imza doğrulaması eklendi.
+- **Keşif yüzeyleri:**
+  - `src/app/api/catalog/route.ts` (`/.well-known/x402`): `networks[]` içine `Ethereum` (`eip155:1`, `payTo`, `settlement: "credits"`) ve `payment.ethereum` eklendi.
+  - `src/app/api/mcp-manifest/route.ts`, `src/app/api/mcp-server-card/route.ts`, `src/app/api/llms/route.ts`, `src/app/credits/page.tsx` güncellendi.
+
+### PR #262 (`9d58e0c`) — OKX Wallet / Çoklu-Ağ DApp Bağlantı Düzeltmesi
+- **`src/app/credits/ethereum/EthProviders.tsx` & `EthCreditsClient.tsx`:**
+  - Global `wagmiConfig` ilk zincir olarak `Base (8453)` tanımladığı için OKX Wallet'ta oluşan *"dApp ve cüzdan farklı ağlara bağlı"* uyarısı giderildi: `/credits/ethereum` sayfası yalnızca `chains: [mainnet]` içeren izole `EthProviders` kullanıyor, açılışta ve bağlantıda `wallet_switchEthereumChain("0x1")` gönderiyor ve doğrudan EIP-1193 `personal_sign` çağırıyor.
+
+### PR #263 (`bba0f76`) — Ethereum L1 `USDT` `approve(0)` Koruması, ERC-8004 ve Otomatik Kaydırma
+- **`src/lib/base-swap.ts` & `src/lib/safe-swap.ts`:**
+  - Ethereum L1 üzerindeki orijinal Tether `USDT` (`0xdAC17F958D2ee523a2206206994597C13D831ec7`) kontratı mevcut `allowance > 0` iken yeni `approve(spender, amount)` çağrıldığında zincirde revert ettiği için, `chain.id === 1` + `USDT` + `actual > 0` durumunda otomatik `steps[0]` sıfırlama uyarısı ve imzaya hazır `needsApproval.resetTransaction` (`approve(spender, 0)`) + `approveTransaction` calldata'sı üretildi; `guardTransaction` içine hedef doğrulaması eklendi.
+- **`src/lib/erc8004.ts` (`/.well-known/agent-registration.json`):**
+  - Nikhil'in okuduğu ERC-8004 kayıt açıklamasına `POST /api/credits/ethereum`, `eth-token-verdict`, `eth-safe-swap` ve Base/Arbitrum/Ethereum/Optimism üzerinde `0x + LCX Liberty DEX` eklendi.
+- **`src/app/credits/ethereum/EthCreditsClient.tsx`:**
+  - Başarılı claim sonrası üretilen yeşil token kutusuna otomatik `scrollTo` / `scrollIntoView` eklendi.
+
+### Son Paket (Bu Oturumun Kapanış PR'ı) — Ethereum Tamamlama, Katalog Odaklama & B2B Ortaklık Yüzeyi
+1. **Ethereum Çoklu-RPC Yedekliliği (`src/lib/eth-transport.ts`):**
+   - `baseTransport` benzeri `ethTransport` eklendi (`ETHEREUM_RPC_URL` → `ETH_ALCHEMY_RPC_URL` → `ETH_INFURA_RPC_URL` → `ETHEREUM_RPC_FALLBACKS` → public Ethereum RPC'leri → viem fallback). `/api/credits/ethereum`, `/api/credits/recover` ve `evm-swap.ts` (`chain.id === 1`) buraya bağlandı.
+2. **Ortak Settlement Korumaları & `/api/onchain` Receipt Eşitliği (`src/lib/settlement-guards.ts`):**
+   - `AUTHORIZATION_USED_TOPIC` ve `PERMIT2_SETTLEMENT_CONTRACTS` tek modülde birleştirildi (`eth-credits.ts` ve `api/onchain/[service]/route.ts` ortak kullanıyor).
+   - `api/onchain/[service]/route.ts` artık `kvSetNxResult` (`503` vs `409`) kullanıyor ve yanıtlara `withBaseReceipt` ekliyor (`docs/followups.md` Madde 3 uyumu).
+3. **Ethereum Kredilerinde `USDT` Desteği + `mcp/package.json` Senkronizasyonu:**
+   - `/api/credits/ethereum` artık Ethereum mainnet üzerinde hem **USDC** hem **USDT** (6 decimal) kabul ediyor (tek gönderici, tek varlık kuralı; karışık transferler reddedilir).
+   - `mcp/package.json` `0.3.2`'ye yükseltildi ve açıklaması/anahtar kelimeleri Ethereum + Solana + `safe-swap` + `Fleet` ile güncellendi.
+4. **Ethereum L1 MEV Koruması & `maxGasPct` Ekonomik Kuralı (`src/lib/safe-swap.ts` & `src/lib/fleet.ts`):**
+   - Ethereum L1 (`chain.id === 1`) `GO` yanıtlarına `mevProtection` (`https://rpc.flashbots.net/fast`, `https://rpc.mevblocker.io` ve `>50 bps` public-mempool sandwich uyarısı) eklendi.
+   - `safe-swap` ve `Fleet` `swapPolicy` içine opsiyonel `maxGasPct` (`0 < maxGasPct <= 100`) kuralı eklendi: tahmini ağ gas ücreti işlem USD büyüklüğünün belirlenen yüzdesini aşarsa `STOP` döner; bağlı child token'lar bu sınırı gevşetemez.
+5. **Katalog Odaklama (Hiçbir Çalışan URL Bozulmadan `hidden: true`):**
+   - Anasayfa `FEATURED_SERVICE_IDS` artık doğrudan asıl gelir ürünlerini vitrine çıkarıyor: `safe-swap`, `eth-safe-swap`, `token-verdict`, `stock-safe-swap`, `sol-safe-swap`, `pre-trade-gate`.
+   - Ajanların HTTP üzerinden para ödeyip çağırmayacağı 29 lokal-hesaplama / ofis-yardımcısı uç (`hash`, `unit-convert`, `ping`, `secure-token`, `log-analyze`, `ai-summarize`, `ai-translate` ve `business.ts` altındaki 22 çevrimdışı format/ofis aracı) `hidden: true` yapılarak vitrin ve manifest boyutu sadeleştirildi, `index-all` keepalive maliyeti düşürüldü. **Tüm `/api/x402/<id>` uçları %100 çalışmaya ve erişilebilir olmaya devam ediyor.**
+6. **B2B Cüzdan & Platform Ortaklık Yüzeyi (`/partners` & `GET /api/partner-kit`):**
+   - LCX Liberty Wallet gibi cüzdan/borsa/bot platformları için 3 gelir sütununu (Pre-Sign Wallet Guard, Fleet Spend & Trade Firewall, Prepaid Loop Credits & Swap Integrator Fee Share) sunan `/partners` sayfası ve makine-okunur `/api/partner-kit` ucu eklendi; `/agents` ve `/credits` sayfalarından linklendi.
+
+---
+
+## 3. Gerçek Zincir Üzerinde Yapılan Canlı Doğrulamalar (27 Aralık 2026)
+- Ethereum mainnet üzerinde `0xfe21…da1c` cüzdanından `0x973a…12d6` (`payTo`) adresine gerçek **1 USDC** transfer edildi (`tx: 0x45e7907011169f220ce043df8ec1a6534c86fc2685a6d63d2cbe6ee3920c8487`).
+- OKX Wallet (`Ethereum` ağı) üzerinden `personal_sign` ile `/credits/ethereum` sayfasından `$1.00` (`100` cent) `ck_…` token başarıyla üretildi; ikinci denemede `409` replay kilidi doğrulandı.
+- Üretilen token ile canlıda:
+  - `eth-token-verdict` (`LINK`) → `200`, `x-credit-balance: 97` ($0.03 düşüldü, 0 gas, 0 imza).
+  - `eth-safe-swap` (`10 USDC → LINK`) → Cüzdanda `0.123 USDC` kaldığı için `decision: "STOP"` (`wallet holds less than 10 USDC`), `x-credit-balance: 93`.
+  - `eth-safe-swap` (`0.1 USDC → LINK`) → `decision: "GO"`, **12/12 güvenlik kontrolü geçti** ve Ethereum mainnet üzerinde **LCX Liberty DEX router (`0x0000000000b1ae06c96aB73FF4360d7AeAaB56F0`)** en iyi fiyatı verip doğrulanmış calldata döndürdü (`x-credit-balance: 89`).
+- Ardından `/credits` üzerinden **Recover my balance** canlı çalıştırıldı: eski test token'ı anında sıfırlandı (`spendable: false`) ve kalan `$0.89` yeni gizli token'a taşındı.
+
+---
+
+## 4. Sonraki Aşamada (Claude Code ile) Devam Edilebilecek İşler
+1. **5 Ocak LCX Görüşmesi Sonrası Trafik Hazırlığı:**
+   - Ortaklık netleştiğinde Upstash Free Tier (500K komut/ay) → sabit/ücretli Redis (`REDIS_URL` veya Upstash Pay-as-you-go) ve ücretli `ETHEREUM_RPC_URL` / `BASE_RPC_URL` geçişi.
+   - Vercel env üzerinde `BASE_SWAP_FEE_BPS` (örn. `10`–`20` bps) aktif edilerek swap hacminden doğrudan komisyon geliri başlatılması.
+2. **`docs/followups.md` Uzun Vadeli Refactor'ları (Acelesiz, Kademeli):**
+   - `x402/[service]/route.ts`, `onchain/[service]/route.ts`, `workflows/run` ve `mcp` için ortak `executeService()` katmanı.
+   - `npm publish` ile güncellenen `mcp/` (`x402-bazaar-mcp@0.3.2`) paketinin npm'e basılması.
