@@ -40,6 +40,7 @@ const ESSENTIAL = [
   "x402:auth:",
   "near:order:",
   "onchain:tx:",
+  "ethcredit:tx:",
   "coupon:",
   "pm:",
   "settlement",

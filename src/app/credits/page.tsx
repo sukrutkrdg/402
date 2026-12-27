@@ -5,6 +5,7 @@ import { Providers } from "../app/providers";
 import CreditsClient from "./CreditsClient";
 import NearCreditsClient from "./NearCreditsClient";
 import { nearCreditsOn } from "@/lib/near-funding";
+import { ethCreditsOn } from "@/lib/eth-credits";
 import { pageMetadata } from "@/lib/page-metadata";
 import { PageHero } from "@/components/ui/PageHero";
 
@@ -80,6 +81,15 @@ export default function CreditsPage() {
         <p className="text-xs text-gray-500">
           Prefer to script it? The same purchase works headlessly over x402:{" "}
           <code className="text-sky-300">/api/x402/buy-credits?tier=0.25|1|5|20|50|100|250</code>
+          {ethCreditsOn() && (
+            <>
+              , from Ethereum mainnet with a single USDC transfer at{" "}
+              <a className="page-link" href="/credits/ethereum">
+                /credits/ethereum
+              </a>{" "}
+              (<code className="text-sky-300">POST /api/credits/ethereum</code>)
+            </>
+          )}
           {nearCreditsOn() && (
             <>
               , or from NEAR with <code className="text-sky-300">POST /api/credits/near/quote</code> (see{" "}
