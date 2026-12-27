@@ -159,7 +159,14 @@ export interface Quote {
   buy: { symbol: string; address: string; amount: string | null; minAmount: string | null; amountBaseUnits?: string | null; minAmountBaseUnits?: string | null };
   /** The slippage the quote was asked at (bps); swapOn sets it. */
   slippageBps?: number;
-  needsApproval: { token: string; spender: string } | null;
+  needsApproval: {
+    token: string;
+    spender: string;
+    currentAllowance?: string;
+    resetToZeroFirst?: boolean;
+    resetTransaction?: { chainId: number; from: string; to: string; data: string; value: string };
+    approveTransaction?: { chainId: number; from: string; to: string; data: string; value: string };
+  } | null;
   insufficientBalance: boolean;
   transaction: { chainId: number; from: string; to: string; data: string; value: string; gas: string | null };
   [k: string]: unknown;
@@ -289,8 +296,18 @@ export function guardTransaction(
     },
     {
       rule: "approval only for the swap contract and the token sold",
-      ok: !q.needsApproval || (q.needsApproval.spender.toLowerCase() === to && q.needsApproval.token.toLowerCase() === q.sell.address.toLowerCase()),
-      detail: q.needsApproval ? `approve ${q.needsApproval.spender} on ${q.needsApproval.token}` : "no approval needed",
+      ok:
+        !q.needsApproval ||
+        (q.needsApproval.spender.toLowerCase() === to &&
+          q.needsApproval.token.toLowerCase() === q.sell.address.toLowerCase() &&
+          (!q.needsApproval.resetTransaction ||
+            (q.needsApproval.resetTransaction.to.toLowerCase() === q.sell.address.toLowerCase() &&
+              q.needsApproval.resetTransaction.value === "0"))),
+      detail: q.needsApproval
+        ? q.needsApproval.resetToZeroFirst
+          ? `reset approve(${q.needsApproval.spender}, 0) first, then approve ${q.needsApproval.spender} on ${q.needsApproval.token}`
+          : `approve ${q.needsApproval.spender} on ${q.needsApproval.token}`
+        : "no approval needed",
     },
     {
       rule: "ETH sent only when selling ETH",
