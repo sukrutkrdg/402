@@ -100,3 +100,19 @@ Bu doküman, 27 Aralık 2026 akşamı **LCX (Nikhil Sharma) 5 Ocak 2027 Salı 12
 4. **Base `/api/onchain` İmzasız Ön-Sipariş & Burst Trafik Dayanıklılığı (`POST /api/onchain/order`, `src/lib/onchain-order.ts`, `src/lib/upstream-cache.ts`):**
    - `docs/followups.md` Madde 3 ve `personal_sign` kısıtlı Base AI cüzdanları için `POST /api/onchain/order` eklendi; `/api/onchain/[service]` üzerinde geçersiz `orderSecret` denemeleri `onchain:tx:<hash>` kilidine dokunmadan `401` ile reddediliyor.
    - `upstream-cache.ts` içine tüm upstream'leri kapsayan **single-flight request coalescing** (aynı anda gelen 50 özdeş sorgunun tek HTTP isteğini paylaşması) ve `429` devre kesici / kısa süreli doğrulanmış önbellek koruması eklendi.
+
+---
+
+## 5. Yayınlanan Resmi Dağıtım Paketleri (OIDC Trusted Publishing) & Açık Upstream PR'lar
+- **npm (`--provenance` OIDC) & Official MCP Registry (`registry.modelcontextprotocol.io`):**
+  - `x402-bazaar-mcp@0.3.4` (`io.github.sukrutkrdg/x402-bazaar-mcp` — `redirect: "error"` origin kilidi + Ethereum/Base/Solana/Fleet güncellemeleri)
+  - `x402-bazaar-agentkit@0.9.0` (`x-credit-token` / `X402_CREDIT_TOKEN` ön ödemeli mod, Ethereum L1 Tether `USDT` `approve(0)` otomatik sıfırlama, `maxGasPct`, `bundleSimulation`, 15 zincir)
+  - `plugin-x402-bazaar@0.5.1` (ElizaOS — `X402_CREDIT_TOKEN` desteği, L1 `USDT` sıfırlama yönlendirmesi, `erc5792Batch` / `bundleSimulation` passthrough, 15 zincir)
+  - `x402-bazaar-verdict@0.2.2` (Sıfır bağımlılıklı Node/bot SDK — 15 zincir + Robinhood Chain, Ed25519 `proof` tipi ve `redirect: "error"` kredi koruması)
+- **PyPI (OIDC):**
+  - `langchain-x402bazaar@0.7.2` (`X402_CREDIT_TOKEN` başlık desteği, `max_gas_pct`, Ethereum L1 `USDT` sıfırlama rehberi, 15 zincir)
+  - `crewai-x402bazaar@0.7.2` (`X402_CREDIT_TOKEN` başlık desteği, `max_gas_pct`, Ethereum L1 `USDT` sıfırlama rehberi, 15 zincir)
+- **Açık Resmi Ekosistem PR'ları (Takip Edilecekler):**
+  - `coinbase/agentkit#1661` (`OPEN`, `MERGEABLE`, CI yeşil — maintainer incelemesi bekleniyor)
+  - `x402-foundation/x402#3049` (`OPEN` — x402 ekosistem entegrasyonu)
+
