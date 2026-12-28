@@ -1,6 +1,6 @@
-# Devam-Et — 27 Aralık 2026 Geliştirme ve Mimari Özeti (Claude Code Handoff)
+# Devam-Et — 27–28 Aralık 2026 Tam Durum Raporu (Claude Code & Operasyon Kaydı)
 
-Bu doküman, 27 Aralık 2026 akşamı **LCX (Nikhil Sharma) 5 Ocak 2027 Salı 12:30 canlı görüşmesi** hazırlıkları ve mimari sağlamlaştırma kapsamında yapılan tüm geliştirmeleri, canlı doğrulamaları, değiştirilen dosyaları ve bir sonraki aşama için kalan işleri özetler.
+Bu doküman, 27–28 Aralık 2026 tarihlerinde **LCX (Nikhil Sharma) 5 Ocak 2027 Salı 12:30 canlı görüşmesi**, **Ethereum L1 imzasız kredi & ana para iade mimarisi**, **Base ekosistem görünürlüğü (`eth_simulateV1`, EIP-5792, Ed25519 Rug Radar)** ve **6 resmi paketin otomatik OIDC yayın altyapısı** kapsamında tamamlanan tüm geliştirmeleri (`PR #261` – `PR #270`) özetler.
 
 ---
 
@@ -71,7 +71,10 @@ Bu doküman, 27 Aralık 2026 akşamı **LCX (Nikhil Sharma) 5 Ocak 2027 Salı 12
    - **Çözüm 2 — Kullanılmayan Kredi Ana Para İadesi (`GET/POST /api/credits/refund` & `src/lib/credit-refund.ts`):**
      - Fleet child token duraklatıldığında (`PATCH /api/credits/fleet/<id> {"status":"paused"}`) kullanılmayan bakiye zaten %100 ana (`parent`) token üzerinde kalır.
      - Ana bakiyeyi kapatıp parayı geri almak isteyen cüzdan sahibi için `GET /api/credits/refund` (bakiyeyi yakmadan iade önizlemesi veya `?refundId=crf_…` durum sorgusu) ve `POST /api/credits/refund` (hem imzasız `x-credit-token` başlığıyla hem de ödeyen cüzdanın `personal_sign` imzasıyla) eklendi.
-     - **Muhasebe & Güvenlik Garantileri:** Alıcı adresi her zaman zincirde ödeme yapan doğrulanmış `meta.payer` (`0x…`) cüzdanına kilitlidir (dışarıdan hedef adres verilemez). Promosyon bonusları (+%10 → +%50) nakde çevrilemez (`refundable = min(spendable, max(0, paid - spent))`), `recoverCredits` birleştirmelerinde doğrulanmış kalan ana para korunur (`$250` paketi `$375` krediye dönüşse bile iade tavanı her zaman `$250` kalır). Tek atomik Redis Lua (`BURN_FOR_REFUND_LUA`) ile token yakılır (altındaki tüm Fleet child token'lar anında durur) ve yükümlülük defteri güncellenir. `REFUND_WALLET_PRIVATE_KEY` tanımlıysa otomatik ERC-20 transferi gönderir, tanımlı değilse KV üzerinde kalıcı `queued` kaydı oluşturur.
+     - **Muhasebe & Güvenlik Garantileri:** Alıcı adresi her zaman zincirde ödeme yapan doğrulanmış `meta.payer` (`0x…`) cüzdanına kilitlidir (dışarıdan hedef adres verilemez). Promosyon bonusları (+%10 → +%50) nakde çevrilemez (`refundable = min(spendable, max(0, paid - spent))`), `recoverCredits` birleştirmelerinde doğrulanmış kalan ana para korunur (`$250` paketi `$375` krediye dönüşse bile iade tavanı her zaman `$250` kalır). Tek atomik Redis Lua (`BURN_FOR_REFUND_LUA`) ile token yakılır (altındaki tüm Fleet child token'lar anında durur) ve yükümlülük defteri güncellenir.
+     - **Canlı İade Cüzdanı Kurulumu (28 Aralık 2026 — Tamamlandı):** Vercel Production ortamında `REFUND_WALLET_PRIVATE_KEY` tanımlandı ve canlıya alındı; ayrılmış sıcak iade cüzdanı (`0xd47bf1a58663a449a0127ca4cd8fcb3391d407f4`) Base ağında `USDC` ve gas `ETH` ile fonlandı.
+   - **Nikhil Sharma Son Onay Maili (28 Aralık 2026):**
+     - *"Paying with a plain transfer and no signed message looks like the simpler way for an AI wallet, so I will show our engineers that one first. The refund rule answers my other question: unused paid credit goes back only to the wallet that paid. Both points go into my part, which you will have by Monday 4 January. I need nothing more from you before our call on Tuesday 5 January."*
 
 ---
 
@@ -103,7 +106,9 @@ Bu doküman, 27 Aralık 2026 akşamı **LCX (Nikhil Sharma) 5 Ocak 2027 Salı 12
 
 ---
 
-## 5. Yayınlanan Resmi Dağıtım Paketleri (OIDC Trusted Publishing) & Açık Upstream PR'lar
+## 5. Yayınlanan Resmi Dağıtım Paketleri, Otomatik Versiyon Sistemi & Site Güncellemeleri (28 Aralık 2026)
+
+### A. Canlı Yayınlanan Sürümler (OIDC Trusted Publishing)
 - **npm (`--provenance` OIDC) & Official MCP Registry (`registry.modelcontextprotocol.io`):**
   - `x402-bazaar-mcp@0.3.4` (`io.github.sukrutkrdg/x402-bazaar-mcp` — `redirect: "error"` origin kilidi + Ethereum/Base/Solana/Fleet güncellemeleri)
   - `x402-bazaar-agentkit@0.9.0` (`x-credit-token` / `X402_CREDIT_TOKEN` ön ödemeli mod, Ethereum L1 Tether `USDT` `approve(0)` otomatik sıfırlama, `maxGasPct`, `bundleSimulation`, 15 zincir)
@@ -112,7 +117,27 @@ Bu doküman, 27 Aralık 2026 akşamı **LCX (Nikhil Sharma) 5 Ocak 2027 Salı 12
 - **PyPI (OIDC):**
   - `langchain-x402bazaar@0.7.2` (`X402_CREDIT_TOKEN` başlık desteği, `max_gas_pct`, Ethereum L1 `USDT` sıfırlama rehberi, 15 zincir)
   - `crewai-x402bazaar@0.7.2` (`X402_CREDIT_TOKEN` başlık desteği, `max_gas_pct`, Ethereum L1 `USDT` sıfırlama rehberi, 15 zincir)
-- **Açık Resmi Ekosistem PR'ları (Takip Edilecekler):**
-  - `coinbase/agentkit#1661` (`OPEN`, `MERGEABLE`, CI yeşil — maintainer incelemesi bekleniyor)
-  - `x402-foundation/x402#3049` (`OPEN` — x402 ekosistem entegrasyonu)
+
+### B. Otomatik Test + Patch Versiyon Yükseltme + OIDC Yayın Altyapısı
+- **`sukrutkrdg/x402-bazaar-mcp` (`bca7ad3` — `.github/workflows/publish-mcp.yml`):**
+  - `src/**`, `package.json`, `server.json` veya `README.md` değiştiğinde otomatik çalışır; sözdizimi/derleme kontrolünden geçtikten sonra mevcut versiyon yayındaysa `package.json`, `server.json`, `manifest.json` ve `src/index.mjs` (`VERSION`) içindeki versiyonu aynı anda `+0.0.1` yükseltir, npm + Official MCP Registry'ye yayınlar ve `[skip ci]` ile `main` dalına geri yazar.
+- **`sukrutkrdg/x402-bazaar-plugins` (`e48acd7` — 5 ayrı `publish-*.yml`):**
+  - Klasör bazlı (`paths:`) tetiklenir (`agentkit/`, `eliza/`, `sdk/`, `langchain/`, `crewai/`). Yalnızca değişen eklentinin test/build adımı çalışır, test geçerse `+0.0.1` patch versiyon yükseltilir, OIDC ile npm veya PyPI'a yayınlanır ve `concurrency` + `git pull --rebase` korumasıyla `master` dalına kaydedilir.
+
+### C. Monorepo Senkronizasyonu, Footer GitHub Düzeltmesi ve Lansman Medyası
+- **PR #268 (`4db0df5`):** `mcp/src/index.mjs` ve `mcp/server.json` dosyaları yayınlanan `0.3.4` güvenlik ve MCP Registry şema limitiyle eşitlendi.
+- **PR #269 (`9f33183`):** Sitenin alt bilgisindeki (`src/components/nav-links.ts`) ana **GitHub** bağlantısı 1.185+ commit'lik ana platform reposuna (`https://github.com/sukrutkrdg/402`) yönlendirildi; yanına **MCP GitHub** (`https://github.com/sukrutkrdg/x402-bazaar-mcp`) ve `/partners` (*Wallet & DEX partners*) bağlantıları eklendi.
+- **X / Twitter Lansman Medyası (Gitignore altında yerel):** `base-app-assets/x-tweet-eth-l1/x402-ethereum-l1-demo.mp4` (22 sn, 1080p 30fps) ve `x402-ethereum-l1-launch.png` (4K PNG) üretildi.
+
+---
+
+## 6. Güncel Canlı Sistem Özeti ve Sıradaki Adımlar (5 Ocak 2027 Öncesi/Sonrası)
+- **Canlı Üretim (`https://402.com.tr`):** Tüm uçlar (`safe-swap`, `eth-safe-swap`, `stock-safe-swap`, `sol-safe-swap`, `/api/credits/ethereum`, `/api/credits/ethereum/order`, `/api/credits/refund`, `/api/onchain/order`, `/accuracy`, `/api/accuracy/proof`, `/partners`, `/api/partner-kit`, `/.well-known/x402`, `/.well-known/farcaster.json`, `/.well-known/agent-registration.json`) %100 aktif ve ~2.000+ CI testi yeşil.
+- **Takip Edilecek Açık Resmi PR'lar:**
+  - `https://github.com/coinbase/agentkit/pull/1661` (`OPEN`, `MERGEABLE` — Coinbase maintainer incelemesi bekleniyor; gereksiz force-push yapılmamalı)
+  - `https://github.com/x402-foundation/x402/pull/3049` (`OPEN` — x402 spesifikasyon PR'ı)
+- **Yaklaşan Kilometre Taşları:**
+  1. **4 Ocak 2027 Pazartesi:** Nikhil Sharma (LCX) kendi yazılı demo akışını gönderecek; okunup canlı okuma sırası teyit edilecek.
+  2. **5 Ocak 2027 Salı 12:30:** LCX canlı görüşmesi — (1) Honeypot `STOP` (imzalanacak işlem yok), (2) Ethereum L1 imzasız ön-sipariş / düz transfer → `x-credit-token`, (3) `eth-safe-swap` / `safe-swap` (`eth_simulateV1` + LCX Liberty DEX rotası) + kullanılmayan ana para iadesi + `/partners` B2B entegrasyon kiti.
+  3. **Trafik Artışında Altyapı Geçişi:** LCX veya başka bir cüzdan partneri canlı trafik bağladığında Upstash Redis ücretsiz katmandan Pay-as-you-go plana ve özel Alchemy/QuickNode Base+Ethereum RPC'ye geçilecek.
 
