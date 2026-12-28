@@ -1,6 +1,6 @@
 {
   "name": "x402-bazaar-mcp",
-  "version": "0.3.2",
+  "version": "0.3.4",
   "mcpName": "io.github.sukrutkrdg/x402-bazaar-mcp",
   "description": "Guarded swaps and pre-trade checks for AI agents across Base, Ethereum, Arbitrum, Optimism, Solana, NEAR and 10 more EVM chains — zero API keys: safe-swap / eth-safe-swap / stock-safe-swap / sol-safe-swap (0x, LCX Liberty DEX, Jupiter, NEAR Intents), token-verdict, Fleet agent spend & trade firewall, wallet & approval audits, Morpho lending health and OFAC screening. 1 free call/day/service; unlimited via prepaid credit token (X402_CREDIT_TOKEN — fundable once on Base, Ethereum USDC/USDT or NEAR) or per-call x402 on Base & Solana.",
   "type": "module",

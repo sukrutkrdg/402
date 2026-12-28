@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "bazaar402"
-version = "0.1.0"
-description = "Python client for x402 Bazaar (402.com.tr): pay-per-call APIs for agents, paid with x402 (USDC on Base) or a prepaid credit token."
+version = "0.2.0"
+description = "Python SDK for x402 Bazaar (402.com.tr): pre-sign token safety, guarded swaps (Base, Ethereum, Arbitrum, Optimism, Solana), Fleet agent spend firewall, and 250+ x402 / prepaid-credit APIs."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"

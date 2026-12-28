@@ -32,6 +32,7 @@ import { isRefundable, withBaseReceipt } from "@/lib/envelope";
 import { refusalView } from "@/lib/preview";
 import { recordSettlement } from "@/lib/settlement-log";
 import { onchainRedeemMessage } from "@/lib/onchain-proof";
+import { consumeOnchainOrder, lookupAndVerifyOnchainOrder, type OnchainServiceOrder } from "@/lib/onchain-order";
 import { hasAuthorizationUsed, touchesPermit2Settlement } from "@/lib/settlement-guards";
 
 export const dynamic = "force-dynamic";
@@ -84,6 +85,19 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
   const txHash = (url.searchParams.get("txHash") || "").trim().toLowerCase();
   if (!/^0x[0-9a-f]{64}$/.test(txHash)) {
     return NextResponse.json({ error: "Provide the on-chain payment txHash (?txHash=0x…)." }, { status: 400 });
+  }
+
+  // Optional signature-free pre-order verification BEFORE touching onchain:tx:<txHash>,
+  // so invalid order probes can never hold the txHash lock.
+  const orderIdRaw = (req.headers.get("x-order-id") || url.searchParams.get("orderId") || "").trim();
+  const orderSecretRaw = (req.headers.get("x-order-secret") || url.searchParams.get("orderSecret") || "").trim();
+  let viaOrder: OnchainServiceOrder | null = null;
+  if (orderIdRaw || orderSecretRaw) {
+    const check = await lookupAndVerifyOnchainOrder(orderIdRaw, orderSecretRaw, service.id);
+    if (!check.ok) {
+      return NextResponse.json({ error: check.error }, { status: check.status });
+    }
+    viaOrder = check.order;
   }
 
   // One report per settlement tx. Reserve the hash ATOMICALLY (SET NX) so N
@@ -215,31 +229,56 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
       );
     }
 
-    // Only the wallet that paid may redeem: the hash is public, the signature is not.
-    // Checked against the Transfer's sender (EOA, or a smart wallet via ERC-1271/6492).
-    const sig = (req.headers.get("x-payer-signature") || url.searchParams.get("sig") || "").trim();
-    let signedByPayer = false;
-    if (/^0x[0-9a-fA-F]{130,}$/.test(sig) && /^0x[0-9a-f]{40}$/.test(payer)) {
-      try {
-        signedByPayer = await client.verifyMessage({
-          address: payer as `0x${string}`,
-          message: onchainRedeemMessage(txHash),
-          signature: sig as `0x${string}`,
-        });
-      } catch {
-        signedByPayer = false;
+    if (viaOrder) {
+      if (payer.toLowerCase() !== viaOrder.sender.toLowerCase()) {
+        await kvDel(usedKey);
+        return NextResponse.json(
+          {
+            error: `Order ${viaOrder.orderId} is locked to sender ${viaOrder.sender}, but this transfer came from ${payer}. The payment was NOT consumed.`,
+            expectedSender: viaOrder.sender,
+            actualPayer: payer,
+          },
+          { status: 401 },
+        );
       }
-    }
-    if (!signedByPayer) {
-      await kvDel(usedKey); // not consumed: the real payer can still redeem it
-      return NextResponse.json(
-        {
-          error: "Sign the redemption with the wallet that paid: personal_sign of the message below, sent as the x-payer-signature header (or ?sig=). The payment was NOT consumed.",
-          message: onchainRedeemMessage(txHash),
-          payer,
-        },
-        { status: 401 },
-      );
+      if (paidMicro !== BigInt(viaOrder.exactMicro)) {
+        await kvDel(usedKey);
+        return NextResponse.json(
+          {
+            error: `Order ${viaOrder.orderId} expected an exact Base USDC transfer of ${viaOrder.amountFormatted} (${viaOrder.exactMicro} base units), but got ${paidMicro.toString()} base units. Redeem with x-payer-signature instead (not consumed).`,
+            expectedBaseUnits: viaOrder.exactMicro,
+            actualBaseUnits: paidMicro.toString(),
+          },
+          { status: 402 },
+        );
+      }
+    } else {
+      // Only the wallet that paid may redeem: the hash is public, the signature is not.
+      // Checked against the Transfer's sender (EOA, or a smart wallet via ERC-1271/6492).
+      const sig = (req.headers.get("x-payer-signature") || url.searchParams.get("sig") || "").trim();
+      let signedByPayer = false;
+      if (/^0x[0-9a-fA-F]{130,}$/.test(sig) && /^0x[0-9a-f]{40}$/.test(payer)) {
+        try {
+          signedByPayer = await client.verifyMessage({
+            address: payer as `0x${string}`,
+            message: onchainRedeemMessage(txHash),
+            signature: sig as `0x${string}`,
+          });
+        } catch {
+          signedByPayer = false;
+        }
+      }
+      if (!signedByPayer) {
+        await kvDel(usedKey); // not consumed: the real payer can still redeem it
+        return NextResponse.json(
+          {
+            error: "Sign the redemption with the wallet that paid: personal_sign of the message below, sent as the x-payer-signature header (or ?sig=) — or pre-register a signature-free order at POST /api/onchain/order before sending. The payment was NOT consumed.",
+            message: onchainRedeemMessage(txHash),
+            payer,
+          },
+          { status: 401 },
+        );
+      }
     }
 
     // Payment verified → run the same handler the x402/credit paths run.
@@ -272,6 +311,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
     // Retried once: if it never lands, the 180 s hold lapses and the hash could be redeemed again.
     const spent = () => kvSetChecked(usedKey, "1", USED_SEC).then((r) => r.ok).catch(() => false);
     if (!(await spent()) && !(await spent())) console.error(`[onchain] ${txHash}: delivered but the 30-day spent mark was not written`);
+    if (viaOrder) await consumeOnchainOrder(viaOrder);
     await saveSample(service.id, data);
     await recordSettlement({
       at: new Date().toISOString(),

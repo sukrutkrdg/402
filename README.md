@@ -1,15 +1,19 @@
-# x402 Bazaar — Guarded swaps & token checks for AI agents on Base, Solana, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood & NEAR
+# x402 Bazaar — Pre-Sign Swap Guard, B20/Equity Safety & Spend Firewall for AI Agents on Base (+ 15 Chains)
 
 [![Open Source: MIT](https://img.shields.io/badge/open%20source-MIT-0052FF)](LICENSE)
 [![Built on Base](https://img.shields.io/badge/built%20on-Base-0052FF)](https://base.org)
 [![x402](https://img.shields.io/badge/x402-pay--per--call-0052FF)](https://docs.cdp.coinbase.com/x402)
-[![Live APIs: 256](https://img.shields.io/badge/live%20APIs-256-0052FF)](https://402.com.tr/api/catalog)
-[![Status: live](https://img.shields.io/badge/status-live%20on%20mainnet-brightgreen)](https://402.com.tr)
+[![ERC-8021](https://img.shields.io/badge/ERC--8021-Builder%20Codes-0052FF)](https://402.com.tr/dashboard)
+[![Track Record](https://img.shields.io/badge/Ed25519-verdict%20accuracy-brightgreen)](https://402.com.tr/accuracy)
 
-**Guarded swaps for AI agents.** `safe-swap` (Base + 13 more EVM chains, Robinhood Chain included), `sol-safe-swap`, `stock-safe-swap` (tokenized stocks & ETFs, pay USDC or ETH), `stable-swap` (stablecoin ↔ stablecoin or USD ↔ EUR, both pegs checked) and `near-swap` (cross-chain) return a ready-to-sign transaction only after the token **and** the route pass checks — known router, exact amount, payout to the agent's own wallet; a refused swap is not charged. Try it in the browser at [402.com.tr/swap](https://402.com.tr/swap).
+**Non-custodial pre-signature security & guarded execution for autonomous AI wallets.** Before an agent wallet on **Base** (or Ethereum, Arbitrum, Optimism, Solana, and 11 more chains) signs a trade, **x402 Bazaar** checks the token, enforces caller/fleet policy, runs a **stateful `eth_simulateV1` EVM bundle simulation** (`[approve → swap → post-buy transfer probe]`), and decodes the router calldata (**0x AllowanceHolder**, **LCX Liberty DEX**, **LiFi**, **Jupiter**):
 
-Around it, a **live pay-per-call API marketplace** led by **token-verdict** — one call → SAFE / CAUTION / AVOID for any **Base, Solana, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain or Robinhood Chain** token, plus **Robinhood Chain** tokenized-stock authenticity (bytecode match + Robinhood's official Stock Token API). Settles in USDC on **Base or Solana** over x402; NEAR agents pay from **NEAR** via credits — [402.com.tr](https://402.com.tr) · [402.com.tr/near](https://402.com.tr/near).
-Open source (MIT) — every settlement is verifiable on-chain, no DB and no trust required (decode the Builder Codes yourself at [`/dashboard`](https://402.com.tr/dashboard)).
+- **`GO`** returns a verified unsigned transaction + an atomic **EIP-5792 `wallet_sendCalls` Smart Wallet batch** (`erc5792Batch`, carrying **ERC-8021 Builder Code `bc_pa0gqlv1`**) + an **Ed25519-signed decision receipt** ([`/.well-known/402-signing-key.json`](https://402.com.tr/.well-known/402-signing-key.json)).
+- **`STOP`** names the exact failed rule with `transaction: null` — nothing to sign, $0 lost, and degraded upstream reads are automatically refunded.
+- **Fleet Spend & Trade Firewall (`/fleet`):** Fund once (via Base x402, signature-free Ethereum mainnet USDC/USDT pre-orders at [`/credits/ethereum`](https://402.com.tr/credits/ethereum), or NEAR), issue per-agent child tokens with atomic UTC daily/hourly spend caps and immutable `swapPolicy` rules, and refund unused paid principal on-chain to the original paying `0x…` wallet ([`/api/credits/refund`](https://402.com.tr/api/credits/refund)).
+- **Public Ed25519-Signed Track Record (`/accuracy`):** Every paid verdict and autonomous Base Token Scout launch capture is cryptographically timestamped at `t0` and re-measured 12h, 1d, 7d, and 30d later in public — [402.com.tr/accuracy](https://402.com.tr/accuracy) · [B2B Wallet Partner Kit](https://402.com.tr/partners).
+
+Install via **MCP** ([`npx -y x402-bazaar-mcp`](https://www.npmjs.com/package/x402-bazaar-mcp)), **Coinbase AgentKit** ([`x402-bazaar-agentkit`](https://www.npmjs.com/package/x402-bazaar-agentkit) / [`coinbase/agentkit#1661`](https://github.com/coinbase/agentkit/pull/1661)), **Python SDK** (`sdk/python`), **LangChain**, **ElizaOS**, or plain HTTP over **x402**.
 284 public services ([live catalogue](https://402.com.tr/api/catalog) is the source of truth) — token safety,
 a 30-tool B20 protection suite incl. real-time seizure alerts and cover for all of Coinbase's
 tokenized equities, Cobalt coverage (validity/conditional swaps, composite policies, scheduled

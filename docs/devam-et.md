@@ -86,10 +86,17 @@ Bu doküman, 27 Aralık 2026 akşamı **LCX (Nikhil Sharma) 5 Ocak 2027 Salı 12
 
 ---
 
-## 4. Sonraki Aşamada (Claude Code ile) Devam Edilebilecek İşler
-1. **5 Ocak LCX Görüşmesi Sonrası Trafik Hazırlığı:**
-   - Ortaklık netleştiğinde Upstash Free Tier (500K komut/ay) → sabit/ücretli Redis (`REDIS_URL` veya Upstash Pay-as-you-go) ve ücretli `ETHEREUM_RPC_URL` / `BASE_RPC_URL` geçişi.
-   - Vercel env üzerinde `BASE_SWAP_FEE_BPS` (örn. `10`–`20` bps) aktif edilerek swap hacminden doğrudan komisyon geliri başlatılması.
-2. **`docs/followups.md` Uzun Vadeli Refactor'ları (Acelesiz, Kademeli):**
-   - `x402/[service]/route.ts`, `onchain/[service]/route.ts`, `workflows/run` ve `mcp` için ortak `executeService()` katmanı.
-   - `npm publish` ile güncellenen `mcp/` (`x402-bazaar-mcp@0.3.2`) paketinin npm'e basılması.
+## 4. 28 Aralık 2026 Tamamlanan Mimari, Simülasyon, Base Görünürlük ve Ölçek Paketi (#267)
+1. **Gerçek EVM Stateful Bundle Simülasyonu (`eth_simulateV1`) & ERC-5792 Smart Wallet Atomik Batch (`src/lib/evm-bundle-sim.ts`, `src/lib/safe-swap.ts`, `src/lib/sellability.ts`, `src/lib/base-swap.ts`):**
+   - `safe-swap` (Base, Ethereum, Arbitrum ve destekleyen tüm EVM RPC'lerinde) artık kullanıcı `approve` işlemini henüz zincire göndermeden bile tek bir `eth_simulateV1` bloğunda `[resetApprove(0)?, approve, swap, postBuyTransferProbe]` adımlarını canlı zincir durumunda ardışık simüle ediyor: swap revert ediyorsa, alıcıya `minOut` altında token geçiyorsa (gizli alım vergisi) veya alınan token aynı blokta dışarı transfer edilemiyorsa / >%50 vergi kesiyorsa (sıfırıncı dakika buyer-lock honeypot) `decision: "STOP"` ve `transaction: null` döndürür.
+   - Tüm `safe-swap` `GO` yanıtlarına Base Smart Wallet / EIP-5792 / EIP-7702 uyumlu atomik `erc5792Batch` (`wallet_sendCalls` `v2.0.0`, `atomicRequired: true` ve `capabilities.dataSuffix` ile ERC-8021 `bc_pa0gqlv1` Builder Code atıfı + Base `paymasterService` yeteneği) ve tüm EVM zincirlerinde hazır `needsApproval.approveTransaction` eklendi.
+   - `sellability.ts` artık `ALCHEMY_API_KEY` olmadığında veya hata verdiğinde Base RPC `eth_simulateV1` üzerinden canlı transfer simülasyonuna otomatik düşüyor.
+2. **Base Görünürlük & Canlı Base Rug Kanıt Sistemi (`/.well-known/farcaster.json`, `/api/mcp`, `token-scout` → `verdict-ledger`, `/accuracy` & `GET /api/accuracy`):**
+   - `farcaster-manifest` (`/.well-known/farcaster.json`) genel "API marketplace" yerine doğrudan *"Guard agent swaps on Base"* konumlandırmasına geçirildi; `/api/mcp` `initialize` metni `safe_swap`, `eth_safe_swap`, `stock_safe_swap`, Ethereum kredileri, Fleet ve iade akışıyla güncellendi.
+   - 4 saatte bir yeni Base token'larını tarayan `token-scout` artık yakaladığı `AVOID` / `CAUTION` / `SAFE` kararlarını `t0` fiyat/likidite görüntüsüyle doğrudan `verdict-ledger`'a (`source: "scout"`) kaydediyor. `/accuracy` sayfasına ve yeni makine-okunur `GET /api/accuracy` ucuna, `t0`'da `AVOID` denilip sonrasında çöken token'ları tek tıkla paylaşılabilir imzalı PNG `Verdict Card` linkleriyle listeleyen **"Caught before collapse"** vitrini eklendi.
+3. **AgentKit, ElizaOS, LangChain, MCP (`0.3.4`) & Python SDK (`0.2.0`) Senkronizasyonu + `coinbase/agentkit` Upstream PR Kiti:**
+   - `integrations/agentkit` (`0.2.0`) ve `integrations/elizaos` içindeki tüm UTF-8 karakter bozulmaları temizlendi, `KNOWN_SWAP_TARGETS` içine **LCX Liberty DEX** kontratları eklendi (önceden yalnızca 0x kabul ediliyordu), `base-swap` yerine tam korumalı `safe-swap` (ve `eth-safe-swap` L1 USDT `approve(0)` desteği) bağlandı ve resmi `github.com/coinbase/agentkit` reposuna doğrudan PR açmak için `integrations/agentkit/COINBASE_UPSTREAM_PR.md` hazırlandı.
+   - `integrations/langchain` içine `createTokenVerdictTool`, `createSafeSwapTool`, `createX402BazaarToolkit`; `sdk/python` (`bazaar402@0.2.0`) içine `token_verdict()`, `safe_swap()`, `create_ethereum_credit_order()`, `claim_ethereum_credits()`, `refund_credits()` eklendi; `mcp/` (`package.json`, `server.json`, `src/index.mjs`) `0.3.4`'e eşitlendi.
+4. **Base `/api/onchain` İmzasız Ön-Sipariş & Burst Trafik Dayanıklılığı (`POST /api/onchain/order`, `src/lib/onchain-order.ts`, `src/lib/upstream-cache.ts`):**
+   - `docs/followups.md` Madde 3 ve `personal_sign` kısıtlı Base AI cüzdanları için `POST /api/onchain/order` eklendi; `/api/onchain/[service]` üzerinde geçersiz `orderSecret` denemeleri `onchain:tx:<hash>` kilidine dokunmadan `401` ile reddediliyor.
+   - `upstream-cache.ts` içine tüm upstream'leri kapsayan **single-flight request coalescing** (aynı anda gelen 50 özdeş sorgunun tek HTTP isteğini paylaşması) ve `429` devre kesici / kısa süreli doğrulanmış önbellek koruması eklendi.

@@ -11,7 +11,9 @@
  */
 
 import "server-only";
-import { getAddress } from "viem";
+import { createPublicClient, decodeEventLog, getAddress, parseAbiItem, type Hex } from "viem";
+import { base } from "viem/chains";
+import { baseTransport } from "./base-transport";
 import { tokenRisk } from "./onchain";
 import { holderDistribution } from "./holders";
 import { exitLiquidity } from "./liquidity";
@@ -36,13 +38,68 @@ function transferCalldata(to: string, amountWei = 1000n): string {
   return `0xa9059cbb${toPad}${amtPad}`;
 }
 
+const TRANSFER_EV = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
+
+async function simulateTransferViaRpc(
+  token: string,
+  holder: string,
+): Promise<{ ran: boolean; transferReverts?: boolean; taxedOnTransfer?: boolean; note: string }> {
+  if (process.env.NODE_ENV === "test" && process.env.ENABLE_BUNDLE_SIM_IN_TESTS !== "true") {
+    return { ran: false, note: "Alchemy not configured — transfer simulation skipped." };
+  }
+  try {
+    const recipient = "0x000000000000000000000000000000000000dEaD";
+    const client = createPublicClient({ chain: base, transport: baseTransport(8000) });
+    const blocks = (await client.request({
+      method: "eth_simulateV1" as never,
+      params: [
+        {
+          blockStateCalls: [{ calls: [{ from: holder, to: token, value: "0x0", data: transferCalldata(recipient) }] }],
+          validation: false,
+          traceTransfers: true,
+        },
+        "latest",
+      ] as never,
+    })) as Array<{ calls?: Array<{ status?: string; error?: { message?: string } | string; logs?: Array<{ address?: string; topics?: string[]; data?: string }> }> }>;
+    const callRes = blocks?.[0]?.calls?.[0];
+    if (!callRes) return { ran: false, note: "eth_simulateV1 returned empty result" };
+    if (callRes.status === "0x0" || callRes.error) {
+      const err = typeof callRes.error === "string" ? callRes.error : callRes.error?.message || "execution reverted";
+      return { ran: true, transferReverts: true, note: `Transfer reverts in eth_simulateV1: ${err}` };
+    }
+    let received = 0n;
+    let sawTransfer = false;
+    for (const log of callRes.logs ?? []) {
+      if ((log.address || "").toLowerCase() !== token.toLowerCase() || !log.topics || !log.data) continue;
+      try {
+        const ev = decodeEventLog({ abi: [TRANSFER_EV], data: log.data as Hex, topics: log.topics as [Hex, ...Hex[]] });
+        if (ev.eventName === "Transfer" && String(ev.args.to).toLowerCase() === recipient.toLowerCase()) {
+          received += ev.args.value;
+          sawTransfer = true;
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    const taxed = sawTransfer ? received < 1000n : false;
+    return {
+      ran: true,
+      transferReverts: false,
+      taxedOnTransfer: taxed,
+      note: taxed ? "Transfer succeeds via eth_simulateV1 but is taxed (recipient got less)." : "Transfer succeeds cleanly in eth_simulateV1.",
+    };
+  } catch (e) {
+    return { ran: false, note: `RPC eth_simulateV1 unavailable: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
+
 // Best-effort live transfer simulation from a real holder. Returns a small verdict.
 async function simulateTransfer(
   token: string,
   holder: string,
 ): Promise<{ ran: boolean; transferReverts?: boolean; taxedOnTransfer?: boolean; note: string }> {
   const k = process.env.ALCHEMY_API_KEY?.trim();
-  if (!k) return { ran: false, note: "Alchemy not configured — transfer simulation skipped." };
+  if (!k) return simulateTransferViaRpc(token, holder);
   try {
     const recipient = "0x000000000000000000000000000000000000dEaD";
     const tx = { from: holder, to: token, value: "0x0", data: transferCalldata(recipient) };
@@ -52,7 +109,7 @@ async function simulateTransfer(
       body: JSON.stringify({ id: 1, jsonrpc: "2.0", method: "alchemy_simulateAssetChanges", params: [tx] }),
       signal: AbortSignal.timeout(10000),
     });
-    if (!res.ok) return { ran: false, note: `Simulation upstream ${res.status}` };
+    if (!res.ok) return simulateTransferViaRpc(token, holder);
     const j = (await res.json()) as {
       result?: { changes?: Array<{ to?: string; from?: string; rawAmount?: string }>; error?: { message?: string } | string };
       error?: { message?: string };

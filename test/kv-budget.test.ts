@@ -47,6 +47,8 @@ describe("kv budget", () => {
     expect(refuseCommand(["SET", "ethcredit:tx:0xabc", "1", "NX", "EX", 180])).toBe(false);
     expect(refuseCommand(["SET", "ethcredit:order:abc123", "{}"])).toBe(false);
     expect(refuseCommand(["SET", "ethcredit:utag:0x1111:5001234", "1", "NX", "EX", 86400])).toBe(false);
+    expect(refuseCommand(["SET", "onchain:order:abc123", "{}"])).toBe(false);
+    expect(refuseCommand(["SET", "onchain:utag:0x1111:30123", "1", "NX", "EX", 3600])).toBe(false);
     expect(refuseCommand(["SET", "credit:refund:crf_123", "{}"])).toBe(false);
     expect(refuseCommand(["LPUSH", "credits:refunds:pending", "crf_123"])).toBe(false);
     expect(refuseCommand(["PING"])).toBe(false);

@@ -142,16 +142,15 @@ export function screenHero() {
           </div>
         </div>
       </div>
-      <div style={{ display: "flex", fontSize: 100, fontWeight: 800, lineHeight: 1.07 }}>
-        Pay-per-call APIs, paid in USDC on Base.
+      <div style={{ display: "flex", fontSize: 94, fontWeight: 800, lineHeight: 1.07 }}>
+        Guard every agent swap on Base before signing.
       </div>
-      <div style={{ display: "flex", fontSize: 46, color: "#aab4c5", marginTop: 36, lineHeight: 1.32 }}>
-        Call an API, pay a tiny micro-payment over x402, get your result instantly — no keys, no
-        subscriptions.
+      <div style={{ display: "flex", fontSize: 44, color: "#aab4c5", marginTop: 36, lineHeight: 1.32 }}>
+        Pre-sign honeypot &amp; B20 checks, live EVM bundle simulation, decoded 0x + LCX calldata, and Fleet spend caps over x402.
       </div>
       <div style={{ display: "flex", flexGrow: 1 }} />
       <div style={{ display: "flex" }}>
-        {["x402 protocol", "USDC on Base", "Builder Codes"].map((t) => (
+        {["safe-swap", "ERC-5792 batch", "ERC-8021 Builder Codes"].map((t) => (
           <div
             key={t}
             style={{
@@ -173,26 +172,26 @@ export function screenHero() {
   );
 }
 
-/** Screen 2 — marketplace. */
+/** Screen 2 — flagship guards. */
 export function screenMarket() {
   const items = [
-    { tag: "Markets", name: "Market Snapshot", price: "$0.001", desc: "Live-style price board for top crypto assets.", c: "#0052ff" },
-    { tag: "Data", name: "Weather Oracle", price: "$0.001", desc: "Current conditions for any city.", c: "#16a34a" },
-    { tag: "Utility", name: "Secure Token", price: "$0.002", desc: "Cryptographically strong random IDs.", c: "#a855f7" },
-    { tag: "Fun", name: "Alpha Quote", price: "$0.001", desc: "One sharp line of market wisdom.", c: "#f59e0b" },
+    { tag: "Swap", name: "safe-swap", price: "$0.04", desc: "Check token + simulate bundle + verify 0x / LCX calldata.", c: "#0052ff" },
+    { tag: "Safety", name: "token-verdict", price: "$0.03", desc: "SAFE / CAUTION / AVOID + Ed25519 signed decision receipt.", c: "#16a34a" },
+    { tag: "Equities", name: "stock-safe-swap", price: "$0.05", desc: "Coinbase B20 tokenized stocks & Chainlink/NAV band guard.", c: "#a855f7" },
+    { tag: "B20", name: "b20-safety", price: "$0.02", desc: "Base native precompile freeze, burnBlocked & Cobalt seize check.", c: "#f59e0b" },
   ];
   return (
     <div style={SCREEN_BG}>
       {brandRow()}
       <div style={{ display: "flex", flexGrow: 1 }} />
       <div style={{ display: "flex", fontSize: 30, fontWeight: 700, letterSpacing: 6, color: "#7e8aa0", marginTop: 20 }}>
-        MARKETPLACE
+        PRE-SIGN WALLET GUARD
       </div>
       <div style={{ display: "flex", fontSize: 84, fontWeight: 800, lineHeight: 1.08, marginTop: 14 }}>
-        Real, paid API endpoints.
+        GO with verified tx, or STOP.
       </div>
       <div style={{ display: "flex", fontSize: 42, color: "#aab4c5", marginTop: 22 }}>
-        Each call settles a USDC payment on Base.
+        Non-custodial: funds never leave your agent wallet.
       </div>
       <div style={{ display: "flex", flexDirection: "column", marginTop: 56 }}>
         {items.map((it) => (
@@ -494,18 +493,18 @@ export function thumbArt() {
         >
           402
         </div>
-        <div style={{ display: "flex", fontSize: 28, fontWeight: 600, color: "#7e8aa0", letterSpacing: 4 }}>
-          BASE · NEAR
+        <div style={{ display: "flex", fontSize: 26, fontWeight: 600, color: "#7e8aa0", letterSpacing: 4 }}>
+          BASE · ETHEREUM · ARBITRUM · SOLANA
         </div>
       </div>
 
-      <div style={{ display: "flex", fontSize: 86, fontWeight: 800, lineHeight: 1.05 }}>x402 Bazaar</div>
-      <div style={{ display: "flex", fontSize: 38, color: "#aab4c5", marginTop: 20 }}>
-        Pay-per-call APIs for agents on Base, NEAR &amp; Solana.
+      <div style={{ display: "flex", fontSize: 82, fontWeight: 800, lineHeight: 1.05 }}>x402 Bazaar</div>
+      <div style={{ display: "flex", fontSize: 36, color: "#aab4c5", marginTop: 20 }}>
+        Pre-Sign Swap Guard &amp; Spend Firewall for Base AI Agents.
       </div>
 
       <div style={{ display: "flex", marginTop: 42 }}>
-        {["USDC micro-payments", "x402 protocol", "ERC-8021 attribution"].map((t) => (
+        {["safe-swap (0x + LCX)", "B20 & Stock Guard", "ERC-8021 Builder Codes"].map((t) => (
           <div
             key={t}
             style={{

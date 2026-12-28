@@ -84,5 +84,68 @@ describe("verdict ledger", () => {
     expect(safe.unmeasurable).toBe(1);
     expect(safe.horizons["1d"]).toMatchObject({ measured: 1, collapsed: 0 });
     expect(safe.horizons["1d"].medianPriceChangePct).toBeCloseTo(10);
+    expect(s.caughtRugs).toHaveLength(1);
+    expect(s.caughtRugs?.[0]).toMatchObject({
+      id: "a1",
+      chain: "base",
+      address: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1",
+      horizon: "1d",
+      priceChangePct: -100,
+      proofUrl: "/api/accuracy/proof?id=a1",
+    });
+    expect(s.caughtRugs?.[0].cardUrl).toContain("/brand/verdict?");
+  });
+
+  it("surfaces 12h early Base rug collapses and signs t0 verdict proofs with Ed25519", async () => {
+    const crypto = await import("node:crypto");
+    const prev = process.env.RESPONSE_SIGNING_KEY;
+    process.env.RESPONSE_SIGNING_KEY = "11".repeat(32);
+    try {
+      const { signVerdictProof } = await import("@/lib/response-signature");
+      const proof = signVerdictProof({
+        chain: "base",
+        address: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa9",
+        verdict: "AVOID",
+        at: "2026-12-28T08:00:00.000Z",
+        priceUsd: 0.05,
+        liquidityUsd: 24000,
+      });
+      expect(proof).not.toBeNull();
+      // Cryptographically verify the Ed25519 signature against the public key
+      const spkiPrefix = Buffer.from("302a300506032b6570032100", "hex");
+      const pubKey = crypto.createPublicKey({
+        key: Buffer.concat([spkiPrefix, Buffer.from(proof!.pubkey, "base64")]),
+        format: "der",
+        type: "spki",
+      });
+      const verified = crypto.verify(
+        null,
+        Buffer.from(proof!.msgB64, "base64"),
+        pubKey,
+        Buffer.from(proof!.sig, "base64"),
+      );
+      expect(verified).toBe(true);
+
+      const entry = e({
+        id: "fastRug",
+        address: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa9",
+        source: "scout",
+        symbol: "RUGX",
+        proof,
+      });
+      const out = new Map<string, Outcome>([[__test.outcomeKey("fastRug", "12h"), { at: "2026-12-28T20:15:00.000Z", snap: { priceUsd: 0.01, liquidityUsd: 400 } }]]);
+      const s = summarize([entry], out, new Date("2026-12-28T20:20:00.000Z"));
+      expect(s.scoutTokens).toBe(1);
+      expect(s.caughtRugs?.[0]).toMatchObject({
+        id: "fastRug",
+        symbol: "RUGX",
+        source: "scout",
+        horizon: "12h",
+        ed25519Signed: true,
+      });
+    } finally {
+      if (prev === undefined) delete process.env.RESPONSE_SIGNING_KEY;
+      else process.env.RESPONSE_SIGNING_KEY = prev;
+    }
   });
 });

@@ -356,6 +356,18 @@ export async function swapOn(chain: SwapChain, params: Record<string, string>) {
       ? {
           token: sell.address,
           spender: allowance.spender,
+          approveTransaction: {
+            chainId: chain.id,
+            from: taker,
+            to: sell.address,
+            // Attach our ERC-8021 Builder Code on Base approvals too so Base's Builder Leaderboard
+            // attributes both the approval and the swap; keep L1 (chainId 1) strict 68-byte ABI calldata.
+            data:
+              chain.id === 8453
+                ? withBuilderCode(encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [allowance.spender as Address, sellAmount] }))
+                : encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [allowance.spender as Address, sellAmount] }),
+            value: "0",
+          },
           ...(resetToZeroFirst && usdtExistingAllowance !== null
             ? {
                 currentAllowance: usdtExistingAllowance.toString(),
@@ -365,13 +377,6 @@ export async function swapOn(chain: SwapChain, params: Record<string, string>) {
                   from: taker,
                   to: sell.address,
                   data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [allowance.spender as Address, 0n] }),
-                  value: "0",
-                },
-                approveTransaction: {
-                  chainId: chain.id,
-                  from: taker,
-                  to: sell.address,
-                  data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [allowance.spender as Address, sellAmount] }),
                   value: "0",
                 },
               }

@@ -24,6 +24,7 @@ import { lcxCalldataProblem, slippageFloor } from "./base-swap-lcx";
 import { tokenVerdict } from "./token-verdict";
 import { dexUsdPrices, priceImpactCheck } from "./market-price-check";
 import { assertNoStockToken } from "./stock-token-guard";
+import { buildErc5792Batch, simulateSwapBundle } from "./evm-bundle-sim";
 
 /** Private-mempool RPCs on Ethereum L1 so agent swaps are not sandwiched in the public mempool. */
 export const ETH_PRIVATE_BROADCAST_RPCS = [
@@ -638,6 +639,32 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
     };
   }
 
+  // 4. Stateful EVM bundle simulation (eth_simulateV1: [resetApprove?, approve?, swap, postBuyTransferProbe?]).
+  // Runs against live chain state when supported by the chain's RPC; degrades cleanly when unsupported.
+  const bundleSim = await simulateSwapBundle({
+    client: chain.client,
+    quote,
+    taker,
+    buyMajor: Boolean(buyMajor),
+  });
+  if (bundleSim.ran) {
+    const simRule = "live EVM bundle simulation (approve → swap → transfer probe)";
+    checks.push({ rule: simRule, ok: bundleSim.ok, detail: bundleSim.detail });
+    if (!bundleSim.ok) {
+      return {
+        decision: "STOP" as const,
+        reason: `${simRule}: ${bundleSim.detail}`,
+        ...base,
+        checks,
+        bundleSimulation: bundleSim,
+        transaction: null,
+        checkedAt: new Date().toISOString(),
+      };
+    }
+  }
+
+  const erc5792Batch = buildErc5792Batch(quote, taker);
+
   const mevProtection =
     chain.id === 1
       ? {
@@ -657,9 +684,11 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
     checks,
     quote,
     transaction: quote.transaction,
+    erc5792Batch,
+    ...(bundleSim.ran ? { bundleSimulation: bundleSim } : {}),
     ...(mevProtection ? { mevProtection } : {}),
     next: quote.needsApproval
-      ? "Send the approval first (approve the spender for exactly sell.amountBaseUnits), then call safe-swap again for a fresh transaction."
+      ? "Smart wallets (ERC-5792 wallet_sendCalls): send `erc5792Batch` to execute approval + swap atomically in one step. EOAs: send `quote.needsApproval.approveTransaction` first, then call safe-swap again for a fresh transaction."
       : chain.id === 1
         ? `Send \`transaction\` from the taker on Ethereum within about a minute — prefer a private RPC (${ETH_PRIVATE_BROADCAST_RPCS[0]}) to prevent public-mempool sandwiching.`
         : `Send \`transaction\` from the taker on ${chain.name} within about a minute.`,

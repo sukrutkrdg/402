@@ -39,7 +39,7 @@ const ESSENTIAL = [
   "fleet:",
   "x402:auth:",
   "near:order:",
-  "onchain:tx:",
+  "onchain:",
   "ethcredit:",
   "coupon:",
   "pm:",
