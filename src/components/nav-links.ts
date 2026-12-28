@@ -71,6 +71,7 @@ export const FOOTER_LINKS = [
     title: "Agents & developers",
     links: [
       { href: "/agents", label: "MCP & integrations" },
+      { href: "/partners", label: "Wallet & DEX partners" },
       { href: "/playground", label: "Playground" },
       { href: "/terminal", label: "Terminal" },
       { href: "/workflows", label: "Workflows" },
@@ -96,7 +97,8 @@ export const FOOTER_LINKS = [
       { href: "/terms", label: "Terms" },
       { href: "/privacy", label: "Privacy" },
       { href: "/brand", label: "Brand assets" },
-      { href: "https://github.com/sukrutkrdg/x402-bazaar-mcp", label: "GitHub", external: true },
+      { href: "https://github.com/sukrutkrdg/402", label: "GitHub", external: true },
+      { href: "https://github.com/sukrutkrdg/x402-bazaar-mcp", label: "MCP GitHub", external: true },
       { href: "https://x.com/sukrutkrdg", label: "X @sukrutkrdg", external: true },
     ],
   },
