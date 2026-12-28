@@ -18,6 +18,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     // with the block numbers to check it.
     { url: `${site}/stocks/first-corporate-action`, lastModified: now, priority: 0.9 },
     { url: `${site}/credits`, lastModified: now, priority: 0.8 },
+    { url: `${site}/credits/ethereum`, lastModified: now, priority: 0.8 },
+    { url: `${site}/partners`, lastModified: now, priority: 0.8 },
     { url: `${site}/dashboard`, lastModified: now, priority: 0.5 },
     { url: `${site}/app`, lastModified: now, priority: 0.8 },
     { url: `${site}/scout`, lastModified: now, priority: 0.6 },

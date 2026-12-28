@@ -31,6 +31,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/credits", label: "Prepaid credits" },
       { href: "/fleet", label: "Fleet spend limits" },
       { href: "/workflows", label: "Workflows" },
+      { href: "/partners", label: "Wallet & DEX partners" },
     ],
   },
   {
