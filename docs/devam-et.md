@@ -124,10 +124,14 @@ Bu doküman, 27–28 Aralık 2026 tarihlerinde **LCX (Nikhil Sharma) 5 Ocak 2027
 - **`sukrutkrdg/x402-bazaar-plugins` (`e48acd7` — 5 ayrı `publish-*.yml`):**
   - Klasör bazlı (`paths:`) tetiklenir (`agentkit/`, `eliza/`, `sdk/`, `langchain/`, `crewai/`). Yalnızca değişen eklentinin test/build adımı çalışır, test geçerse `+0.0.1` patch versiyon yükseltilir, OIDC ile npm veya PyPI'a yayınlanır ve `concurrency` + `git pull --rebase` korumasıyla `master` dalına kaydedilir.
 
-### C. Monorepo Senkronizasyonu, Footer GitHub Düzeltmesi ve Lansman Medyası
+### C. Monorepo Senkronizasyonu, Footer GitHub Düzeltmesi, Üst Menü `/partners` ve Canlı Lansman Medyası
 - **PR #268 (`4db0df5`):** `mcp/src/index.mjs` ve `mcp/server.json` dosyaları yayınlanan `0.3.4` güvenlik ve MCP Registry şema limitiyle eşitlendi.
 - **PR #269 (`9f33183`):** Sitenin alt bilgisindeki (`src/components/nav-links.ts`) ana **GitHub** bağlantısı 1.185+ commit'lik ana platform reposuna (`https://github.com/sukrutkrdg/402`) yönlendirildi; yanına **MCP GitHub** (`https://github.com/sukrutkrdg/x402-bazaar-mcp`) ve `/partners` (*Wallet & DEX partners*) bağlantıları eklendi.
-- **X / Twitter Lansman Medyası (Gitignore altında yerel):** `base-app-assets/x-tweet-eth-l1/x402-ethereum-l1-demo.mp4` (22 sn, 1080p 30fps) ve `x402-ethereum-l1-launch.png` (4K PNG) üretildi.
+- **PR #270 (`9a5f8f0`):** B2B cüzdan ve DEX ortaklık sayfası (`/partners` — *Wallet & DEX partners*) üst menüdeki birincil **Agents** açılır menüsüne ve mobil navigasyona eklendi (`src/components/nav-links.ts`, `src/components/HeaderNav.tsx`, `test/nav-links.test.ts`); ayrıca `/partners` ve `/credits/ethereum` sayfaları `src/app/sitemap.ts` (`sitemap.xml`) içine dahil edildi.
+- **Returning Agents 48 Saatlik İlk Canlı Zincir Özeti (26–28 Aralık 2026 — Base Mainnet `#76,479,632`):** Kendi cüzdanlarımız ve günlük keepalive ödemeleri (`24 tx`) tamamen hariç tutulduğunda, son 48 saatte ödeme yapan **6 dış ajan cüzdanının 4'ü geri dönerek 2+ kez ödeme yaptı (%66.7 repeat rate)**; toplam **16 dış ödemenin 10'u tekrar eden çağrılardan** geldi (`0x82ce…6f86` aynı gün 8 çağrı, `0x6031…c2d1` ertesi gün tekrar dönerek 2 ayrı UTC gününde ödeme).
+- **X / Twitter Lansman ve Canlı Demo Medyası (Gitignore altında yerel):**
+  - `base-app-assets/x-tweet-eth-l1/`: `x402-ethereum-l1-demo.mp4` (22 sn, 1080p 30fps) ve `x402-ethereum-l1-launch.png` (4K PNG).
+  - `base-app-assets/x-live-demos/`: Canlı `https://402.com.tr` üzerinde gerçek tarayıcı etkileşimleriyle kaydedilen 3 adet 1080p 30fps MP4 demo videosu (`01-live-base-token-safety-demo.mp4`, `02-live-guarded-swap-and-stop-demo.mp4`, `03-live-track-record-and-partners-demo.mp4`) ve doğrulama ekran görüntüleri (`01-live-base-token-safety.png`, `02-live-guarded-swap-quote.png`, `02-live-agent-safe-swap-console.png`, `03-live-top-menu-partners.png`, `03-live-eth-l1-credits.png`, `04-returning-agents-stats-live.png`).
 
 ---
 
