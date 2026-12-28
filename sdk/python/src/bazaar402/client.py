@@ -280,6 +280,115 @@ class BazaarClient:
         self._raise_for(resp, service)
         return resp.json()
 
+    # ------------------------------------------------- first-class guard helpers
+
+    def token_verdict(
+        self,
+        address_or_mint: str,
+        *,
+        chain: str = "base",
+        amount_usd: float | int | str | None = None,
+        free: bool = False,
+    ) -> dict:
+        """Check token safety (SAFE / CAUTION / AVOID) on base, ethereum, arbitrum, optimism, or solana."""
+        svc_map = {
+            "base": "token-verdict",
+            "ethereum": "eth-token-verdict",
+            "arbitrum": "arb-token-verdict",
+            "optimism": "op-token-verdict",
+            "solana": "sol-token-verdict",
+        }
+        svc = svc_map.get(chain.lower(), f"{chain.lower()}-token-verdict")
+        key = "mint" if chain.lower() == "solana" else "address"
+        params: dict[str, Any] = {key: address_or_mint}
+        if amount_usd is not None:
+            params["amountUsd"] = amount_usd
+        return self.call_free(svc, params) if free else self.call(svc, params)
+
+    def safe_swap(
+        self,
+        *,
+        sell: str,
+        buy: str,
+        amount: str | float | int,
+        taker: str,
+        chain: str = "base",
+        slippage_bps: int | None = None,
+        min_verdict: str | None = None,
+        max_trade_usd: float | int | None = None,
+        max_gas_pct: float | int | None = None,
+    ) -> dict:
+        """Request a guarded non-custodial swap (GO with decoded unsigned tx + ERC-5792 batch, or STOP with nothing to sign)."""
+        svc_map = {
+            "base": "safe-swap",
+            "ethereum": "eth-safe-swap",
+            "arbitrum": "arb-safe-swap",
+            "optimism": "op-safe-swap",
+            "solana": "sol-safe-swap",
+        }
+        svc = svc_map.get(chain.lower(), f"{chain.lower()}-safe-swap")
+        return self.call(
+            svc,
+            {
+                "sell": sell,
+                "buy": buy,
+                "amount": amount,
+                "taker": taker,
+                "slippage": slippage_bps,
+                "minVerdict": min_verdict,
+                "maxTradeUsd": max_trade_usd,
+                "maxGasPct": max_gas_pct,
+            },
+        )
+
+    def create_ethereum_credit_order(self, sender: str, usd: float | int) -> dict:
+        """Create a signature-free Ethereum mainnet USDC/USDT credit pre-order (no personal_sign required)."""
+        resp = self.session.post(
+            f"{self.base_url}/api/credits/ethereum/order",
+            json={"sender": sender, "usd": usd},
+            timeout=self.timeout,
+        )
+        self._raise_for(resp, "/api/credits/ethereum/order")
+        return resp.json()
+
+    def claim_ethereum_credits(
+        self,
+        tx_hash: str,
+        *,
+        signature: str | None = None,
+        order_id: str | None = None,
+        order_secret: str | None = None,
+    ) -> dict:
+        """Claim an Ethereum mainnet credit pack using either personal_sign or a pre-registered signature-free order."""
+        payload: dict[str, Any] = {"txHash": tx_hash}
+        if signature:
+            payload["signature"] = signature
+        if order_id:
+            payload["orderId"] = order_id
+        if order_secret:
+            payload["orderSecret"] = order_secret
+        resp = self.session.post(
+            f"{self.base_url}/api/credits/ethereum",
+            json=payload,
+            timeout=self.timeout,
+        )
+        self._raise_for(resp, "/api/credits/ethereum")
+        return resp.json()
+
+    def refund_credits(self, *, payout_network: str | None = None, preview_only: bool = False) -> dict:
+        """Preview or execute an unused paid principal refund back to the original paying 0x... wallet."""
+        if not self.credit_token:
+            raise NoPaymentMethodError("refund_credits() requires credit_token='ck_...' on BazaarClient")
+        headers = {"x-credit-token": self.credit_token, "accept": "application/json"}
+        if preview_only:
+            params = {"payoutNetwork": payout_network} if payout_network else None
+            resp = self.session.get(f"{self.base_url}/api/credits/refund", params=params, headers=headers, timeout=self.timeout)
+        else:
+            body = {"payoutNetwork": payout_network} if payout_network else {}
+            resp = self.session.post(f"{self.base_url}/api/credits/refund", json=body, headers=headers, timeout=self.timeout)
+        self._raise_for(resp, "/api/credits/refund")
+        return resp.json()
+
     # ---------------------------------------------------------------- internal
 
     def _get_json(self, path: str, params: Mapping[str, str] | None = None) -> Any:

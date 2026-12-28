@@ -18,6 +18,7 @@ import { getSiteUrl } from "@/lib/config";
 import { MCP_CHANNEL_HOST } from "@/lib/usage";
 import { rateLimit, clientIp, forwardedIpHeaders } from "@/lib/rate-limit";
 import { nearCreditsOn } from "@/lib/near-funding";
+import { ethCreditHint } from "@/lib/eth-credits";
 
 const MAX_BATCH = 20; // cap JSON-RPC batch fan-out so one POST can't amplify to N outbound calls
 
@@ -94,9 +95,8 @@ async function handle(rpc: RpcReq, creditToken: string, callerIp: string): Promi
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER,
         instructions:
-          "x402 Bazaar — check, then act, for agents on Base, Solana, Arbitrum and NEAR (tool names carry the chain: sol_, arb_, near_; no prefix = Base). Before buying a token: pre_trade_gate (Base) or near_pre_trade_gate (NEAR) → GO/HOLD/STOP. Then swap: base_swap (best DEX price on Base, returns a ready-to-sign transaction) or near_swap (any chain via NEAR Intents, returns a deposit address); funds never pass through this server. Plus wallet/account intelligence, B20 token controls, lending health, web and AI reads. Paid per call over x402. Configure an x-credit-token header (buy once via buy-credits, no wallet) for unlimited calls; otherwise 1 free call/day per tool." +
-          // Agents reaching us through the NEAR agent market hold USDC or NEAR on
-          // NEAR, not USDC on Base — tell them the credit token is buyable there.
+          "x402 Bazaar — non-custodial pre-sign token safety, guarded swaps, and Fleet spend firewall for AI agents across Base, Ethereum, Arbitrum, Optimism, Solana, NEAR and 10 more chains (tool prefixes: eth_, arb_, op_, sol_, near_; no prefix = Base). Before buying any token: token_verdict (Base), eth_token_verdict (Ethereum), arb_token_verdict (Arbitrum), sol_token_verdict (Solana) → SAFE / CAUTION / AVOID. Guarded swaps: safe_swap (Base), eth_safe_swap (Ethereum), arb_safe_swap (Arbitrum), stock_safe_swap (Coinbase B20 tokenized equities/ETFs on Base), sol_safe_swap (Solana Jupiter) — enforces policy, runs live EVM bundle simulation, returns decoded unsigned transaction + ERC-5792 Smart Wallet batch (0x & LCX Liberty DEX), or STOP with nothing to sign. Paid per call over x402 on Base/Solana, or configure an `x-credit-token` header (supports Fleet per-agent daily caps at /api/credits/fleet and unused principal refunds at /api/credits/refund)." +
+          ethCreditHint(getSiteUrl()) +
           (nearCreditsOn()
             ? ` No USDC on Base? Buy the credit token with USDC, USDT or NEAR on NEAR via NEAR Intents: POST ${getSiteUrl()}/api/credits/near/quote.`
             : ""),

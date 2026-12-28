@@ -28,6 +28,56 @@ export const SIGNING_ALG = "ed25519";
 export const SIGNING_KEY_ID = "402cmtr-ed25519-1";
 /** Canonical signed-message version tag — bump if the message shape changes. */
 export const CANON_VERSION = "402.com.tr/response-signature/v1";
+export const VERDICT_PROOF_VERSION = "402.com.tr/verdict-proof/v1";
+
+export interface VerdictProof {
+  alg: typeof SIGNING_ALG;
+  keyId: string;
+  pubkey: string;
+  version: typeof VERDICT_PROOF_VERSION;
+  msgB64: string;
+  sig: string;
+}
+
+/**
+ * Sign a t0 token verdict snapshot so third parties can cryptographically verify
+ * against /.well-known/402-signing-key.json that x402 Bazaar recorded `verdict`
+ * (e.g. AVOID) at timestamp `at` BEFORE a token later rugged.
+ */
+export function signVerdictProof(input: {
+  chain: string;
+  address: string;
+  verdict: string;
+  at: string;
+  priceUsd: number | null;
+  liquidityUsd: number | null;
+}): VerdictProof | null {
+  try {
+    const k = keys();
+    if (!k) return null;
+    const normAddr = input.chain === "solana" ? input.address : input.address.toLowerCase();
+    const msg = [
+      VERDICT_PROOF_VERSION,
+      input.chain,
+      normAddr,
+      input.verdict,
+      input.at,
+      `priceUsd:${input.priceUsd ?? "none"}`,
+      `liquidityUsd:${input.liquidityUsd ?? "none"}`,
+    ].join("\n");
+    const sig = crypto.sign(null, Buffer.from(msg, "utf8"), k.priv).toString("base64");
+    return {
+      alg: SIGNING_ALG,
+      keyId: SIGNING_KEY_ID,
+      pubkey: k.pubB64,
+      version: VERDICT_PROOF_VERSION,
+      msgB64: Buffer.from(msg, "utf8").toString("base64"),
+      sig,
+    };
+  } catch {
+    return null;
+  }
+}
 
 interface Keys {
   priv: crypto.KeyObject;

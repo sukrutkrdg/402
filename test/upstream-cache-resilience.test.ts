@@ -168,6 +168,18 @@ describe("upstream-cache resilience & 429 protection", () => {
     expect(p1.pair.dexId).toBe("aerodrome");
     expect(p2).toEqual(p1);
   });
+
+  it("coalesces 20 concurrent calls for the same uncached key into 1 upstream fetch (single-flight)", async () => {
+    let fetchCount = 0;
+    const slowFetcher = async () => {
+      fetchCount++;
+      await new Promise((r) => setTimeout(r, 40));
+      return { ok: true, token: "BASE" };
+    };
+    const results = await Promise.all(Array.from({ length: 20 }, () => cached("test:singleflight", 60, slowFetcher)));
+    expect(fetchCount).toBe(1);
+    for (const r of results) expect(r).toEqual({ ok: true, token: "BASE" });
+  });
 });
 
 // 2026-12-23: short-lived entries no longer touch KV (a GET + SET per miss

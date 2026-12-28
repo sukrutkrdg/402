@@ -1,47 +1,60 @@
 ﻿/**
- * x402 Bazaar actions for Coinbase AgentKit â€” check, then act.
+ * x402 Bazaar actions for Coinbase AgentKit — non-custodial pre-sign guard & safe swaps.
  *
  *   const agentkit = await AgentKit.from({
  *     walletProvider,
  *     actionProviders: [x402BazaarActionProvider({ creditToken: process.env.X402_CREDIT_TOKEN })],
  *   });
  *
- * Calls are paid with the credit token if given, else per call over x402 from
- * the AgentKit wallet itself. Swaps are executed by that wallet; nothing is
- * held by x402 Bazaar.
+ * Calls are paid with the credit token if given (including Fleet child tokens with
+ * daily spend caps and locked swapPolicy), else per call over x402 from the AgentKit
+ * wallet itself. Swaps are executed by that wallet; nothing is held by x402 Bazaar.
  */
 
 import { z } from "zod";
 import { ActionProvider, CreateAction, EvmWalletProvider, type Network } from "@coinbase/agentkit";
 import { encodeFunctionData, erc20Abi } from "viem";
-import { BazaarClient, baseOriginToken, assertSafeBaseSwap, assertSafeDeposit, type BaseSwapQuote, type NearSwapQuote } from "./client.js";
+import {
+  BazaarClient,
+  baseOriginToken,
+  assertSafeBaseSwap,
+  assertSafeDeposit,
+  type NearSwapQuote,
+  type SafeSwapOutcome,
+} from "./client.js";
 
 export { BazaarClient } from "./client.js";
 
-const PreTradeSchema = z
+const TokenVerdictSchema = z
   .object({
-    chain: z.enum(["base", "near"]).describe("Where the token lives: base (0xâ€¦ address) or near (a NEAR token account like usdt.tether-token.near)"),
-    token: z.string().describe("The token to check: a 0xâ€¦ address on Base, or a NEAR token account"),
-    sizeUsd: z.number().positive().optional().describe("Trade size in USD (default 1000 on Base, 100 on NEAR)"),
+    chain: z
+      .enum(["base", "ethereum", "arbitrum", "optimism", "solana", "near"])
+      .default("base")
+      .describe("Chain where the token lives: base, ethereum, arbitrum, optimism, solana, or near"),
+    token: z.string().describe("Token address (0x... on EVM, mint on Solana, or account on NEAR)"),
+    sizeUsd: z.number().positive().optional().describe("Intended trade size in USD to check pool exit depth"),
   })
   .strip();
 
-const BaseSwapSchema = z
+const GuardedSwapSchema = z
   .object({
-    sell: z.string().describe("Token to sell: ETH, USDC, WETH, cbBTC, AEROâ€¦ or a 0xâ€¦ address on Base"),
-    buy: z.string().describe("Token to buy: same forms as sell"),
-    amount: z.string().describe("Amount to sell in whole units, e.g. \"25\" or \"0.01\""),
-    slippageBps: z.number().int().min(1).max(1000).optional().describe("Slippage tolerance in basis points (default 100 = 1%)"),
+    sell: z.string().describe("Token to sell: ETH, USDC, USDT, WETH, cbBTC, AERO... or a 0x... address"),
+    buy: z.string().describe("Token to buy: symbol or 0x... address"),
+    amount: z.string().describe("Amount of sell token in whole units, e.g. '25' or '0.01'"),
+    slippageBps: z.number().int().min(1).max(1000).optional().describe("Slippage tolerance in bps (default 100 = 1%)"),
+    minVerdict: z.enum(["SAFE", "CAUTION"]).optional().describe("Minimum acceptable token safety verdict (default CAUTION)"),
+    maxTradeUsd: z.number().positive().optional().describe("Maximum USD value allowed for this swap"),
+    maxGasPct: z.number().positive().max(100).optional().describe("Maximum network gas as % of trade USD (useful on Ethereum L1)"),
   })
   .strip();
 
 const CrossChainSchema = z
   .object({
-    from: z.string().describe("Asset you pay with: USDC (on NEAR), NEAR, USDC@base, ETH@base, BTC@btc, SOL@solâ€¦ or a NEAR token account"),
+    from: z.string().describe("Asset you pay with: USDC (on NEAR), NEAR, USDC@base, ETH@base, BTC@btc, SOL@sol..."),
     to: z.string().describe("Asset you want, same forms"),
     amount: z.string().describe("Amount of the paying asset in whole units"),
     recipient: z.string().describe("Address on the destination chain that receives the output"),
-    refundTo: z.string().optional().describe("Address on the origin chain for a refund (default: this wallet, when paying from Base)"),
+    refundTo: z.string().optional().describe("Address on the origin chain for a refund (default: this wallet on Base)"),
   })
   .strip();
 
@@ -49,22 +62,34 @@ const StatusSchema = z.object({ depositAddress: z.string().describe("The deposit
 
 const CallSchema = z
   .object({
-    service: z.string().describe("Service id from https://402.com.tr/api/catalog, e.g. token-risk, near-portfolio, web-extract"),
+    service: z.string().describe("Service id from https://402.com.tr/api/catalog, e.g. token-verdict, stock-safe-swap, b20-safety"),
     params: z.record(z.string()).describe("Query parameters for that service"),
   })
   .strip();
 
 export interface X402BazaarOptions {
-  /** Prepaid credit token (ck_â€¦). Without it, each call is paid over x402 from the AgentKit wallet. */
+  /** Prepaid credit token (ck_...). Without it, each call is paid over x402 from the AgentKit wallet. */
   creditToken?: string;
   baseUrl?: string;
-  /**
-   * Where cross_chain_swap may send output when it deposits from this wallet. When set, a
-   * recipient outside the list gets instructions instead of an automatic deposit. Leave unset
-   * only if the agent's inputs are trusted.
-   */
+  /** Optional recipient allowlist for automatic cross-chain deposits. */
   allowedRecipients?: string[];
 }
+
+const VERDICT_SERVICE: Record<string, string> = {
+  base: "token-verdict",
+  ethereum: "eth-token-verdict",
+  arbitrum: "arb-token-verdict",
+  optimism: "op-token-verdict",
+  solana: "sol-token-verdict",
+  near: "near-pre-trade-gate",
+};
+
+const SWAP_SERVICE_BY_CHAIN_ID: Record<string, { service: string; label: string; explorer: string }> = {
+  "8453": { service: "safe-swap", label: "Base", explorer: "https://basescan.org/tx/" },
+  "1": { service: "eth-safe-swap", label: "Ethereum", explorer: "https://etherscan.io/tx/" },
+  "42161": { service: "arb-safe-swap", label: "Arbitrum", explorer: "https://arbiscan.io/tx/" },
+  "10": { service: "op-safe-swap", label: "Optimism", explorer: "https://optimistic.etherscan.io/tx/" },
+};
 
 export class X402BazaarActionProvider extends ActionProvider<EvmWalletProvider> {
   constructor(private options: X402BazaarOptions = {}) {
@@ -85,19 +110,21 @@ export class X402BazaarActionProvider extends ActionProvider<EvmWalletProvider> 
 
   @CreateAction({
     name: "pre_trade_check",
-    description: `Check a token BEFORE buying it â€” returns GO / HOLD / STOP with reasons.
-On Base: honeypot and sell-tax simulation, owner powers, liquidity and price impact, deployer reputation.
-On NEAR: who controls the token (full-access keys, owner, pause) and whether you can exit, tested as a USDC round trip through NEAR Intents.
-Call this before any swap into a token you do not already trust. Do not buy on STOP.`,
-    schema: PreTradeSchema,
+    description:
+      "Check a token BEFORE buying it — returns SAFE / CAUTION / AVOID (or GO / HOLD / STOP) with concrete risk reasons, max recommended trade size, honeypot & sell-tax simulation, Base B20 seize/freeze precompile checks, owner powers, and exit liquidity. Never buy on AVOID or STOP.",
+    schema: TokenVerdictSchema,
   })
-  async preTradeCheck(wallet: EvmWalletProvider, args: z.infer<typeof PreTradeSchema>): Promise<string> {
+  async preTradeCheck(wallet: EvmWalletProvider, args: z.infer<typeof TokenVerdictSchema>): Promise<string> {
     try {
       const c = this.client(wallet);
-      const r =
+      const svc = VERDICT_SERVICE[args.chain] ?? "token-verdict";
+      const params: Record<string, string | number | undefined> =
         args.chain === "near"
-          ? await c.call("near-pre-trade-gate", { token: args.token, size: args.sizeUsd })
-          : await c.call("pre-trade-gate", { address: args.token, amountUsd: args.sizeUsd });
+          ? { token: args.token, size: args.sizeUsd }
+          : args.chain === "solana"
+            ? { mint: args.token, amountUsd: args.sizeUsd }
+            : { address: args.token, amountUsd: args.sizeUsd };
+      const r = await c.call(svc, params);
       return JSON.stringify(r);
     } catch (e) {
       return `Error: ${(e as Error).message}`;
@@ -105,64 +132,130 @@ Call this before any swap into a token you do not already trust. Do not buy on S
   }
 
   @CreateAction({
-    name: "swap_on_base",
-    description: `Swap tokens on Base at the best price across Base DEXes (Uniswap, Aerodrome, Balancer, Curveâ€¦ routed by 0x) and EXECUTE it from this wallet.
-Approves exactly the amount sold if needed, then sends the swap and waits for it. Returns the route, amounts and transaction hash.
-Buying an unknown token runs a sellability check first and refuses a honeypot. The swap reverts (costing only gas) if the price moves beyond slippage.`,
-    schema: BaseSwapSchema,
+    name: "safe_swap",
+    description:
+      "Execute a guarded non-custodial DEX swap on Base, Ethereum, Arbitrum, or Optimism (best output across 0x and LCX Liberty DEX). Runs token-verdict, mutable owner-power checks, caller policy (minVerdict, maxTradeUsd, maxGasPct), live EVM state-fork bundle simulation, and decoded calldata verification before signing. If any safety rule fails, returns STOP and signs nothing.",
+    schema: GuardedSwapSchema,
   })
-  async swapOnBase(wallet: EvmWalletProvider, args: z.infer<typeof BaseSwapSchema>): Promise<string> {
+  async safeSwap(wallet: EvmWalletProvider, args: z.infer<typeof GuardedSwapSchema>): Promise<string> {
     try {
-      if (wallet.getNetwork().chainId !== "8453") return "Error: swap_on_base needs the wallet on Base mainnet (chainId 8453).";
+      const chainId = String(wallet.getNetwork().chainId ?? "");
+      const target = SWAP_SERVICE_BY_CHAIN_ID[chainId];
+      if (!target) {
+        return `Error: safe_swap supports Base (8453), Ethereum (1), Arbitrum (42161), and Optimism (10); wallet is on chainId ${chainId}.`;
+      }
       const c = this.client(wallet);
       const taker = wallet.getAddress();
-      const quote = () =>
-        c.call<BaseSwapQuote>("base-swap", { sell: args.sell, buy: args.buy, amount: args.amount, taker, slippage: args.slippageBps });
-      let q = await quote();
-      if (q.insufficientBalance) return `Error: this wallet does not hold ${q.sell.amount} ${q.sell.symbol}.`;
-      assertSafeBaseSwap(q, args.amount);
-      let approval: string | null = null;
-      if (q.needsApproval) {
-        approval = await wallet.sendTransaction({
-          to: q.needsApproval.token as `0x${string}`,
-          data: encodeFunctionData({
+      const ask = () =>
+        c.call<SafeSwapOutcome>(target.service, {
+          sell: args.sell,
+          buy: args.buy,
+          amount: args.amount,
+          taker,
+          slippage: args.slippageBps,
+          minVerdict: args.minVerdict,
+          maxTradeUsd: args.maxTradeUsd,
+          maxGasPct: args.maxGasPct,
+        });
+
+      let res = await ask();
+      if (res.decision !== "GO" || !res.quote || !res.transaction) {
+        return JSON.stringify({
+          decision: "STOP",
+          reason: res.reason,
+          verdict: res.verdict ?? null,
+          signed: false,
+        });
+      }
+
+      assertSafeBaseSwap(res.quote, args.amount);
+      let resetTxHash: string | null = null;
+      let approvalTxHash: string | null = null;
+
+      if (res.quote.needsApproval) {
+        // Ethereum L1 USDT requires approve(spender, 0) before setting a new non-zero allowance.
+        if (res.quote.needsApproval.resetToZeroFirst) {
+          const resetData =
+            res.quote.needsApproval.resetTransaction?.data ??
+            encodeFunctionData({
+              abi: erc20Abi,
+              functionName: "approve",
+              args: [res.quote.needsApproval.spender as `0x${string}`, 0n],
+            });
+          resetTxHash = await wallet.sendTransaction({
+            to: res.quote.needsApproval.token as `0x${string}`,
+            data: resetData as `0x${string}`,
+          });
+          const rr = (await wallet.waitForTransactionReceipt(resetTxHash as `0x${string}`)) as { status?: string };
+          if (rr?.status && rr.status !== "success") return `Error: USDT zero-reset approval reverted. Tx: ${resetTxHash}`;
+        }
+
+        const approveData =
+          res.quote.needsApproval.approveTransaction?.data ??
+          encodeFunctionData({
             abi: erc20Abi,
             functionName: "approve",
-            args: [q.needsApproval.spender as `0x${string}`, BigInt(q.sell.amountBaseUnits)],
-          }),
+            args: [res.quote.needsApproval.spender as `0x${string}`, BigInt(res.quote.sell.amountBaseUnits)],
+          });
+        approvalTxHash = await wallet.sendTransaction({
+          to: res.quote.needsApproval.token as `0x${string}`,
+          data: approveData as `0x${string}`,
         });
-        const ar = (await wallet.waitForTransactionReceipt(approval as `0x${string}`)) as { status?: string };
-        if (ar?.status && ar.status !== "success") return `Error: the approval reverted. Tx: ${approval}`;
-        q = await quote(); // quotes are short-lived; take a fresh one after the approval
-        if (q.insufficientBalance) return `Error: this wallet does not hold ${q.sell.amount} ${q.sell.symbol}.`;
-        if (q.needsApproval) return "Error: the approval did not register; nothing was swapped.";
-        assertSafeBaseSwap(q, args.amount);
+        const ar = (await wallet.waitForTransactionReceipt(approvalTxHash as `0x${string}`)) as { status?: string };
+        if (ar?.status && ar.status !== "success") return `Error: approval reverted. Tx: ${approvalTxHash}`;
+
+        // Re-run guarded quote after approval lands on-chain.
+        res = await ask();
+        if (res.decision !== "GO" || !res.quote || !res.transaction) {
+          return JSON.stringify({
+            decision: "STOP",
+            reason: res.reason,
+            approvalTx: approvalTxHash,
+            signed: false,
+          });
+        }
+        if (res.quote.needsApproval) return "Error: approval did not register on-chain; swap aborted safely.";
+        assertSafeBaseSwap(res.quote, args.amount);
       }
+
       const hash = await wallet.sendTransaction({
-        to: q.transaction.to as `0x${string}`,
-        data: q.transaction.data as `0x${string}`,
-        value: BigInt(q.transaction.value || "0"),
+        to: res.transaction.to as `0x${string}`,
+        data: res.transaction.data as `0x${string}`,
+        value: BigInt(res.transaction.value || "0"),
       });
       const receipt = (await wallet.waitForTransactionReceipt(hash)) as { status?: string };
-      if (receipt?.status && receipt.status !== "success") return `Swap reverted (price moved beyond slippage). Tx: ${hash}`;
+      if (receipt?.status && receipt.status !== "success") return `Swap reverted on-chain (slippage or state moved). Tx: ${hash}`;
       return JSON.stringify({
-        swapped: `${q.sell.amount} ${q.sell.symbol} â†’ ~${q.buy.amount} ${q.buy.symbol} (min ${q.buy.minAmount})`,
-        route: q.route,
-        fees: q.fees,
-        approvalTx: approval,
+        decision: "GO",
+        chain: target.label,
+        swapped: `${res.quote.sell.amount} ${res.quote.sell.symbol} -> ~${res.quote.buy.amount} ${res.quote.buy.symbol} (min ${res.quote.buy.minAmount})`,
+        router: res.quote.router,
+        route: res.quote.route,
+        fees: res.quote.fees,
+        resetApprovalTx: resetTxHash,
+        approvalTx: approvalTxHash,
         tx: hash,
-        explorer: `https://basescan.org/tx/${hash}`,
+        explorer: `${target.explorer}${hash}`,
       });
     } catch (e) {
       return `Error: ${(e as Error).message}`;
     }
   }
 
+  /** Backwards-compatible alias for older prompts binding swap_on_base. */
+  @CreateAction({
+    name: "swap_on_base",
+    description: "Alias for safe_swap on Base mainnet (chainId 8453): checks token safety and executes a guarded swap via 0x or LCX Liberty DEX.",
+    schema: GuardedSwapSchema,
+  })
+  async swapOnBase(wallet: EvmWalletProvider, args: z.infer<typeof GuardedSwapSchema>): Promise<string> {
+    return this.safeSwap(wallet, args);
+  }
+
   @CreateAction({
     name: "cross_chain_swap",
-    description: `Swap across chains through NEAR Intents â€” NEAR, Base, Ethereum, Solana, Bitcoin and more â€” e.g. USDC@base â†’ NEAR, ETH@base â†’ SOL@sol.
-Returns a one-time deposit address. When paying FROM Base, this action also sends the deposit from this wallet; otherwise it returns what to send, where, and by when.
-The output goes to recipient, or the deposit is refunded to refundTo. Buying a NEAR token runs a token-safety check first. Track with cross_chain_swap_status.`,
+    description:
+      "Swap across chains through NEAR Intents — NEAR, Base, Ethereum, Solana, Bitcoin and more — e.g. USDC@base -> NEAR, ETH@base -> SOL@sol. Returns a one-time deposit address, and automatically sends the deposit when paying from Base.",
     schema: CrossChainSchema,
   })
   async crossChainSwap(wallet: EvmWalletProvider, args: z.infer<typeof CrossChainSchema>): Promise<string> {
@@ -175,7 +268,7 @@ The output goes to recipient, or the deposit is refunded to refundTo. Buying a N
       const origin = q.deposit.chain === "base" ? baseOriginToken(q.from.assetId) : null;
       const allowed = this.options.allowedRecipients?.map((r) => r.toLowerCase());
       const recipientOk = !allowed || allowed.includes(args.recipient.toLowerCase());
-      if (!origin || wallet.getNetwork().chainId !== "8453" || !recipientOk) {
+      if (!origin || String(wallet.getNetwork().chainId) !== "8453" || !recipientOk) {
         return JSON.stringify({ sendThis: q.deposit, youGet: `~${q.amountOut} ${q.to.symbol} (min ${q.minAmountOut})`, next: q.next });
       }
       assertSafeDeposit(q, args.amount);
@@ -187,9 +280,9 @@ The output goes to recipient, or the deposit is refunded to refundTo. Buying a N
             data: encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [q.deposit.address as `0x${string}`, amount] }),
           });
       const dr = (await wallet.waitForTransactionReceipt(hash)) as { status?: string };
-      if (dr?.status && dr.status !== "success") return `Error: the deposit reverted; nothing was sent. Tx: ${hash}`;
+      if (dr?.status && dr.status !== "success") return `Error: deposit reverted; nothing was sent. Tx: ${hash}`;
       return JSON.stringify({
-        deposited: `${q.deposit.amount} ${q.deposit.asset} on Base â†’ ${q.deposit.address}`,
+        deposited: `${q.deposit.amount} ${q.deposit.asset} on Base -> ${q.deposit.address}`,
         depositTx: `https://basescan.org/tx/${hash}`,
         youGet: `~${q.amountOut} ${q.to.symbol} (min ${q.minAmountOut}) at ${args.recipient}`,
         track: `cross_chain_swap_status with depositAddress ${q.deposit.address}`,
@@ -201,7 +294,7 @@ The output goes to recipient, or the deposit is refunded to refundTo. Buying a N
 
   @CreateAction({
     name: "cross_chain_swap_status",
-    description: "Where is a cross-chain swap? Pending deposit, processing, SUCCESS, REFUNDED or FAILED, with amounts and transactions.",
+    description: "Check status of a cross-chain swap by depositAddress: pending, processing, SUCCESS, REFUNDED, or FAILED.",
     schema: StatusSchema,
   })
   async crossChainSwapStatus(wallet: EvmWalletProvider, args: z.infer<typeof StatusSchema>): Promise<string> {
@@ -214,11 +307,11 @@ The output goes to recipient, or the deposit is refunded to refundTo. Buying a N
 
   @CreateAction({
     name: "x402_bazaar_call",
-    description: `Call any x402 Bazaar service by id â€” 200+ pay-per-call APIs for agents: token risk, wallet and approval audits, NEAR account/portfolio/staking yields/lending health, web search and page-to-JSON, OFAC screening and more.
-List them at https://402.com.tr/api/catalog. Pass the service's query parameters in params.`,
+    description:
+      "Call any x402 Bazaar service by id (list at https://402.com.tr/api/catalog): stock-safe-swap, b20-safety, wallet & approval audits, Morpho lending health, OFAC screening, and 250+ pay-per-call agent endpoints.",
     schema: CallSchema,
   })
-  async call(wallet: EvmWalletProvider, args: z.infer<typeof CallSchema>): Promise<string> {
+  async bazaarCall(wallet: EvmWalletProvider, args: z.infer<typeof CallSchema>): Promise<string> {
     try {
       return JSON.stringify(await this.client(wallet).call(args.service, args.params));
     } catch (e) {
@@ -226,7 +319,7 @@ List them at https://402.com.tr/api/catalog. Pass the service's query parameters
     }
   }
 
-  supportsNetwork = (network: Network) => network.protocolFamily === "evm";
+  supportsNetwork = (_network: Network): boolean => true;
 }
 
 export const x402BazaarActionProvider = (options?: X402BazaarOptions) => new X402BazaarActionProvider(options);

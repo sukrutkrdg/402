@@ -35,6 +35,7 @@ import { safeEqual } from "@/lib/secure";
 import { kvGet, kvSet } from "@/lib/kv";
 import { attestScam } from "@/lib/eas-attest";
 import { recordScan, type ScanInput } from "@/lib/live-events";
+import { recordVerdict } from "@/lib/verdict-ledger";
 
 export const dynamic = "force-dynamic";
 
@@ -207,6 +208,17 @@ export async function GET(req: NextRequest) {
         posted++;
       }
       await record(scanRecord(addr, scam, null, false, att?.txHash ?? null));
+      await recordVerdict({
+        at: new Date().toISOString(),
+        service: "token-verdict",
+        chain: "base",
+        address: addr,
+        verdict: "AVOID",
+        confidence: "high",
+        source: "scout",
+        symbol: scam.symbol,
+        reason: scam.reasons[0] ?? "sell-side honeypot or extreme tax",
+      }).catch(() => {});
       if (posted >= SCOUT_MAX_POSTS) break;
       continue;
     }
@@ -218,6 +230,20 @@ export async function GET(req: NextRequest) {
       scored = null;
     }
     await record(scanRecord(addr, scam, scored, true, null));
+    if (scored && !scored.degraded && (scored.level === "high" || scored.level === "medium" || scored.level === "low")) {
+      const mappedVerdict = scored.level === "high" ? "AVOID" : scored.level === "medium" ? "CAUTION" : "SAFE";
+      await recordVerdict({
+        at: new Date().toISOString(),
+        service: "token-verdict",
+        chain: "base",
+        address: addr,
+        verdict: mappedVerdict,
+        confidence: "medium",
+        source: "scout",
+        symbol: scam?.symbol ?? null,
+        reason: scored.signals?.[0] ?? null,
+      }).catch(() => {});
+    }
 
     // Signal gate — only post what's worth a subscriber's attention:
     //   a high rug risk (warning value) OR meaningful liquidity (worth knowing).

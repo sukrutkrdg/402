@@ -28,10 +28,12 @@ interface MemEntry<T = unknown> {
 const mem = new Map<string, MemEntry>();
 const MEM_MAX = 500;
 const circuitBreakers = new Map<string, number>(); // domain -> backoffUntilTimestamp
+const inflightRequests = new Map<string, Promise<unknown>>(); // single-flight coalescing across concurrent callers
 
 export function clearUpstreamCache(): void {
   mem.clear();
   circuitBreakers.clear();
+  inflightRequests.clear();
 }
 
 function memSet(key: string, fetchedAt: number, ttlSec: number, staleGraceSec: number, v: unknown) {
@@ -104,60 +106,72 @@ export async function cached<T>(
       }
     }
 
-    if (ttlSec >= KV_L2_MIN_TTL_SEC) try {
-      const hit = await kvGet(key);
-      if (hit !== null) {
-        const parsed = JSON.parse(hit) as { at?: number; v?: T } | T;
-        const wrapped = parsed !== null && typeof parsed === "object" && "at" in (parsed as object) && "v" in (parsed as object);
-        const v = wrapped ? (parsed as { v: T }).v : (parsed as T);
-        const at = wrapped ? (parsed as { at: number }).at : 0;
-        if (at > 0) {
-          const age = Date.now() - at;
-          if (age < ttlSec * 1000) {
-            memSet(key, at, ttlSec, staleGraceSec, v);
-            return v;
+    // Single-flight request coalescing: concurrent calls for the same uncached key
+    // share 1 upstream HTTP fetch instead of multiplying rate-limit pressure.
+    const existingFlight = inflightRequests.get(key) as Promise<T | null> | undefined;
+    if (existingFlight) {
+      return await existingFlight;
+    }
+
+    const runFetch = (async (): Promise<T | null> => {
+      if (ttlSec >= KV_L2_MIN_TTL_SEC) try {
+        const hit = await kvGet(key);
+        if (hit !== null) {
+          const parsed = JSON.parse(hit) as { at?: number; v?: T } | T;
+          const wrapped = parsed !== null && typeof parsed === "object" && "at" in (parsed as object) && "v" in (parsed as object);
+          const v = wrapped ? (parsed as { v: T }).v : (parsed as T);
+          const at = wrapped ? (parsed as { at: number }).at : 0;
+          if (at > 0) {
+            const age = Date.now() - at;
+            if (age < ttlSec * 1000) {
+              memSet(key, at, ttlSec, staleGraceSec, v);
+              return v;
+            }
           }
         }
+      } catch {
+        /* KV miss or down */
       }
-    } catch {
-      /* KV miss or down */
-    }
 
-  // Attempt fetch
-  try {
-    const v = await fetcher();
-    if (v !== null) {
-      const now = Date.now();
-      memSet(key, now, ttlSec, staleGraceSec, v);
-      if (ttlSec >= KV_L2_MIN_TTL_SEC) {
-        try {
-          await kvSet(key, JSON.stringify({ at: now, v }), ttlSec + staleGraceSec);
-        } catch {
-          /* best-effort */
+      try {
+        const v = await fetcher();
+        if (v !== null) {
+          const now = Date.now();
+          memSet(key, now, ttlSec, staleGraceSec, v);
+          if (ttlSec >= KV_L2_MIN_TTL_SEC) {
+            try {
+              await kvSet(key, JSON.stringify({ at: now, v }), ttlSec + staleGraceSec);
+            } catch {
+              /* best-effort */
+            }
+          }
+          return v;
         }
+      } catch (err: unknown) {
+        const errMsg = (err as Error)?.message ?? "";
+        const isRateLimited = errMsg.includes("429") || (err as { status?: number })?.status === 429;
+        if (isRateLimited) {
+          tripCircuit(opts.domain, 20);
+        }
+
+        const stale = mem.get(key) as MemEntry<T> | undefined;
+        if (stale && Date.now() < stale.staleUntil) {
+          return stale.v;
+        }
+        throw err;
       }
-      return v;
-    }
-  } catch (err: unknown) {
-    const errMsg = (err as Error)?.message ?? "";
-    const isRateLimited = errMsg.includes("429") || (err as { status?: number })?.status === 429;
-    if (isRateLimited) {
-      tripCircuit(opts.domain, 20);
-    }
 
-    const stale = mem.get(key) as MemEntry<T> | undefined;
-    if (stale && Date.now() < stale.staleUntil) {
-      return stale.v;
-    }
-    throw err;
-  }
+      const stale = mem.get(key) as MemEntry<T> | undefined;
+      if (stale && Date.now() < stale.staleUntil) {
+        return stale.v;
+      }
+      return null;
+    })().finally(() => {
+      inflightRequests.delete(key);
+    });
 
-  // If fetcher returned null, check for stale cache as fallback
-  const stale = mem.get(key) as MemEntry<T> | undefined;
-  if (stale && Date.now() < stale.staleUntil) {
-    return stale.v;
-  }
-  return null;
+    inflightRequests.set(key, runFetch);
+    return await runFetch;
 }
 
 const goPlusInflight = new Map<string, Promise<unknown>>();
@@ -196,7 +210,10 @@ async function goPlusSecurityOnce<T>(addr: string): Promise<T | null> {
           // Our quota may be what is exhausted: try the shared anonymous one.
           r = await fetch(url, { signal: AbortSignal.timeout(8000) });
         }
-        if (!r.ok) return null;
+        if (!r.ok) {
+          if (r.status === 429) tripCircuit("api.gopluslabs.io", 15);
+          return null;
+        }
         let j = (await r.json()) as { code?: number; result?: Record<string, T> };
         // GoPlus refused the token (4012): switch header form (goplus-auth) and
         // answer this call anonymously.
@@ -226,7 +243,7 @@ async function goPlusSecurityOnce<T>(addr: string): Promise<T | null> {
         return null;
       }
     },
-    { staleGraceSec: 0, domain: "api.gopluslabs.io" }
+    { staleGraceSec: 180, domain: "api.gopluslabs.io" }
   );
 }
 
@@ -241,7 +258,10 @@ export async function dexTokenPairs<T = unknown>(address: string): Promise<T[] |
         const r = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${addr}`, {
           signal: AbortSignal.timeout(8000),
         });
-        if (!r.ok) return null;
+        if (!r.ok) {
+          if (r.status === 429) tripCircuit("api.dexscreener.com", 15);
+          return null;
+        }
         const j = (await r.json()) as { pairs?: T[] | null };
         // This endpoint returns pairs from every chain. The same address can be a
         // liquid token elsewhere (0x4200…0042 is OP on Optimism) and a different

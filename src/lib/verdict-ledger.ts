@@ -19,7 +19,9 @@
  */
 
 import "server-only";
-import { kvGet, kvGetMany, kvLPush, kvLRange, kvSet } from "./kv";
+import * as kv from "./kv";
+import { signVerdictProof, type VerdictProof } from "./response-signature";
+import { signedCardUrl } from "./verdict-card";
 
 export interface Snapshot {
   priceUsd: number;
@@ -35,8 +37,14 @@ export interface VerdictEntry {
   address: string;
   verdict: string;
   confidence?: string;
+  /** Origin of the verdict: paid agent check vs autonomous Base Token Scout. */
+  source?: "paid" | "scout";
+  symbol?: string | null;
+  reason?: string | null;
   /** Deepest pair at verdict time; null = no pair found. */
   t0: Snapshot | null;
+  /** Cryptographic Ed25519 t0 timestamp proof verifiable via /.well-known/402-signing-key.json. */
+  proof?: VerdictProof | null;
 }
 
 export interface Outcome {
@@ -47,12 +55,15 @@ export interface Outcome {
 
 export const HORIZONS = [1, 7, 30] as const;
 export type Horizon = (typeof HORIZONS)[number];
+/** Early 12-hour horizon specifically for surfacing fast Base rugs on the same day. */
+export const EARLY_RUG_HORIZON_DAYS = 0.5;
+export const EARLY_RUG_LABEL = "12h" as const;
 
 const LIST = "verdicts:ledger";
 const MAX = 5000;
 const SUMMARY = "verdicts:summary";
 const OUTCOME_TTL = 60 * 60 * 24 * 120;
-const outcomeKey = (id: string, h: number) => `verdict:outcome:${id}:${h}d`;
+const outcomeKey = (id: string, h: number | string) => `verdict:outcome:${id}:${typeof h === "number" ? `${h}d` : h}`;
 
 /** Service id prefix → DexScreener chain slug. Unknown prefixes are not recorded. */
 const PREFIX_CHAIN: Record<string, string> = {
@@ -123,11 +134,25 @@ export async function dexSnapshot(chain: string, address: string): Promise<Snaps
   }
 }
 
-export async function recordVerdict(e: Omit<VerdictEntry, "id" | "t0">): Promise<void> {
+export async function recordVerdict(e: Omit<VerdictEntry, "id" | "t0" | "proof">): Promise<void> {
   try {
     const t0 = await dexSnapshot(e.chain, e.address);
-    const entry: VerdictEntry = { ...e, id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, t0: t0 ?? null };
-    await kvLPush(LIST, JSON.stringify(entry), MAX);
+    const snap = t0 ?? null;
+    const proof = signVerdictProof({
+      chain: e.chain,
+      address: e.address,
+      verdict: e.verdict,
+      at: e.at,
+      priceUsd: snap?.priceUsd ?? null,
+      liquidityUsd: snap?.liquidityUsd ?? null,
+    });
+    const entry: VerdictEntry = {
+      ...e,
+      id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      t0: snap,
+      ...(proof ? { proof } : {}),
+    };
+    await kv.kvLPush(LIST, JSON.stringify(entry), MAX);
   } catch {
     /* best-effort */
   }
@@ -135,7 +160,7 @@ export async function recordVerdict(e: Omit<VerdictEntry, "id" | "t0">): Promise
 
 export async function listVerdicts(): Promise<VerdictEntry[]> {
   try {
-    const raw = await kvLRange(LIST, 0, MAX - 1);
+    const raw = await kv.kvLRange(LIST, 0, MAX - 1);
     return raw
       .map((r) => {
         try {
@@ -172,12 +197,33 @@ export interface ClassStats {
   horizons: Record<string, { measured: number; collapsed: number; medianPriceChangePct: number | null }>;
 }
 
+export interface CaughtRug {
+  id: string;
+  chain: string;
+  address: string;
+  symbol: string | null;
+  source: "paid" | "scout";
+  verdictAt: string;
+  reason: string | null;
+  t0PriceUsd: number;
+  t0LiquidityUsd: number;
+  horizon: "12h" | "1d" | "7d" | "30d";
+  priceChangePct: number;
+  liquidityChangePct: number;
+  ed25519Signed: boolean;
+  proofUrl: string;
+  cardUrl: string;
+}
+
 export interface LedgerSummary {
   updatedAt: string;
   since: string | null;
   entries: number;
   tokens: number;
+  paidTokens?: number;
+  scoutTokens?: number;
   classes: ClassStats[];
+  caughtRugs?: CaughtRug[];
 }
 
 function median(xs: number[]): number | null {
@@ -222,13 +268,58 @@ export function summarize(entries: VerdictEntry[], outcomes: Map<string, Outcome
       if (slot) slot.medianPriceChangePct = median(changes);
     }
   }
+  const caughtRugs: CaughtRug[] = [];
+  const catchWindows: Array<{ keySuffix: number | string; label: "12h" | "1d" | "7d" | "30d" }> = [
+    { keySuffix: EARLY_RUG_LABEL, label: "12h" },
+    { keySuffix: 1, label: "1d" },
+    { keySuffix: 7, label: "7d" },
+    { keySuffix: 30, label: "30d" },
+  ];
+  for (const e of tokens) {
+    if (e.verdict !== "AVOID" || !e.t0) continue;
+    for (const w of catchWindows) {
+      const o = outcomes.get(outcomeKey(e.id, w.keySuffix));
+      if (!o || !collapsed(e.t0, o.snap)) continue;
+      const priceChangePct = o.snap ? +((o.snap.priceUsd / e.t0.priceUsd - 1) * 100).toFixed(1) : -100;
+      const liquidityChangePct = o.snap && e.t0.liquidityUsd > 0 ? +((o.snap.liquidityUsd / e.t0.liquidityUsd - 1) * 100).toFixed(1) : -100;
+      caughtRugs.push({
+        id: e.id,
+        chain: e.chain,
+        address: e.address,
+        symbol: e.symbol ?? null,
+        source: e.source === "scout" ? "scout" : "paid",
+        verdictAt: e.at,
+        reason: e.reason ?? null,
+        t0PriceUsd: e.t0.priceUsd,
+        t0LiquidityUsd: Math.round(e.t0.liquidityUsd),
+        horizon: w.label,
+        priceChangePct,
+        liquidityChangePct,
+        ed25519Signed: Boolean(e.proof?.sig),
+        proofUrl: `/api/accuracy/proof?id=${encodeURIComponent(e.id)}`,
+        cardUrl: signedCardUrl({
+          v: "AVOID",
+          addr: e.address,
+          conf: e.confidence ?? "high",
+          reason: e.reason ?? `Flagged AVOID before ${Math.abs(Math.round(priceChangePct))}% collapse`,
+        }),
+      });
+      break;
+    }
+  }
+  caughtRugs.sort((a, b) => b.verdictAt.localeCompare(a.verdictAt));
+
+  const scoutCount = tokens.filter((t) => t.source === "scout").length;
   const order = ["AVOID", "CAUTION", "SAFE", "UNKNOWN"];
   return {
     updatedAt: now.toISOString(),
     since: tokens[0]?.at ?? null,
     entries: entries.length,
     tokens: tokens.length,
+    paidTokens: tokens.length - scoutCount,
+    scoutTokens: scoutCount,
     classes: [...classes.values()].sort((a, b) => order.indexOf(a.verdict) - order.indexOf(b.verdict)),
+    caughtRugs: caughtRugs.slice(0, 15),
   };
 }
 
@@ -238,11 +329,14 @@ export function summarize(entries: VerdictEntry[], outcomes: Map<string, Outcome
  */
 export async function measureDue(now = new Date(), maxFetches = 200): Promise<{ measured: number; failed: number; summary: LedgerSummary }> {
   const entries = firstPerToken(await listVerdicts());
-  const keys = entries.flatMap((e) => HORIZONS.map((h) => outcomeKey(e.id, h)));
+  const keys = entries.flatMap((e) => [
+    ...(e.verdict === "AVOID" ? [outcomeKey(e.id, EARLY_RUG_LABEL)] : []),
+    ...HORIZONS.map((h) => outcomeKey(e.id, h)),
+  ]);
   const outcomes = new Map<string, Outcome>();
   for (let i = 0; i < keys.length; i += 500) {
     const chunk = keys.slice(i, i + 500);
-    const vals = await kvGetMany(chunk);
+    const vals = typeof kv.kvGetMany === "function" ? await kv.kvGetMany(chunk) : await Promise.all(chunk.map((c) => kv.kvGet(c)));
     vals.forEach((v, j) => {
       if (!v) return;
       try {
@@ -258,9 +352,12 @@ export async function measureDue(now = new Date(), maxFetches = 200): Promise<{ 
   for (const e of entries) {
     if (!e.t0) continue;
     const ageDays = (now.getTime() - new Date(e.at).getTime()) / 86_400_000;
-    for (const h of HORIZONS) {
-      const k = outcomeKey(e.id, h);
-      if (ageDays < h || outcomes.has(k)) continue;
+    const checks: Array<{ minDays: number; key: string }> = [
+      ...(e.verdict === "AVOID" ? [{ minDays: EARLY_RUG_HORIZON_DAYS, key: outcomeKey(e.id, EARLY_RUG_LABEL) }] : []),
+      ...HORIZONS.map((h) => ({ minDays: h, key: outcomeKey(e.id, h) })),
+    ];
+    for (const c of checks) {
+      if (ageDays < c.minDays || outcomes.has(c.key)) continue;
       if (fetches >= maxFetches) break;
       fetches++;
       const snap = await dexSnapshot(e.chain, e.address);
@@ -269,19 +366,19 @@ export async function measureDue(now = new Date(), maxFetches = 200): Promise<{ 
         continue;
       }
       const o: Outcome = { at: now.toISOString(), snap };
-      await kvSet(k, JSON.stringify(o), OUTCOME_TTL);
-      outcomes.set(k, o);
+      await kv.kvSet(c.key, JSON.stringify(o), OUTCOME_TTL);
+      outcomes.set(c.key, o);
       measured++;
     }
   }
   const summary = summarize(entries, outcomes, now);
-  await kvSet(SUMMARY, JSON.stringify(summary));
+  await kv.kvSet(SUMMARY, JSON.stringify(summary));
   return { measured, failed, summary };
 }
 
 export async function readSummary(): Promise<LedgerSummary | null> {
   try {
-    const v = await kvGet(SUMMARY);
+    const v = await kv.kvGet(SUMMARY);
     return v ? (JSON.parse(v) as LedgerSummary) : null;
   } catch {
     return null;

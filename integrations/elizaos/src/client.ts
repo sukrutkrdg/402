@@ -1,15 +1,16 @@
 /**
- * The x402 Bazaar HTTP client both integrations share (this file is copied
- * verbatim into each package so each installs on its own).
+ * Shared x402 Bazaar HTTP client for Coinbase AgentKit & ElizaOS plugins.
  *
- * Payment, in order: a prepaid credit token (one header, no signing); else an
- * x402 payment signed by the agent's own wallet; else the free daily call.
- * Funds for swaps never touch this code's server: base swaps are sent by the
- * agent's wallet, cross-chain swaps are deposits to NEAR Intents.
+ * Payment precedence:
+ *   1. Prepaid credit token (`x-credit-token: ck_...`) — one header, 0 gas, 0 per-call signatures.
+ *   2. Per-call x402 USDC payment signed by the agent's own wallet (echoing Base Builder Code `bc_pa0gqlv1`).
+ *   3. Free daily trial (`x-402-free: 1`).
+ *
+ * Non-custodial: swap funds never pass through x402 Bazaar servers.
  */
 
 export const DEFAULT_BASE_URL = "https://402.com.tr";
-/** Base Builder Code (ERC-8021) echoed on wallet payments so settlements are attributed. */
+/** Base Builder Code (ERC-8021) echoed on wallet payments so settlements are attributed on Base. */
 export const BUILDER_CODE = "bc_pa0gqlv1";
 
 export interface TypedDataSigner {
@@ -24,7 +25,7 @@ export interface TypedDataSigner {
 
 export interface BazaarClientOptions {
   baseUrl?: string;
-  /** Prepaid credit token (ck_…) — buy once at https://402.com.tr/credits. */
+  /** Prepaid credit token (ck_...) — fund once on Base, Ethereum USDC/USDT, or NEAR. */
   creditToken?: string;
   /** Pay per call from this wallet over x402 when there is no credit token. */
   signer?: TypedDataSigner;
@@ -73,7 +74,6 @@ export class BazaarClient {
   }
 }
 
-/** A NEAR Intents asset on Base, as the ERC-20 (or native ETH) the agent's wallet sends. */
 export function baseOriginToken(assetId: string): { native: true } | { native: false; address: `0x${string}` } | null {
   if (/^nep141:base\.omft\.near$/i.test(assetId)) return { native: true };
   const m = /^nep141:base-(0x[0-9a-fA-F]{40})\.omft\.near$/.exec(assetId);
@@ -81,13 +81,27 @@ export function baseOriginToken(assetId: string): { native: true } | { native: f
 }
 
 export interface BaseSwapQuote {
+  router?: string;
   sell: { symbol: string; address: string; amount: string; amountBaseUnits: string };
-  buy: { symbol: string; amount: string | null; minAmount: string | null };
+  buy: { symbol: string; address?: string; amount: string | null; minAmount: string | null };
   route: { source: string; sharePct: number }[];
   fees: Record<string, unknown>;
-  needsApproval: { token: string; spender: string } | null;
+  needsApproval: {
+    token: string;
+    spender: string;
+    resetToZeroFirst?: boolean;
+    resetTransaction?: { to: string; data: string; value?: string };
+    approveTransaction?: { to: string; data: string; value?: string };
+  } | null;
   insufficientBalance: boolean;
-  transaction: { to: string; data: string; value: string; gas: string | null };
+  transaction: { chainId?: number; to: string; data: string; value: string; gas: string | null };
+}
+
+export interface SafeSwapOutcome {
+  decision: "GO" | "STOP";
+  reason: string;
+  quote?: BaseSwapQuote;
+  transaction: { chainId?: number; from?: string; to: string; data: string; value: string; gas: string | null } | null;
 }
 
 export interface NearSwapQuote {
@@ -99,20 +113,19 @@ export interface NearSwapQuote {
   next: string[];
 }
 
-/** 0x's AllowanceHolder on Base: the only contract a base swap may approve or call. */
 export const ALLOWANCE_HOLDER = "0x0000000000001ff3684f28c67538d4d072c22734";
+export const KNOWN_SWAP_TARGETS = new Set([
+  ALLOWANCE_HOLDER,
+  "0x0000000000b1ae06c96ab73ff4360d7aeaab56f0",
+  "0xa21cc8129ac9ed88435c67b889f66c0279bf63ce",
+]);
 const NATIVE_ETH = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 
-/**
- * Check a base-swap answer before signing anything from it. The wallet is the
- * agent's; a server that is wrong (or not ours — a bad baseUrl) must not be able
- * to point an approval or a transaction anywhere else.
- */
 export function assertSafeBaseSwap(q: BaseSwapQuote, requestedAmount: string): void {
   const to = q.transaction.to.toLowerCase();
-  if (to !== ALLOWANCE_HOLDER) throw new Error(`refusing: swap transaction targets ${q.transaction.to}, not 0x AllowanceHolder`);
-  if (q.needsApproval && q.needsApproval.spender.toLowerCase() !== ALLOWANCE_HOLDER)
-    throw new Error(`refusing: approval spender ${q.needsApproval.spender} is not 0x AllowanceHolder`);
+  if (!KNOWN_SWAP_TARGETS.has(to)) throw new Error(`refusing: swap transaction targets unknown contract ${q.transaction.to}`);
+  if (q.needsApproval && !KNOWN_SWAP_TARGETS.has(q.needsApproval.spender.toLowerCase()))
+    throw new Error(`refusing: approval spender ${q.needsApproval.spender} is not a known swap contract`);
   if (q.needsApproval && q.needsApproval.token.toLowerCase() !== q.sell.address.toLowerCase())
     throw new Error("refusing: approval is for a different token than the one sold");
   const value = BigInt(q.transaction.value || "0");
@@ -122,7 +135,6 @@ export function assertSafeBaseSwap(q: BaseSwapQuote, requestedAmount: string): v
   if (!sameAmount(q.sell.amount, requestedAmount)) throw new Error(`refusing: quote sells ${q.sell.amount}, not the ${requestedAmount} requested`);
 }
 
-/** Check a near-swap answer before depositing: the deposit must be what was asked. */
 export function assertSafeDeposit(q: NearSwapQuote, requestedAmount: string): void {
   if (!sameAmount(q.deposit.amount, requestedAmount)) throw new Error(`refusing: deposit is ${q.deposit.amount}, not the ${requestedAmount} requested`);
 }

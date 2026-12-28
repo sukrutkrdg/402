@@ -28,9 +28,9 @@ export function GET() {
     miniapp: {
       version: "1",
       name: "x402 Bazaar",
-      subtitle: "Pay-per-call APIs on Base",
+      subtitle: "Guard agent swaps on Base",
       description:
-        "A pay-per-call API marketplace on Base. Pay tiny USDC micro-payments over x402 and get results instantly — every payment attributed onchain with Builder Codes.",
+        "Pre-sign token safety, guarded swaps (0x + LCX) & spend firewall for AI agents on Base. Check honeypots, B20 policies & tokenized stocks over x402.",
       iconUrl: `${SITE_URL}/brand/icon`,
       homeUrl: `${SITE_URL}/app`,
       splashImageUrl: `${SITE_URL}/brand/splash`,
@@ -43,7 +43,7 @@ export function GET() {
         `${SITE_URL}/brand/shot3`,
       ],
       primaryCategory: "developer-tools",
-      tags: ["x402", "payments", "base", "usdc", "api"],
+      tags: ["base", "x402", "agents", "defi", "security"],
       // Enables notifications: clients POST add/remove + notification tokens here.
       webhookUrl: `${SITE_URL}/api/webhooks/farcaster`,
     },
