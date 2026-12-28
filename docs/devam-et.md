@@ -137,9 +137,12 @@ Bu doküman, 27–28 Aralık 2026 tarihlerinde **LCX (Nikhil Sharma) 5 Ocak 2027
 
 ## 6. Güncel Canlı Sistem Özeti ve Sıradaki Adımlar (5 Ocak 2027 Öncesi/Sonrası)
 - **Canlı Üretim (`https://402.com.tr`):** Tüm uçlar (`safe-swap`, `eth-safe-swap`, `stock-safe-swap`, `sol-safe-swap`, `/api/credits/ethereum`, `/api/credits/ethereum/order`, `/api/credits/refund`, `/api/onchain/order`, `/accuracy`, `/api/accuracy/proof`, `/partners`, `/api/partner-kit`, `/.well-known/x402`, `/.well-known/farcaster.json`, `/.well-known/agent-registration.json`) %100 aktif ve ~2.000+ CI testi yeşil.
-- **Takip Edilecek Açık Resmi PR'lar:**
-  - `https://github.com/coinbase/agentkit/pull/1661` (`OPEN`, `MERGEABLE` — Coinbase maintainer incelemesi bekleniyor; gereksiz force-push yapılmamalı)
-  - `https://github.com/x402-foundation/x402/pull/3049` (`OPEN` — x402 spesifikasyon PR'ı)
+- **Takip Edilecek Açık Resmi & Ekosistem PR'ları (28 Aralık 2026 Güncel Durum):**
+  - `https://github.com/coinbase/agentkit/pull/1661` (`OPEN`, `MERGEABLE`, `StepSecurity: SUCCESS` — 13 EVM + Solana `token-verdict` TS+Python; Coinbase Heimdall maintainer incelemesi bekleniyor, iç incelemeyi sıfırlamamak için dokunulmamalı; `#1661` merge sonrası `safe_swap` ikinci PR olarak açılacak)
+  - `https://github.com/x402-foundation/x402/pull/3049` (`OPEN`, `MERGEABLE`, `check-verified-commits: SUCCESS` — 28 Aralık `3009df5` SSH imzalı commit ile güncel `main` üzerine rebase edildi ve `@carsonbot402`'nin 3 inceleme maddesi yanıtlandı)
+  - `https://github.com/crewAIInc/crewAI/pull/9993` (`OPEN`, `MERGEABLE` — 28 Aralık `841abd8` SSH imzalı commit ile `v1.15.56` çakışması çözüldü ve sıfır bağımlılıklı `X402_CREDIT_TOKEN` + `allow_redirects=False` desteği eklendi)
+  - `https://github.com/solana-foundation/pay-skills/pull/404` (`OPEN`, `MERGEABLE`, `Greptile: 5/5` — tüm inceleme notları kapatıldı, maintainer onayı bekleniyor)
+  - `https://github.com/BankrBot/skills/pull/949`, `https://github.com/punkpeye/awesome-mcp-servers/pull/24563`, `https://github.com/xpaysh/awesome-x402/pull/2276`, `https://github.com/thejoven/awesome-eliza/pull/40` (`OPEN`, `MERGEABLE` — tamamı 28 Aralık `eth_simulateV1`, Ethereum L1 kredileri, Fleet ve yayınlanan paket sürümleriyle güncellendi; `base/skills#163` ise `wallet-mcp` `#171` ile kaldırıldığı için temiz notla kapatıldı)
 - **Yaklaşan Kilometre Taşları:**
   1. **4 Ocak 2027 Pazartesi:** Nikhil Sharma (LCX) kendi yazılı demo akışını gönderecek; okunup canlı okuma sırası teyit edilecek.
   2. **5 Ocak 2027 Salı 12:30:** LCX canlı görüşmesi — (1) Honeypot `STOP` (imzalanacak işlem yok), (2) Ethereum L1 imzasız ön-sipariş / düz transfer → `x-credit-token`, (3) `eth-safe-swap` / `safe-swap` (`eth_simulateV1` + LCX Liberty DEX rotası) + kullanılmayan ana para iadesi + `/partners` B2B entegrasyon kiti.
