@@ -57,6 +57,9 @@ Bu doküman, 27 Aralık 2026 akşamı **LCX (Nikhil Sharma) 5 Ocak 2027 Salı 12
    - Ajanların HTTP üzerinden para ödeyip çağırmayacağı 29 lokal-hesaplama / ofis-yardımcısı uç (`hash`, `unit-convert`, `ping`, `secure-token`, `log-analyze`, `ai-summarize`, `ai-translate` ve `business.ts` altındaki 22 çevrimdışı format/ofis aracı) `hidden: true` yapılarak vitrin ve manifest boyutu sadeleştirildi, `index-all` keepalive maliyeti düşürüldü. **Tüm `/api/x402/<id>` uçları %100 çalışmaya ve erişilebilir olmaya devam ediyor.**
 6. **B2B Cüzdan & Platform Ortaklık Yüzeyi (`/partners` & `GET /api/partner-kit`):**
    - LCX Liberty Wallet gibi cüzdan/borsa/bot platformları için 3 gelir sütununu (Pre-Sign Wallet Guard, Fleet Spend & Trade Firewall, Prepaid Loop Credits & Swap Integrator Fee Share) sunan `/partners` sayfası ve makine-okunur `/api/partner-kit` ucu eklendi; `/agents` ve `/credits` sayfalarından linklendi.
+7. **A2A Agent Card (`src/lib/a2a.ts` — `/.well-known/agent-card.json`) & Rooms Dizin Güncellemesi (#265):**
+   - `A2A_SKILLS` 6'dan 10 odaklı yeteneğe çıkarıldı: `eth-token-verdict`, `eth-safe-swap`, `arb-safe-swap` ve `stock-safe-swap` eklendi; doğal dil yönlendiricisi (`routeRequest`) ve `callPlan.payment.ethereumCredits` güncellendi.
+   - `rooms.aurmada.com/agents/402comtr` üzerindeki eski 12 Ekim CDP snapshot açıklamasını düzeltmek ve canlı MCP sunucusunu (`https://402.com.tr/api/mcp`) kaydetmek için domain doğrulama akışı çalıştırıldı.
 
 ---
 

@@ -40,8 +40,12 @@ describe("routing", () => {
   it("sends swaps to the right chain", () => {
     expect(routeRequest("swap 10 USDC to ETH").skill.id).toBe("safe-swap");
     expect(routeRequest("swap 10 USDC to SOL on solana").skill.id).toBe("sol-safe-swap");
+    expect(routeRequest("swap 50 USDC to LINK on ethereum").skill.id).toBe("eth-safe-swap");
+    expect(routeRequest("swap 25 USDC to WETH on arbitrum").skill.id).toBe("arb-safe-swap");
+    expect(routeRequest("buy tokenized NVDA stock").skill.id).toBe("stock-safe-swap");
   });
-  it("honours Arbitrum and gate requests", () => {
+  it("honours Ethereum, Arbitrum and gate requests", () => {
+    expect(routeRequest("ethereum token 0x514910771AF9Ca656af840dff83E8264EcF986CA").skill.id).toBe("eth-token-verdict");
     expect(routeRequest("arbitrum token 0x912CE59144191C1204E64559FE8253a0e49E6548").skill.id).toBe("arb-token-verdict");
     expect(routeRequest("should my agent buy 0x912CE59144191C1204E64559FE8253a0e49E6548").skill.id).toBe("pre-trade-gate");
   });
@@ -49,6 +53,7 @@ describe("routing", () => {
     const p = callPlan(O, "is 0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed safe");
     expect(p.url).toBe(`${O}/api/x402/token-verdict?address=0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed`);
     expect(p.price).toBe(getService("token-verdict")!.price);
+    expect(p.payment.ethereumCredits).toContain("/api/credits/ethereum");
     const sol = callPlan(O, "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263");
     expect(sol.url).toContain("mint=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263");
   });
