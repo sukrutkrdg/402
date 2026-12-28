@@ -19,6 +19,7 @@ describe("redesigned navigation", () => {
       "/credits",
       "/agents",
       "/fleet",
+      "/partners",
       "/dashboard",
       "/playground",
       "/terminal",

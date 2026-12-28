@@ -42,6 +42,7 @@ const ICONS: Record<string, LucideIcon> = {
   "/credits": Ticket,
   "/fleet": Layers3,
   "/workflows": Workflow,
+  "/partners": ShieldCheck,
   "/playground": FlaskConical,
   "/terminal": Terminal,
   "/dashboard": Gauge,
