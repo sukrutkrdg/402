@@ -35,6 +35,7 @@ export const UTILITY_SERVICES: ServiceDef[] = [
     category: "Utility",
     params: [{ name: "log", label: "Log line or snippet", placeholder: "ERROR: Redis connection timeout on 10.0.0.5:6379", required: true, multiline: true }],
     handler: logAnalyze,
+    hidden: true,
   },
   {
       id: "morpho-health",
@@ -413,6 +414,7 @@ export const UTILITY_SERVICES: ServiceDef[] = [
         });
         return { count, tokens, generatedAt: new Date().toISOString() };
       },
+      hidden: true,
     },
   {
       id: "hash",
@@ -428,6 +430,7 @@ export const UTILITY_SERVICES: ServiceDef[] = [
         { name: "algo", label: "keccak256 (default) or sha256", placeholder: "keccak256" },
       ],
       handler: hashUtil,
+      hidden: true,
     },
   {
       id: "unit-convert",
@@ -444,6 +447,7 @@ export const UTILITY_SERVICES: ServiceDef[] = [
         { name: "to", label: "To unit (or decimals number)", placeholder: "wei" },
       ],
       handler: unitConvert,
+      hidden: true,
     },
   {
       id: "ping",
@@ -456,6 +460,7 @@ export const UTILITY_SERVICES: ServiceDef[] = [
       category: "Utility",
       params: [{ name: "echo", label: "Optional message to echo back", placeholder: "hello" }],
       handler: ping,
+      hidden: true,
     },
   {
       id: "buy-credits",

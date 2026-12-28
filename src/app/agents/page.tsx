@@ -191,7 +191,28 @@ const res = await fetch(
       </section>
 
       <section className="page-section flex flex-col gap-3">
-        <h2 className="page-section-title">2c. Agents on NEAR</h2>
+        <h2 className="page-section-title">2c. Agents on Ethereum</h2>
+        <p className="text-sm text-gray-400">
+          Per-call x402 on Ethereum L1 costs more in gas than a $0.03–$0.04 call. Instead, pay{" "}
+          <strong>once</strong> with a plain ERC-20 <strong>USDC or USDT</strong> transfer (min $1) on
+          Ethereum mainnet (<code className="codechip">eip155:1</code>), sign{" "}
+          <code className="codechip">&quot;x402 Bazaar: claim Ethereum credits for &lt;txHash in lowercase&gt;&quot;</code>{" "}
+          with the same wallet, and <code className="codechip">POST /api/credits/ethereum</code> to receive an{" "}
+          <code className="codechip">x-credit-token</code>. Every later call (including{" "}
+          <code className="codechip">eth-safe-swap</code>) spends zero gas and needs no per-call signature. Web UI:{" "}
+          <a className="page-link" href="/credits/ethereum">
+            /credits/ethereum
+          </a>
+          . Building an AI wallet or bot platform? See{" "}
+          <a className="page-link" href="/partners">
+            /partners
+          </a>{" "}
+          (<code className="codechip">GET /api/partner-kit</code>).
+        </p>
+      </section>
+
+      <section className="page-section flex flex-col gap-3">
+        <h2 className="page-section-title">2d. Agents on NEAR</h2>
         <p className="text-sm text-gray-400">
           <strong>Chain Signatures:</strong> a NEAR account can control an EVM address and sign the
           x402 payment on Base directly — the standard flow above, signed through the NEAR MPC

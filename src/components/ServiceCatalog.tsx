@@ -7,12 +7,12 @@ import { ServiceIcon } from "./ServiceIcon";
 import type { ServiceSummary } from "./service-types";
 
 export const FEATURED_SERVICE_IDS = [
+  "safe-swap",
+  "eth-safe-swap",
   "token-verdict",
+  "stock-safe-swap",
+  "sol-safe-swap",
   "pre-trade-gate",
-  "b20-gate",
-  "ai-token-report",
-  "base-block",
-  "near-token-safety",
 ];
 
 type ConsoleComponent = ComponentType<{ serviceId: string; onClose: () => void }>;
@@ -21,11 +21,12 @@ type ConsoleComponent = ComponentType<{ serviceId: string; onClose: () => void }
 const CHAIN_CATEGORIES = new Set(["Solana", "NEAR", "Arbitrum", "Ethereum", "Optimism", "BNB Chain", "Polygon", "Avalanche", "Linea", "Unichain", "Sonic", "Scroll", "Berachain", "World Chain", "Robinhood"]);
 
 const CATEGORY_ORDER = [
+  "Onchain",
+  "Ethereum",
+  "Arbitrum",
+  "Solana",
   "B20",
   "NEAR",
-  "Solana",
-  "Arbitrum",
-  "Ethereum",
   "Optimism",
   "BNB Chain",
   "Polygon",

@@ -23,9 +23,8 @@ import { getSiteUrl } from "./config";
  * nearest thing alphabetically.
  */
 const PAIRS: Record<string, string[]> = {
-  "url-extract": ["url-to-json", "ai-summarize", "file-publish"],
+  "url-extract": ["url-to-json", "ai-extract", "file-publish"],
   "url-to-json": ["url-extract", "file-convert"],
-  "ai-summarize": ["file-publish", "url-extract"],
   "ai-extract": ["file-convert", "url-to-json"],
   "file-convert": ["file-publish", "file-slot"],
   "file-slot": ["file-publish", "file-convert"],
@@ -34,10 +33,7 @@ const PAIRS: Record<string, string[]> = {
   "domain-check": ["counterparty-check", "email-verify"],
   "company-lei": ["counterparty-check", "sanctions-name"],
   "sanctions-name": ["counterparty-check", "sanctions"],
-  "counterparty-check": ["company-lei", "business-days"],
-  "fx-convert": ["inflation-adjust", "business-days"],
-  "business-days": ["fx-convert", "counterparty-check"],
-  "inflation-adjust": ["fx-convert", "business-days"],
+  "counterparty-check": ["company-lei", "domain-check"],
   "token-risk": ["pre-trade-gate", "sellability"],
   "rug-score": ["pre-trade-gate", "token-risk"],
   "sellability": ["pre-trade-gate", "rug-score"],

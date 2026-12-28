@@ -481,6 +481,7 @@ export interface SwapPolicy {
   minVerdict?: "SAFE" | "CAUTION" | "UNKNOWN";
   maxTradeUsd?: number;
   maxSlippageBps?: number;
+  maxGasPct?: number;
   allowTokens?: string[];
 }
 
@@ -507,13 +508,18 @@ export function parseSwapPolicy(v: unknown): SwapPolicy | null {
     if (!Number.isInteger(n) || n < 1 || n > 1000) throw new FleetError("swapPolicy.maxSlippageBps is an integer from 1 to 1000.", 400);
     out.maxSlippageBps = n;
   }
+  if (b.maxGasPct !== undefined) {
+    const n = Number(b.maxGasPct);
+    if (!Number.isFinite(n) || n <= 0 || n > 100) throw new FleetError("swapPolicy.maxGasPct is a percent between 0 (exclusive) and 100.", 400);
+    out.maxGasPct = n;
+  }
   if (b.allowTokens !== undefined) {
     if (!Array.isArray(b.allowTokens) || b.allowTokens.length > MAX_ALLOW || b.allowTokens.some((t) => typeof t !== "string" || !t.trim() || t.length > 64)) {
       throw new FleetError(`swapPolicy.allowTokens is an array of up to ${MAX_ALLOW} symbols or 0x addresses.`, 400);
     }
     out.allowTokens = (b.allowTokens as string[]).map((t) => t.trim().toLowerCase());
   }
-  if (!Object.keys(out).length) throw new FleetError("swapPolicy needs at least one of minVerdict, maxTradeUsd, maxSlippageBps, allowTokens (or null to clear).", 400);
+  if (!Object.keys(out).length) throw new FleetError("swapPolicy needs at least one of minVerdict, maxTradeUsd, maxSlippageBps, maxGasPct, allowTokens (or null to clear).", 400);
   return out;
 }
 
@@ -556,13 +562,14 @@ export function applySwapPolicy(params: Record<string, string>, p: SwapPolicy): 
     const asked = (out.minVerdict || "CAUTION").toUpperCase();
     out.minVerdict = (VERDICT_RANK[asked] ?? 0) >= VERDICT_RANK[p.minVerdict] ? asked : p.minVerdict;
   }
-  const lower = (k: "maxTradeUsd" | "maxSlippageBps", cap: number | undefined) => {
+  const lower = (k: "maxTradeUsd" | "maxSlippageBps" | "maxGasPct", cap: number | undefined) => {
     if (cap === undefined) return;
     const asked = Number(out[k]);
     out[k] = String(Number.isFinite(asked) && asked > 0 ? Math.min(asked, cap) : cap);
   };
   lower("maxTradeUsd", p.maxTradeUsd);
   lower("maxSlippageBps", p.maxSlippageBps);
+  lower("maxGasPct", p.maxGasPct);
   if (p.allowTokens?.length) {
     const asked = (out.allowTokens || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
     const merged = asked.length ? asked.filter((t) => p.allowTokens!.includes(t)) : p.allowTokens;

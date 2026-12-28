@@ -24,21 +24,15 @@ import { getService } from "@/lib/services";
 import { getConfig, USDC_BASE } from "@/lib/config";
 import { clientIp, rateLimitKv } from "@/lib/rate-limit";
 import { logUsage, srcHash } from "@/lib/usage";
-import { kvSetNx, kvDel, kvSetChecked } from "@/lib/kv";
+import { kvSetNxResult, kvDel, kvSetChecked } from "@/lib/kv";
 import { saveSample } from "@/lib/sample-cache";
 import { priceMills } from "@/lib/price";
 import { effectivePriceFor, paramsFrom } from "@/lib/effective-price";
-import { isRefundable } from "@/lib/envelope";
+import { isRefundable, withBaseReceipt } from "@/lib/envelope";
 import { refusalView } from "@/lib/preview";
 import { recordSettlement } from "@/lib/settlement-log";
 import { onchainRedeemMessage } from "@/lib/onchain-proof";
-
-/** Permit2 and the x402 Permit2 proxies (exact, upto) — a settlement, never a wallet transfer. */
-const PERMIT2_SETTLEMENT_CONTRACTS = new Set([
-  "0x000000000022d473030f116ddee9f6b43ac78ba3",
-  "0x402085c248eea27d92e8b30b2c58ed07f9e20001",
-  "0x4020a4f3b7b90cca423b9fabcc0ce57c6c240002",
-]);
+import { hasAuthorizationUsed, touchesPermit2Settlement } from "@/lib/settlement-guards";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -47,6 +41,7 @@ const USED_SEC = 60 * 60 * 24 * 30;
 
 const TRANSFER = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
 const USDC = USDC_BASE.toLowerCase();
+const USDC_SET: ReadonlySet<string> = new Set([USDC]);
 
 // priceMills, paramsFrom and effectivePriceFor are shared with the x402 and credit rails.
 
@@ -103,7 +98,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
   // would burn a valid payment. It is extended to 30 days once the report is
   // delivered.
   const usedKey = `onchain:tx:${txHash}`;
-  if (!(await kvSetNx(usedKey, RESERVE_SEC))) {
+  const lock = await kvSetNxResult(usedKey, RESERVE_SEC);
+  if (lock === "error") {
+    return NextResponse.json({ error: "Redemption is temporarily unavailable (storage error) — retry shortly (not consumed)." }, { status: 503 });
+  }
+  if (lock === "held") {
     return NextResponse.json({ error: "This payment was already redeemed (or is being redeemed) — you were not charged again." }, { status: 409 });
   }
 
@@ -154,8 +153,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
     // accompanies with AuthorizationUsed(authorizer, nonce) in the same receipt.
     // A wallet's own `transfer` — the only thing this rail is for — never emits
     // it. Read from the receipt we already have, so this costs no extra call.
-    const AUTHORIZATION_USED = "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5";
-    if (receipt.logs.some((l) => l.address.toLowerCase() === USDC && l.topics[0]?.toLowerCase() === AUTHORIZATION_USED)) {
+    if (hasAuthorizationUsed(receipt.logs, USDC_SET)) {
       await kvDel(usedKey);
       return NextResponse.json(
         { error: "That transaction is an x402 settlement, not a wallet transfer — it cannot be redeemed here. Send a normal USDC transfer to the seller and redeem that hash." },
@@ -168,8 +166,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
     // and that leaves a plain Transfer with no AuthorizationUsed — so one x402
     // payment could be redeemed here a second time (audit 2026-12-23). A wallet
     // transfer never touches these contracts.
-    const touched = [receipt.to, ...receipt.logs.map((l) => l.address)].map((x) => (x ?? "").toLowerCase());
-    if (touched.some((x) => PERMIT2_SETTLEMENT_CONTRACTS.has(x))) {
+    if (touchesPermit2Settlement(receipt)) {
       await kvDel(usedKey);
       return NextResponse.json(
         { error: "That transaction is an x402 (Permit2) settlement, not a wallet transfer — it cannot be redeemed here. Send a normal USDC transfer to the seller and redeem that hash." },
@@ -246,9 +243,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
     }
 
     // Payment verified → run the same handler the x402/credit paths run.
+    const callParams = paramsFrom(req, service);
     let data: unknown;
     try {
-      data = await service.handler(paramsFrom(req, service));
+      data = await service.handler(callParams);
     } catch (err) {
       await kvDel(usedKey); // paid but couldn't deliver → let them retry the redemption
       return handlerErrorResponse(err);
@@ -297,7 +295,13 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
       payer && /^0x[0-9a-f]{40}$/.test(payer) ? srcHash(payer) : "",
     );
 
-    return NextResponse.json({ service: service.id, builderCode: cfg.appBuilderCode, data, paidVia: "onchain", txHash });
+    return NextResponse.json({
+      service: service.id,
+      builderCode: cfg.appBuilderCode,
+      data: withBaseReceipt(data, service.id, callParams),
+      paidVia: "onchain",
+      txHash,
+    });
   } catch (err) {
     await kvDel(usedKey);
     const message = err instanceof Error ? err.message : "Server error";

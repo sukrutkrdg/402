@@ -22,8 +22,14 @@ import { zeroExSettlers } from "./zeroex-settler";
 import { BASE_CHAIN, baseSwap, baseSwapFee, swapOn, type SwapChain } from "./base-swap";
 import { lcxCalldataProblem, slippageFloor } from "./base-swap-lcx";
 import { tokenVerdict } from "./token-verdict";
-import { priceImpactCheck } from "./market-price-check";
+import { dexUsdPrices, priceImpactCheck } from "./market-price-check";
 import { assertNoStockToken } from "./stock-token-guard";
+
+/** Private-mempool RPCs on Ethereum L1 so agent swaps are not sandwiched in the public mempool. */
+export const ETH_PRIVATE_BROADCAST_RPCS = [
+  "https://rpc.flashbots.net/fast",
+  "https://rpc.mevblocker.io",
+] as const;
 
 type Verdict = "SAFE" | "CAUTION" | "AVOID" | "UNKNOWN";
 const RANK: Record<Verdict, number> = { SAFE: 3, CAUTION: 2, UNKNOWN: 1, AVOID: 0 };
@@ -167,6 +173,7 @@ export interface Quote {
     resetTransaction?: { chainId: number; from: string; to: string; data: string; value: string };
     approveTransaction?: { chainId: number; from: string; to: string; data: string; value: string };
   } | null;
+  fees?: { networkFeeEth?: string | null; [k: string]: unknown };
   insufficientBalance: boolean;
   transaction: { chainId: number; from: string; to: string; data: string; value: string; gas: string | null };
   [k: string]: unknown;
@@ -429,6 +436,8 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
   const blockMutableSellControls = !/^(1|true|yes)$/i.test((params.allowMutableSellControls || "").trim());
   const maxTradeUsd = positive(params.maxTradeUsd, "maxTradeUsd");
   const maxSlippageBps = positive(params.maxSlippageBps, "maxSlippageBps");
+  const maxGasPct = positive(params.maxGasPct, "maxGasPct");
+  if (maxGasPct !== null && maxGasPct > 100) throw new Error("maxGasPct is a percent of trade value: >0 and <=100 (e.g. 15)");
   // How much the swap may lose against independent market prices (DexScreener).
   // Default 10%: well above fees + normal impact, well below a drained-pool route.
   const maxMarketLossPct = params.maxMarketLossPct ? Number(params.maxMarketLossPct) : 10;
@@ -447,7 +456,7 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
   // caller's maxTradeUsd, or the size cap a verdict on a non-major buy may return).
   let tradeUsd: number | null = sellMajor && cfg.usdStables.has(sellMajor) ? Number(amount) : null;
   let tradeUsdPriced = false;
-  if (tradeUsd === null && (maxTradeUsd !== null || !buyMajor)) {
+  if (tradeUsd === null && (maxTradeUsd !== null || maxGasPct !== null || !buyMajor)) {
     tradeUsd = await usdValueOfSale(cfg, sell, amount, taker);
     tradeUsdPriced = tradeUsd !== null;
   }
@@ -506,7 +515,15 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
     buy,
     amount,
     taker,
-    policy: { minVerdict, blockMutableSellControls, maxTradeUsd, maxSlippageBps, allowTokens: allow.length ? allow.filter((t) => t !== "__none__") : null, boundBy: params.policyBoundBy === "fleet" ? "fleet" : "caller" },
+    policy: {
+      minVerdict,
+      blockMutableSellControls,
+      maxTradeUsd,
+      maxSlippageBps,
+      maxGasPct,
+      allowTokens: allow.length ? allow.filter((t) => t !== "__none__") : null,
+      boundBy: params.policyBoundBy === "fleet" ? "fleet" : "caller",
+    },
     verdict,
   };
   const failed = checks.filter((c) => !c.ok);
@@ -571,6 +588,41 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
       checkedAt: new Date().toISOString(),
     };
   }
+
+  // Optional gas-to-trade economic guard (critical on Ethereum L1 where a $5 swap can pay $4 in gas).
+  if (maxGasPct !== null) {
+    const gasEth = Number(quote.fees?.networkFeeEth ?? "");
+    const weth = wrappedNativeAddress(chain);
+    const gasRule = `network gas at most ${maxGasPct}% of trade`;
+    if (!(gasEth > 0) || !weth || !(tradeUsd && tradeUsd > 0)) {
+      checks.push({ rule: gasRule, ok: true, detail: "not checked: router gas estimate or USD trade value unavailable" });
+    } else {
+      const nativePrices = await dexUsdPrices(chain.key, [weth]);
+      const nativeUsd = nativePrices.get(weth.toLowerCase());
+      if (!nativeUsd) {
+        checks.push({ rule: gasRule, ok: true, detail: "not checked: native gas token USD price unavailable" });
+      } else {
+        const gasUsd = gasEth * nativeUsd;
+        const gasPct = (gasUsd / tradeUsd) * 100;
+        const ok = gasPct <= maxGasPct;
+        checks.push({
+          rule: gasRule,
+          ok,
+          detail: `~$${gasUsd.toFixed(2)} gas (${gasPct.toFixed(1)}% of $${tradeUsd.toFixed(2)} trade)`,
+        });
+        if (!ok) {
+          return {
+            decision: "STOP" as const,
+            reason: `${gasRule}: ~$${gasUsd.toFixed(2)} gas (${gasPct.toFixed(1)}% of $${tradeUsd.toFixed(2)} trade)`,
+            ...base,
+            checks,
+            transaction: null,
+            checkedAt: new Date().toISOString(),
+          };
+        }
+      }
+    }
+  }
   if (quote.insufficientBalance) {
     // The price is still worth showing; the transaction is not (it would revert).
     const { transaction: _unsendable, ...preview } = quote;
@@ -586,6 +638,18 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
     };
   }
 
+  const mevProtection =
+    chain.id === 1
+      ? {
+          privateBroadcastRecommended: true,
+          recommendedRpcs: [...ETH_PRIVATE_BROADCAST_RPCS],
+          slippageWarning:
+            slippage > 50
+              ? `Slippage is ${slippage} bps (${(slippage / 100).toFixed(2)}%) on Ethereum L1; broadcast via Flashbots Protect or MEV Blocker so public-mempool searchers cannot sandwich this trade.`
+              : null,
+        }
+      : undefined;
+
   return {
     decision: "GO" as const,
     reason: "every check passed",
@@ -593,9 +657,12 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
     checks,
     quote,
     transaction: quote.transaction,
+    ...(mevProtection ? { mevProtection } : {}),
     next: quote.needsApproval
       ? "Send the approval first (approve the spender for exactly sell.amountBaseUnits), then call safe-swap again for a fresh transaction."
-      : `Send \`transaction\` from the taker on ${chain.name} within about a minute.`,
+      : chain.id === 1
+        ? `Send \`transaction\` from the taker on Ethereum within about a minute — prefer a private RPC (${ETH_PRIVATE_BROADCAST_RPCS[0]}) to prevent public-mempool sandwiching.`
+        : `Send \`transaction\` from the taker on ${chain.name} within about a minute.`,
     proof: "Paid responses carry an Ed25519 seller signature (x-sig-* headers); verify with /.well-known/402-signing-key.json to prove this check ran before the trade.",
     checkedAt: new Date().toISOString(),
   };

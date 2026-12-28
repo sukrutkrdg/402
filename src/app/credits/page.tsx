@@ -75,6 +75,10 @@ export default function CreditsPage() {
           very next call.{" "}
           <a className="page-link" href="/fleet">
             Manage a fleet
+          </a>{" "}
+          ·{" "}
+          <a className="page-link" href="/partners">
+            Wallet &amp; platform partners
           </a>
           .
         </p>

@@ -57,8 +57,8 @@ export const ARB_CHAIN: SwapChain = {
       reasons: blocked ? ["honeypot, sell-all block or a sell tax of 50% or more (GoPlus)"] : [],
     };
   },
-  // The /stats ledger books Base swaps only.
-  book: false,
+  // Booked with chain: "arbitrum" alongside Base, Ethereum and Optimism.
+  book: true,
 };
 
 /** arb-swap: the unguarded quote, for tests and the safe path. */

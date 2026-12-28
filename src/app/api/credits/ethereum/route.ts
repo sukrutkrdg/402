@@ -9,9 +9,10 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { createPublicClient, http } from "viem";
+import { createPublicClient } from "viem";
 import { mainnet } from "viem/chains";
 import { getConfig, getSiteUrl } from "@/lib/config";
+import { ethTransport } from "@/lib/eth-transport";
 import { mintCredits, linkCreditOwner } from "@/lib/credits";
 import { kvConfigured, kvSetNxResult, kvDel, kvSetChecked } from "@/lib/kv";
 import { clientIp, rateLimitKv } from "@/lib/rate-limit";
@@ -33,11 +34,10 @@ export const maxDuration = 60;
 const RESERVE_SEC = 180; // > maxDuration
 const CLAIMED_SEC = 60 * 60 * 24 * 7; // > MAX_AGE_SEC, so an old hash can never be claimed twice
 
-const off = () => NextResponse.json({ error: "Paying with USDC on Ethereum is not enabled on this deployment." }, { status: 404 });
+const off = () => NextResponse.json({ error: "Paying with USDC or USDT on Ethereum is not enabled on this deployment." }, { status: 404 });
 
 function client() {
-  const url = process.env.ETHEREUM_RPC_URL?.trim() || "https://ethereum-rpc.publicnode.com";
-  return createPublicClient({ chain: mainnet, transport: http(url, { timeout: 10_000 }) });
+  return createPublicClient({ chain: mainnet, transport: ethTransport(10_000) });
 }
 
 export function GET() {
@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
   }
   const txHash = String(body.txHash ?? "").trim().toLowerCase();
   const signature = String(body.signature ?? "").trim();
-  if (!/^0x[0-9a-f]{64}$/.test(txHash)) return NextResponse.json({ error: "Pass txHash: the 0x… hash of your USDC transfer on Ethereum." }, { status: 400 });
+  if (!/^0x[0-9a-f]{64}$/.test(txHash)) return NextResponse.json({ error: "Pass txHash: the 0x… hash of your USDC or USDT transfer on Ethereum." }, { status: 400 });
 
   // One claim per hash. Short hold first (killed function must not burn a payment).
   // Distinguish a KV outage (503) from an already-claimed payment (409).
@@ -118,7 +118,7 @@ export async function POST(req: NextRequest) {
     const credit = creditsForPayment(pay.paidMicro);
     if (!credit) {
       await release();
-      return NextResponse.json({ error: `The smallest pack on Ethereum is ${MIN_USD} USDC.`, paidUsd: Number(pay.paidMicro) / 1e6 }, { status: 402 });
+      return NextResponse.json({ error: `The smallest pack on Ethereum is ${MIN_USD} USD (USDC or USDT).`, paidUsd: Number(pay.paidMicro) / 1e6 }, { status: 402 });
     }
 
     // Only the wallet that paid may claim: the hash is public, the signature is not.
@@ -157,7 +157,7 @@ export async function POST(req: NextRequest) {
     await recordSettlement({
       at: new Date().toISOString(),
       service: "buy-credits",
-      serviceName: "Credit pack (Ethereum)",
+      serviceName: `Credit pack (Ethereum ${pay.asset})`,
       price: `$${credit.paidUsd.toFixed(2)}`,
       payer: pay.payer,
       tx: txHash,
@@ -165,7 +165,7 @@ export async function POST(req: NextRequest) {
       rail: "onchain",
     });
 
-    return NextResponse.json({ ...minted, paidVia: "ethereum", network: ETH_NETWORK, txHash, payer: pay.payer }, { headers: { "cache-control": "no-store" } });
+    return NextResponse.json({ ...minted, paidVia: "ethereum", asset: pay.asset, network: ETH_NETWORK, txHash, payer: pay.payer }, { headers: { "cache-control": "no-store" } });
   } catch (err) {
     await release();
     console.error("[eth-credits]", (err as Error).message);
