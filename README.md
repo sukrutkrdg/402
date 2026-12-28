@@ -3,7 +3,7 @@
 [![Open Source: MIT](https://img.shields.io/badge/open%20source-MIT-0052FF)](LICENSE)
 [![Built on Base](https://img.shields.io/badge/built%20on-Base-0052FF)](https://base.org)
 [![x402](https://img.shields.io/badge/x402-pay--per--call-0052FF)](https://docs.cdp.coinbase.com/x402)
-[![Live APIs: 285](https://img.shields.io/badge/live%20APIs-285-0052FF)](https://402.com.tr/api/catalog)
+[![Live APIs: 256](https://img.shields.io/badge/live%20APIs-256-0052FF)](https://402.com.tr/api/catalog)
 [![Status: live](https://img.shields.io/badge/status-live%20on%20mainnet-brightgreen)](https://402.com.tr)
 
 **Guarded swaps for AI agents.** `safe-swap` (Base + 13 more EVM chains, Robinhood Chain included), `sol-safe-swap`, `stock-safe-swap` (tokenized stocks & ETFs, pay USDC or ETH), `stable-swap` (stablecoin ↔ stablecoin or USD ↔ EUR, both pegs checked) and `near-swap` (cross-chain) return a ready-to-sign transaction only after the token **and** the route pass checks — known router, exact amount, payout to the agent's own wallet; a refused swap is not charged. Try it in the browser at [402.com.tr/swap](https://402.com.tr/swap).
