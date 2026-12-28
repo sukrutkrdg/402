@@ -28,7 +28,8 @@ import { refusalView, toTeaser } from "@/lib/preview";
 import { clientIp, rateLimit, rateLimitKv } from "@/lib/rate-limit";
 import { logUsage, srcHash } from "@/lib/usage";
 import { kvGet, kvSet, kvDel, kvIncrBy, kvSetNx, kvSetNxResult, kvEval, kvConfigured } from "@/lib/kv";
-import { tierPrice, linkCreditOwner, isCreditTokenShape, creditHandle, bookCreditSale, voidCredits, parseTier, InvalidTierError } from "@/lib/credits";
+import { tierPrice, linkCreditOwner, isCreditTokenShape, creditHandle, bookCreditSale, voidCredits, parseTier, InvalidTierError, CREDIT_TIERS } from "@/lib/credits";
+import { recordCreditPurchaseMeta } from "@/lib/credit-refund";
 import { chargeCreditToken, childRefusalMessage, childSwapPolicy, applySwapPolicy, type SwapPolicy, type FleetSpend } from "@/lib/fleet";
 
 /**
@@ -609,7 +610,16 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
   // Set by the handler when buy-credits mints a balance; settled or voided after withX402 answers.
   // The coupon this call claimed, given back if the payment does not settle.
   const couponHeld: { key: string | null } = { key: null };
-  const mint: { pending: { token: string; payer: string | null | undefined; tier: string } | null } = { pending: null };
+  const mint: {
+    pending: {
+      token: string;
+      payer: string | null | undefined;
+      tier: string;
+      settledPayer?: string;
+      network?: string;
+      tx?: string;
+    } | null;
+  } = { pending: null };
   // The price this request's payment requirement was built with — the amount the
   // facilitator verified and will settle. Set once below, before withX402 runs
   // the handler, so the handler never re-derives it from KV.
@@ -925,6 +935,11 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
               network: String(s.network || ""),
               rail: "x402",
             });
+            if (mint.pending) {
+              mint.pending.settledPayer = String(s.payer || "") || mint.pending.payer || undefined;
+              mint.pending.network = String(s.network || "") || undefined;
+              mint.pending.tx = s.transaction;
+            }
             // Track record: what did we say about this token, and what was it worth?
             const chain = chainForService(service.id);
             if (chain && res.status === 200) {
@@ -1067,7 +1082,10 @@ const badTokenBlock = new Map<string, number>();
  * never received the token (the settlement failure replaced the body), and an
  * unpaid balance must not be spendable or recoverable.
  */
-async function settleCreditPurchase(m: { token: string; payer: string | null | undefined; tier: string }, settled: boolean) {
+async function settleCreditPurchase(
+  m: { token: string; payer: string | null | undefined; tier: string; settledPayer?: string; network?: string; tx?: string },
+  settled: boolean,
+) {
   try {
     if (!settled) {
       await voidCredits(m.token);
@@ -1077,7 +1095,23 @@ async function settleCreditPurchase(m: { token: string; payer: string | null | u
     // Real cents, not the listed $5, so the revenue dashboard is right.
     const cents = Math.round((parseFloat(tierPrice(m.tier).replace(/[^0-9.]/g, "")) || 0) * 100);
     if (cents > 0) await kvIncrBy("usage:revenue-cents:buy-credits", cents);
-    if (m.payer) await linkCreditOwner(m.payer, m.token);
+    const payer = m.settledPayer || m.payer;
+    if (payer) {
+      await linkCreditOwner(payer, m.token);
+      const parsed = parseTier(m.tier);
+      const pack = parsed ? CREDIT_TIERS[parsed] : null;
+      if (pack && /^0x[0-9a-fA-F]{40}$/.test(payer)) {
+        await recordCreditPurchaseMeta(m.token, {
+          paidCents: cents,
+          mintedCents: pack.credits,
+          payer,
+          network: m.network || NETWORK,
+          asset: "USDC",
+          tx: m.tx,
+          verified: true,
+        });
+      }
+    }
   } catch (err) {
     console.error(`[buy-credits] post-settlement bookkeeping failed (settled=${settled}): ${err instanceof Error ? err.message : err}`);
   }

@@ -4,20 +4,23 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 
 vi.mock("server-only", () => ({}));
 
-const { kvMock, creditsMock, chain, settleMock, rlMock } = vi.hoisted(() => ({
+const { kvMock, creditsMock, refundMetaMock, chain, settleMock, rlMock } = vi.hoisted(() => ({
   kvMock: {
     kvConfigured: vi.fn(() => true),
+    kvGetResult: vi.fn(async (_k: string) => ({ ok: true as const, value: null as string | null })),
     kvSetNx: vi.fn(),
     kvSetNxResult: vi.fn(),
-    kvDel: vi.fn(async () => {}),
-    kvSetChecked: vi.fn(async () => ({ ok: true })),
+    kvDel: vi.fn(async (_k: string) => {}),
+    kvSetChecked: vi.fn(async (_k: string, _v: string, _ttl?: number) => ({ ok: true })),
   },
   creditsMock: { mintCredits: vi.fn(), linkCreditOwner: vi.fn(async () => {}) },
+  refundMetaMock: vi.fn(async () => {}),
   chain: { receipt: null as unknown, head: 100n, blockTs: 0n, blockFail: false },
   settleMock: vi.fn(async () => {}),
   rlMock: vi.fn(async () => ({ ok: true, retryAfterMs: 0 })),
 }));
 vi.mock("@/lib/kv", () => kvMock);
+vi.mock("@/lib/credit-refund", () => ({ recordCreditPurchaseMeta: refundMetaMock }));
 vi.mock("@/lib/rate-limit", () => ({ clientIp: () => "1.2.3.4", rateLimitKv: rlMock }));
 vi.mock("@/lib/settlement-log", () => ({ recordSettlement: settleMock }));
 vi.mock("@/lib/config", () => ({ getConfig: () => ({ payTo: PAYTO }), getSiteUrl: () => "https://402.com.tr" }));
@@ -98,8 +101,11 @@ describe("creditsForPayment", () => {
     expect(creditsForPayment(102_450_000n)).toEqual({ cents: 14343, paidUsd: 102.45, tier: "100" });
     expect(creditsForPayment(102_500_000n)).toEqual({ cents: 14350, paidUsd: 102.5, tier: "100" });
   });
-  it("sells nothing under 1 USDC", () => {
+  it("sells nothing under 1 USDC and adds +1c tag bonus only when roundUpTag is set", () => {
     expect(creditsForPayment(990_000n)).toBeNull();
+    expect(creditsForPayment(5_004_821n, false)).toEqual({ cents: 550, paidUsd: 5, tier: "5" });
+    expect(creditsForPayment(5_004_821n, true)).toEqual({ cents: 551, paidUsd: 5, tier: "5" });
+    expect(creditsForPayment(5_000_000n, true)).toEqual({ cents: 550, paidUsd: 5, tier: "5" });
   });
 });
 
@@ -223,5 +229,106 @@ describe("POST /api/credits/ethereum", () => {
     const signature = await account.signMessage({ message: ethCreditClaimMessage(HASH) });
     expect((await post({ txHash: HASH, signature })).status).toBe(402);
     expect((await post({ txHash: "0x12", signature })).status).toBe(400);
+  });
+
+  it("supports signature-free pre-order creation and claiming without personal_sign", async () => {
+    const storedOrders = new Map<string, string>();
+    kvMock.kvSetChecked.mockImplementation(async (k: string, v: string) => {
+      storedOrders.set(k, v);
+      return { ok: true };
+    });
+    kvMock.kvGetResult.mockImplementation(async (k: string) => ({
+      ok: true as const,
+      value: storedOrders.get(k) ?? null,
+    }));
+    kvMock.kvDel.mockImplementation(async (k: string) => {
+      storedOrders.delete(k);
+    });
+
+    const { POST: postOrder } = await import("@/app/api/credits/ethereum/order/route");
+    const { NextRequest } = await import("next/server");
+    const orderRes = await postOrder(
+      new NextRequest("https://402.com.tr/api/credits/ethereum/order", {
+        method: "POST",
+        body: JSON.stringify({ sender: account.address, usd: 5 }),
+      }),
+    );
+    expect(orderRes.status).toBe(200);
+    const orderJson = await orderRes.json();
+    expect(orderJson.orderId).toMatch(/^[0-9a-f]{24}$/);
+    expect(orderJson.orderSecret).toMatch(/^eos_[0-9a-f]{48}$/);
+    const exactMicro = BigInt(orderJson.exactAmountBaseUnits);
+    expect(exactMicro).toBeGreaterThan(5_000_000n);
+    expect(exactMicro).toBeLessThan(5_010_000n);
+
+    // Wrong secret is rejected BEFORE locking ethcredit:tx:<hash>
+    kvMock.kvSetNxResult.mockClear();
+    const badSecretRes = await post({
+      txHash: HASH,
+      orderId: orderJson.orderId,
+      orderSecret: "eos_" + "f".repeat(48),
+    });
+    expect(badSecretRes.status).toBe(401);
+    expect(kvMock.kvSetNxResult).not.toHaveBeenCalled();
+
+    // Wrong sender on-chain -> 401 and releases txHash lock
+    const stranger = privateKeyToAccount(generatePrivateKey());
+    chain.receipt = { status: "success", blockNumber: 90n, to: ETH_USDC, logs: [transferLog(stranger.address, PAYTO, exactMicro)] };
+    const wrongSender = await post({ txHash: HASH, orderId: orderJson.orderId, orderSecret: orderJson.orderSecret });
+    expect(wrongSender.status).toBe(401);
+    expect(creditsMock.mintCredits).not.toHaveBeenCalled();
+
+    // Wrong micro-unit amount -> 402 and does not consume payment
+    chain.receipt = { status: "success", blockNumber: 90n, to: ETH_USDC, logs: [transferLog(account.address, PAYTO, 5_000_000n)] };
+    const wrongAmt = await post({ txHash: HASH, orderId: orderJson.orderId, orderSecret: orderJson.orderSecret });
+    expect(wrongAmt.status).toBe(402);
+    expect(creditsMock.mintCredits).not.toHaveBeenCalled();
+
+    // Exact match from registered sender -> mints 551c (+1c tag bonus, $5.00 principal) with zero signature
+    chain.receipt = { status: "success", blockNumber: 90n, to: ETH_USDT, logs: [transferLog(account.address, PAYTO, exactMicro, ETH_USDT)] };
+    creditsMock.mintCredits.mockResolvedValueOnce({ creditToken: "ck_" + "9".repeat(36), balanceUsd: 5.51 });
+    const claimRes = await post({ txHash: HASH, orderId: orderJson.orderId, orderSecret: orderJson.orderSecret });
+    expect(claimRes.status).toBe(200);
+    const claimed = await claimRes.json();
+    expect(claimed.claimMethod).toBe("order");
+    expect(claimed.asset).toBe("USDT");
+    expect(creditsMock.mintCredits).toHaveBeenCalledWith(551, 5);
+    expect(refundMetaMock).toHaveBeenCalledWith(
+      claimed.creditToken,
+      expect.objectContaining({
+        paidCents: 500,
+        mintedCents: 551,
+        payer: account.address.toLowerCase(),
+        network: "eip155:1",
+        asset: "USDT",
+        verified: true,
+      }),
+    );
+
+    // Order is single-use (deleted after successful claim)
+    const reuseOrder = await post({
+      txHash: "0x" + "cd".repeat(32),
+      orderId: orderJson.orderId,
+      orderSecret: orderJson.orderSecret,
+    });
+    expect(reuseOrder.status).toBe(404);
+  });
+
+  it("validates pre-order inputs and handles tag exhaustion / storage outage", async () => {
+    const { POST: postOrder } = await import("@/app/api/credits/ethereum/order/route");
+    const { NextRequest } = await import("next/server");
+    const req = (b: unknown) =>
+      postOrder(new NextRequest("https://402.com.tr/api/credits/ethereum/order", { method: "POST", body: JSON.stringify(b) }));
+
+    expect((await req({ sender: "0x123", usd: 5 })).status).toBe(400);
+    expect((await req({ sender: "0x0000000000000000000000000000000000000000", usd: 5 })).status).toBe(400);
+    expect((await req({ sender: account.address, usd: 0.5 })).status).toBe(400);
+    expect((await req({ sender: account.address, usd: 5.123 })).status).toBe(400);
+
+    kvMock.kvSetNxResult.mockResolvedValue("held");
+    expect((await req({ sender: account.address, usd: 5 })).status).toBe(409);
+
+    kvMock.kvSetNxResult.mockResolvedValue("error");
+    expect((await req({ sender: account.address, usd: 5 })).status).toBe(503);
   });
 });

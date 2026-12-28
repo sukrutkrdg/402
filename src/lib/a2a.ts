@@ -189,7 +189,7 @@ export function callPlan(origin: string, text: string) {
     payment: {
       x402: "Call the URL; the 402 response lists the USDC amount on Base and Solana. Pay and retry with the payment header.",
       prepaidCredits: `${origin}/api/x402/buy-credits?tier=5 mints a credit token; send it as x-credit-token.`,
-      ethereumCredits: `${origin}/api/credits/ethereum — send one plain USDC or USDT transfer (min $1) on Ethereum mainnet to claim an x-credit-token (zero per-call gas).`,
+      ethereumCredits: `${origin}/api/credits/ethereum — send one plain USDC or USDT transfer (min $1) on Ethereum mainnet to claim an x-credit-token (or use ${origin}/api/credits/ethereum/order for signature-free AI wallets; unused paid principal refunds at ${origin}/api/credits/refund).`,
       ...(free ? { freeTrial: "Add ?free=1 for one free call per day." } : {}),
     },
     docs: `${origin}/llms.txt`,

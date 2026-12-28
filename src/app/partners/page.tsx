@@ -91,7 +91,8 @@ x-credit-token: ck_PARENT_TREASURY_TOKEN
         <p className="text-xs text-gray-400">
           Enforced atomically in Redis Lua on every call: the child agent cannot loosen its owner&apos;s{" "}
           <code className="codechip">swapPolicy</code>, cannot call unguarded swap endpoints, and stops on the very next
-          call when paused or revoked.
+          call when paused or revoked (leaving 100% of unspent credit on the parent balance, or refundable back to the
+          paying wallet via <code className="codechip">/api/credits/refund</code>).
         </p>
       </section>
 
