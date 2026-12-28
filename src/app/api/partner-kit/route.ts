@@ -58,9 +58,11 @@ export function GET() {
         commercialModels: {
           prepaidCreditLoops: {
             summary:
-              "Pay once on Base (x402), Ethereum mainnet (plain USDC or USDT transfer → POST /api/credits/ethereum), or NEAR, and draw down with zero per-call gas or signature. Loop tiers cut effective per-call cost by up to 33%.",
+              "Pay once on Base (x402), Ethereum mainnet (plain USDC or USDT transfer → POST /api/credits/ethereum, with signature-free pre-orders at POST /api/credits/ethereum/order for restricted AI wallets), or NEAR, and draw down with zero per-call gas or signature. Unused paid principal can be refunded back to the paying wallet via GET/POST /api/credits/refund.",
             tiers: CREDIT_TIERS,
             ethereumClaim: `${site}/api/credits/ethereum`,
+            ethereumNoSignatureOrder: `${site}/api/credits/ethereum/order`,
+            unusedPrincipalRefund: `${site}/api/credits/refund`,
             basePurchase: `${site}/api/x402/buy-credits`,
           },
           swapIntegratorFeeShare: {

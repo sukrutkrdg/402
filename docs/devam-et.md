@@ -60,6 +60,18 @@ Bu doküman, 27 Aralık 2026 akşamı **LCX (Nikhil Sharma) 5 Ocak 2027 Salı 12
 7. **A2A Agent Card (`src/lib/a2a.ts` — `/.well-known/agent-card.json`) & Rooms Dizin Güncellemesi (#265):**
    - `A2A_SKILLS` 6'dan 10 odaklı yeteneğe çıkarıldı: `eth-token-verdict`, `eth-safe-swap`, `arb-safe-swap` ve `stock-safe-swap` eklendi; doğal dil yönlendiricisi (`routeRequest`) ve `callPlan.payment.ethereumCredits` güncellendi.
    - `rooms.aurmada.com/agents/402comtr` üzerindeki eski 12 Ekim CDP snapshot açıklamasını düzeltmek ve canlı MCP sunucusunu (`https://402.com.tr/api/mcp`) kaydetmek için domain doğrulama akışı çalıştırıldı.
+8. **İmzasız (`personal_sign` Gerektirmeyen) Ethereum Kredi Ön-Siparişi & Kullanılmayan Kredi Ana Para İadesi (#266 — 28 Aralık 2026 Nikhil Mail Yanıtı):**
+   - **Nikhil'in 28 Aralık sabahı gelen 2 sorusu:**
+     1. *"The USDC transfer is a normal payment. The signed claim is a different kind of action, so I need to check with our engineers whether an AI wallet can sign it."*
+     2. *"If an owner pauses the agent, can unused credit go back to the wallet that paid?"*
+   - **Çözüm 1 — İmzasız Ethereum Kredi Ön-Siparişi (`POST /api/credits/ethereum/order` + `POST /api/credits/ethereum`):**
+     - Kısıtlı yapay zeka cüzdanları standart ERC-20 `USDC`/`USDT` transferi gönderebildiği halde keyfi `personal_sign` çağrısını güvenlik politikası gereği kapatmış olabilir.
+     - `POST /api/credits/ethereum/order` (`{ sender, usd }`): Transfer yayınlanmadan önce `ethcredit:utag:${sender}:${exactMicro}` anahtarını Redis `SET NX` ile kilitler, 4 haneli benzersiz mikro-etiketli (`0.000001`–`0.009999` USD) tam 6-decimal transfer tutarı ve tek kullanımlık `orderSecret` (`eos_…`, sunucuda yalnızca SHA-256 özeti tutulur) döndürür. Ethereum mempool botları bekleyen işlemi görse bile `(sender, exactMicro)` önceden kilitli olduğu ve `orderSecret` bilinmediği için front-run imkansızdır.
+     - `POST /api/credits/ethereum`: Hem klasik `{ txHash, signature }` hem de imzasız `{ txHash, orderId, orderSecret }` ile çalışır; mikro-etiket farkını fazlasıyla karşılamak için `+1` harcanabilir cent eklerken `paidUsd` ana parasını tam-cent tabanında tutar.
+   - **Çözüm 2 — Kullanılmayan Kredi Ana Para İadesi (`GET/POST /api/credits/refund` & `src/lib/credit-refund.ts`):**
+     - Fleet child token duraklatıldığında (`PATCH /api/credits/fleet/<id> {"status":"paused"}`) kullanılmayan bakiye zaten %100 ana (`parent`) token üzerinde kalır.
+     - Ana bakiyeyi kapatıp parayı geri almak isteyen cüzdan sahibi için `GET /api/credits/refund` (bakiyeyi yakmadan iade önizlemesi veya `?refundId=crf_…` durum sorgusu) ve `POST /api/credits/refund` (hem imzasız `x-credit-token` başlığıyla hem de ödeyen cüzdanın `personal_sign` imzasıyla) eklendi.
+     - **Muhasebe & Güvenlik Garantileri:** Alıcı adresi her zaman zincirde ödeme yapan doğrulanmış `meta.payer` (`0x…`) cüzdanına kilitlidir (dışarıdan hedef adres verilemez). Promosyon bonusları (+%10 → +%50) nakde çevrilemez (`refundable = min(spendable, max(0, paid - spent))`), `recoverCredits` birleştirmelerinde doğrulanmış kalan ana para korunur (`$250` paketi `$375` krediye dönüşse bile iade tavanı her zaman `$250` kalır). Tek atomik Redis Lua (`BURN_FOR_REFUND_LUA`) ile token yakılır (altındaki tüm Fleet child token'lar anında durur) ve yükümlülük defteri güncellenir. `REFUND_WALLET_PRIVATE_KEY` tanımlıysa otomatik ERC-20 transferi gönderir, tanımlı değilse KV üzerinde kalıcı `queued` kaydı oluşturur.
 
 ---
 

@@ -1,9 +1,11 @@
 /**
- * Credit pack paid with USDC on Ethereum mainnet. See src/lib/eth-credits.ts.
+ * Credit pack paid with USDC or USDT on Ethereum mainnet. See src/lib/eth-credits.ts.
  *
- * GET  → how to pay (payTo, asset, message format, rates).
+ * GET  → how to pay (payTo, asset, message format, signature-free order flow, rates).
  * POST {txHash, signature} → verifies the transfer on Ethereum and that the
  *      paying wallet signed the claim, then mints a credit token (shown once).
+ * POST {txHash, orderId, orderSecret} → verifies the transfer matches a pre-locked
+ *      signature-free order (sender + exact 6-dp micro-tag + secret), then mints.
  *
  * Kill switch: ETH_CREDITS=off.
  */
@@ -12,9 +14,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { createPublicClient } from "viem";
 import { mainnet } from "viem/chains";
 import { getConfig, getSiteUrl } from "@/lib/config";
+import { recordCreditPurchaseMeta } from "@/lib/credit-refund";
 import { ethTransport } from "@/lib/eth-transport";
 import { mintCredits, linkCreditOwner } from "@/lib/credits";
-import { kvConfigured, kvSetNxResult, kvDel, kvSetChecked } from "@/lib/kv";
+import { kvConfigured, kvGetResult, kvSetNxResult, kvDel, kvSetChecked } from "@/lib/kv";
 import { clientIp, rateLimitKv } from "@/lib/rate-limit";
 import { recordSettlement } from "@/lib/settlement-log";
 import {
@@ -23,10 +26,13 @@ import {
   ethCreditsInfo,
   readEthPayment,
   creditsForPayment,
+  formatMicroUsdc,
+  verifyOrderSecret,
   MAX_AGE_SEC,
   MIN_CONFIRMATIONS,
   MIN_USD,
   ETH_NETWORK,
+  type EthCreditOrder,
 } from "@/lib/eth-credits";
 
 export const dynamic = "force-dynamic";
@@ -58,15 +64,58 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Rate limit: try again in ${Math.ceil(rl.retryAfterMs / 1000)}s.` }, { status: 429 });
   }
 
-  let body: { txHash?: string; signature?: string };
+  let body: { txHash?: string; signature?: string; orderId?: string; orderSecret?: string };
   try {
     body = (await req.json()) as typeof body;
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body: send {\"txHash\":\"0x…\",\"signature\":\"0x…\"}." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid JSON body: send {\"txHash\":\"0x…\",\"signature\":\"0x…\"} or {\"txHash\":\"0x…\",\"orderId\":\"…\",\"orderSecret\":\"eos_…\"}." },
+      { status: 400 },
+    );
   }
   const txHash = String(body.txHash ?? "").trim().toLowerCase();
   const signature = String(body.signature ?? "").trim();
+  const orderId = String(body.orderId ?? "").trim().toLowerCase();
+  const orderSecret = String(body.orderSecret ?? "").trim();
   if (!/^0x[0-9a-f]{64}$/.test(txHash)) return NextResponse.json({ error: "Pass txHash: the 0x… hash of your USDC or USDT transfer on Ethereum." }, { status: 400 });
+
+  // Optional signature-free pre-order verification BEFORE touching the txHash lock,
+  // so anyone probing invalid order credentials can never hold ethcredit:tx:<hash>.
+  let viaOrder: EthCreditOrder | null = null;
+  if (orderId || orderSecret) {
+    if (!/^[0-9a-f]{24}$/.test(orderId) || !/^eos_[0-9a-f]{48}$/.test(orderSecret)) {
+      return NextResponse.json(
+        { error: "Pass both a valid orderId and orderSecret (from POST /api/credits/ethereum/order), or claim with a wallet signature. Payment was NOT consumed." },
+        { status: 401 },
+      );
+    }
+    const orderRead = await kvGetResult(`ethcredit:order:${orderId}`);
+    if (!orderRead.ok) {
+      return NextResponse.json(
+        { error: "Credits are temporarily unavailable (storage error): retry shortly (not consumed)." },
+        { status: 503 },
+      );
+    }
+    if (!orderRead.value) {
+      return NextResponse.json(
+        { error: "Order not found, already used, or expired (orders last 24 h). You can still claim this payment with a personal_sign signature from the paying wallet (not consumed)." },
+        { status: 404 },
+      );
+    }
+    let parsedOrder: EthCreditOrder | null = null;
+    try {
+      parsedOrder = JSON.parse(orderRead.value) as EthCreditOrder;
+    } catch {
+      parsedOrder = null;
+    }
+    if (!parsedOrder || !verifyOrderSecret(orderSecret, parsedOrder.secretHash)) {
+      return NextResponse.json(
+        { error: "Invalid orderSecret for this orderId. The payment was NOT consumed." },
+        { status: 401 },
+      );
+    }
+    viaOrder = parsedOrder;
+  }
 
   // One claim per hash. Short hold first (killed function must not burn a payment).
   // Distinguish a KV outage (503) from an already-claimed payment (409).
@@ -115,31 +164,59 @@ export async function POST(req: NextRequest) {
       await release();
       return NextResponse.json({ error: pay.error, payTo: cfg.payTo }, { status: pay.status });
     }
-    const credit = creditsForPayment(pay.paidMicro);
+
+    if (viaOrder) {
+      if (pay.payer.toLowerCase() !== viaOrder.sender.toLowerCase()) {
+        await release();
+        return NextResponse.json(
+          {
+            error: `Order ${viaOrder.orderId} is locked to sender ${viaOrder.sender}, but this transfer came from ${pay.payer}. The payment was NOT consumed.`,
+            expectedSender: viaOrder.sender,
+            actualPayer: pay.payer,
+          },
+          { status: 401 },
+        );
+      }
+      if (pay.paidMicro !== BigInt(viaOrder.exactMicro)) {
+        await release();
+        return NextResponse.json(
+          {
+            error: `Order ${viaOrder.orderId} expected an exact transfer of ${viaOrder.amountFormatted} (${viaOrder.exactMicro} base units), but this transaction sent ${formatMicroUsdc(pay.paidMicro)} (${pay.paidMicro.toString()} base units). Claim with a personal_sign signature from ${pay.payer} instead. The payment was NOT consumed.`,
+            expectedBaseUnits: viaOrder.exactMicro,
+            actualBaseUnits: pay.paidMicro.toString(),
+          },
+          { status: 402 },
+        );
+      }
+    }
+
+    const credit = creditsForPayment(pay.paidMicro, viaOrder !== null);
     if (!credit) {
       await release();
       return NextResponse.json({ error: `The smallest pack on Ethereum is ${MIN_USD} USD (USDC or USDT).`, paidUsd: Number(pay.paidMicro) / 1e6 }, { status: 402 });
     }
 
-    // Only the wallet that paid may claim: the hash is public, the signature is not.
-    let signed = false;
-    if (/^0x[0-9a-fA-F]{130,}$/.test(signature)) {
-      try {
-        signed = await c.verifyMessage({ address: pay.payer as `0x${string}`, message: ethCreditClaimMessage(txHash), signature: signature as `0x${string}` });
-      } catch {
-        signed = false;
+    if (!viaOrder) {
+      // Only the wallet that paid may claim: the hash is public, the signature is not.
+      let signed = false;
+      if (/^0x[0-9a-fA-F]{130,}$/.test(signature)) {
+        try {
+          signed = await c.verifyMessage({ address: pay.payer as `0x${string}`, message: ethCreditClaimMessage(txHash), signature: signature as `0x${string}` });
+        } catch {
+          signed = false;
+        }
       }
-    }
-    if (!signed) {
-      await release();
-      return NextResponse.json(
-        {
-          error: "Sign the claim with the wallet that paid (personal_sign of the message below) and send it as signature. The payment was NOT consumed.",
-          message: ethCreditClaimMessage(txHash),
-          payer: pay.payer,
-        },
-        { status: 401 },
-      );
+      if (!signed) {
+        await release();
+        return NextResponse.json(
+          {
+            error: "Sign the claim with the wallet that paid (personal_sign of the message below) and send it as signature — or pre-register a signature-free order at POST /api/credits/ethereum/order before sending. The payment was NOT consumed.",
+            message: ethCreditClaimMessage(txHash),
+            payer: pay.payer,
+          },
+          { status: 401 },
+        );
+      }
     }
 
     let minted;
@@ -151,8 +228,25 @@ export async function POST(req: NextRequest) {
     }
     const mark = () => kvSetChecked(usedKey, "1", CLAIMED_SEC).then((r) => r.ok).catch(() => false);
     if (!(await mark()) && !(await mark())) console.error(`[eth-credits] ${txHash}: minted but the claimed mark was not written`);
+    if (viaOrder) {
+      await Promise.all([
+        kvDel(`ethcredit:order:${viaOrder.orderId}`).catch(() => {}),
+        kvDel(`ethcredit:utag:${viaOrder.sender}:${viaOrder.exactMicro}`).catch(() => {}),
+      ]);
+    }
     await linkCreditOwner(pay.payer, minted.creditToken).catch((err) => {
       console.error(`[eth-credits] ${txHash}: minted but owner index failed for ${pay.payer}: ${(err as Error).message}`);
+    });
+    await recordCreditPurchaseMeta(minted.creditToken, {
+      paidCents: Math.round(credit.paidUsd * 100),
+      mintedCents: credit.cents,
+      payer: pay.payer,
+      network: ETH_NETWORK,
+      asset: pay.asset,
+      tx: txHash,
+      verified: true,
+    }).catch((err) => {
+      console.error(`[eth-credits] ${txHash}: minted but purchase meta write failed: ${(err as Error).message}`);
     });
     await recordSettlement({
       at: new Date().toISOString(),
@@ -165,7 +259,18 @@ export async function POST(req: NextRequest) {
       rail: "onchain",
     });
 
-    return NextResponse.json({ ...minted, paidVia: "ethereum", asset: pay.asset, network: ETH_NETWORK, txHash, payer: pay.payer }, { headers: { "cache-control": "no-store" } });
+    return NextResponse.json(
+      {
+        ...minted,
+        paidVia: "ethereum",
+        claimMethod: viaOrder ? "order" : "signature",
+        asset: pay.asset,
+        network: ETH_NETWORK,
+        txHash,
+        payer: pay.payer,
+      },
+      { headers: { "cache-control": "no-store" } },
+    );
   } catch (err) {
     await release();
     console.error("[eth-credits]", (err as Error).message);

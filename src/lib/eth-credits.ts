@@ -18,6 +18,7 @@
  * Pure parts live here so they are unit-tested without a chain.
  */
 
+import { createHash, timingSafeEqual } from "node:crypto";
 import { decodeEventLog, parseAbiItem } from "viem";
 import { CREDIT_TIERS } from "@/lib/credits";
 import { hasAuthorizationUsed, touchesPermit2Settlement } from "@/lib/settlement-guards";
@@ -36,6 +37,36 @@ export const MAX_AGE_SEC = 24 * 60 * 60;
 export const MIN_CONFIRMATIONS = 2;
 /** Smallest pack sold here: below this, Ethereum gas costs more than the pack. */
 export const MIN_USD = 1;
+/** How long a pre-registered signature-free Ethereum credit order stays open. */
+export const ETH_ORDER_TTL_SEC = 24 * 60 * 60;
+
+export interface EthCreditOrder {
+  orderId: string;
+  sender: string;
+  usd: number;
+  exactMicro: string;
+  amountFormatted: string;
+  secretHash: string;
+  createdAtSec: number;
+}
+
+export function hashOrderSecret(secret: string): string {
+  return createHash("sha256").update(secret).digest("hex");
+}
+
+export function verifyOrderSecret(secret: string, expectedHash: string): boolean {
+  if (!/^eos_[0-9a-f]{48}$/.test(secret) || !/^[0-9a-f]{64}$/.test(expectedHash)) return false;
+  const a = Buffer.from(hashOrderSecret(secret), "hex");
+  const b = Buffer.from(expectedHash, "hex");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Format 6-decimal base units as exact decimal string (e.g. 5004821n -> "5.004821"). */
+export function formatMicroUsdc(micro: bigint): string {
+  const whole = micro / 1_000_000n;
+  const frac = (micro % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "");
+  return frac ? `${whole}.${frac}` : `${whole}`;
+}
 
 export const ethCreditsOn = (): boolean => process.env.ETH_CREDITS !== "off";
 
@@ -96,8 +127,13 @@ export function readEthPayment(receipt: ReceiptLike, payTo: string): PaymentChec
  * Credits for an amount paid: the bonus rate of the largest pack the amount
  * reaches, applied to every cent paid (so $7 earns the $5 pack's +10% on all
  * $7, and nothing paid is lost). Null below MIN_USD.
+ *
+ * When `roundUpTag` is true (signature-free pre-order with a 1–9999 micro-unit
+ * tag, < $0.01), we add +1 spendable cent whenever a sub-cent tag is present so
+ * the buyer gains more than the micro-tag, while `paidUsd` remains the whole-cent
+ * principal (never exceeding what landed on-chain).
  */
-export function creditsForPayment(paidMicro: bigint): { cents: number; paidUsd: number; tier: string } | null {
+export function creditsForPayment(paidMicro: bigint, roundUpTag = false): { cents: number; paidUsd: number; tier: string } | null {
   const paidCents = Number(paidMicro / 10_000n); // 6-dp USDC/USDT → whole cents (floor)
   if (paidCents < MIN_USD * 100) return null;
   const tiers = Object.entries(CREDIT_TIERS)
@@ -107,7 +143,9 @@ export function creditsForPayment(paidMicro: bigint): { cents: number; paidUsd: 
   const denom = Math.round(t.usd * 100);
   // Multiply before dividing so integer cents never lose a cent to float error
   // (e.g. 10245 * 1.4 === 14342.999999999998 in IEEE-754).
-  return { cents: Math.floor((paidCents * t.credits) / denom), paidUsd: paidCents / 100, tier };
+  const baseCredits = Math.floor((paidCents * t.credits) / denom);
+  const tagBonus = roundUpTag && paidMicro % 10_000n > 0n ? 1 : 0;
+  return { cents: baseCredits + tagBonus, paidUsd: paidCents / 100, tier };
 }
 
 /** One sentence for agent manifests (MCP server card, mcp.json). Empty when off. */
@@ -122,8 +160,8 @@ export function ethFundingLines(site: string, payTo?: string): string[] {
   if (!ethCreditsOn()) return [];
   return [
     "## Agents on Ethereum",
-    `- Per-call x402 on Ethereum L1 costs more in gas than a $0.03–$0.04 call, so Ethereum wallets pay once: send at least ${MIN_USD} USDC (0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48) or USDT (0xdAC17F958D2ee523a2206206994597C13D831ec7) on Ethereum mainnet${payTo ? ` to ${payTo}` : ""}, sign the tx hash with the same wallet (personal_sign), and POST ${site}/api/credits/ethereum with {"txHash","signature"}.`,
-    `- You get an x-credit-token (bonus tiers apply: $5+ → +10%, $20+ → +20%, up to $250+ → +50%) that spends on every paid endpoint (including safe-swap and eth-safe-swap) with no gas and no per-call signature. Web UI: ${site}/credits/ethereum. Details: GET ${site}/api/credits/ethereum.`,
+    `- Per-call x402 on Ethereum L1 costs more in gas than a $0.03–$0.04 call, so Ethereum wallets pay once: send at least ${MIN_USD} USDC (0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48) or USDT (0xdAC17F958D2ee523a2206206994597C13D831ec7) on Ethereum mainnet${payTo ? ` to ${payTo}` : ""}, then claim at POST ${site}/api/credits/ethereum either with {"txHash","signature"} (personal_sign) OR with zero signature by pre-registering an order at POST ${site}/api/credits/ethereum/order ({"sender":"0x…","usd":5}).`,
+    `- You get an x-credit-token (bonus tiers apply: $5+ → +10%, $20+ → +20%, up to $250+ → +50%) that spends on every paid endpoint (including safe-swap and eth-safe-swap) with no gas and no per-call signature. Unused paid principal can be refunded back to the paying wallet via GET/POST ${site}/api/credits/refund. Web UI: ${site}/credits/ethereum. Details: GET ${site}/api/credits/ethereum.`,
   ];
 }
 
@@ -144,9 +182,18 @@ export function ethCreditsInfo(site: string, payTo: string) {
       `2. Wait ${MIN_CONFIRMATIONS} blocks, then sign this message with the SAME wallet (personal_sign): "x402 Bazaar: claim Ethereum credits for <txHash in lowercase>".`,
       `3. POST ${site}/api/credits/ethereum with JSON {"txHash":"0x…","signature":"0x…"}. You get an x-credit-token once; send it as the x-credit-token header on any paid endpoint.`,
     ],
+    noSignatureAlternative: {
+      summary:
+        "AI wallet cannot call personal_sign? Create a pre-order first to get a secret and an exact 6-decimal transfer amount locked to your sender address, then send a normal ERC-20 transfer and claim without any signature.",
+      orderEndpoint: `POST ${site}/api/credits/ethereum/order`,
+      orderBody: { sender: "0xYourAgentWallet", usd: 5 },
+      claimEndpoint: `POST ${site}/api/credits/ethereum`,
+      claimBody: { txHash: "0x…", orderId: "…", orderSecret: "eos_…" },
+    },
     rates: "Credit = amount paid × the bonus of the largest pack it reaches (e.g. $5+ → +10%, $20+ → +20%). Claim within 24 h of the transfer. One claim per transaction.",
     page: `${site}/credits/ethereum`,
     recovery: `Lost the token? POST ${site}/api/credits/recover, signed by the wallet that paid.`,
+    refund: `Agent paused and want unused paid principal back to the wallet that paid? GET/POST ${site}/api/credits/refund (unspent paid principal is returned to the original paying wallet; promotional bonus is non-cash).`,
   };
 }
 
@@ -155,7 +202,7 @@ export function ethFunding(site: string, payTo?: string) {
   if (!ethCreditsOn()) return null;
   return {
     how: "Ethereum USDC/USDT transfer → prepaid credits",
-    summary: `Per-call x402 on Ethereum L1 costs more in gas than a call, so pay once with a plain ERC-20 USDC or USDT transfer (min ${MIN_USD} USD) on ${ETH_NETWORK}, then claim an x-credit-token with the tx hash and a personal_sign signature from the same wallet. Spend it on every endpoint with no gas or per-call signature.`,
+    summary: `Per-call x402 on Ethereum L1 costs more in gas than a call, so pay once with a plain ERC-20 USDC or USDT transfer (min ${MIN_USD} USD) on ${ETH_NETWORK}, then claim an x-credit-token either with a personal_sign signature from the same wallet OR with no signature at all by pre-registering an order at ${site}/api/credits/ethereum/order. Unused paid principal can be refunded back to the paying wallet via ${site}/api/credits/refund.`,
     network: ETH_NETWORK,
     asset: "USDC",
     assetAddress: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
@@ -166,6 +213,8 @@ export function ethFunding(site: string, payTo?: string) {
     ...(payTo ? { payTo } : {}),
     minUsd: MIN_USD,
     start: `${site}/api/credits/ethereum`,
+    noSignatureOrder: `${site}/api/credits/ethereum/order`,
+    refund: `${site}/api/credits/refund`,
     page: `${site}/credits/ethereum`,
   };
 }

@@ -230,7 +230,9 @@ export async function mintCredits(credits: number, paidUsd: number, sale = true)
     expiresInDays: 180,
     checkBalance:
       "GET /api/credits/balance with the same `x-credit-token` header — reads the balance without spending any of it.",
-    note: "Prepaid credits. Buying again mints a SEPARATE token with its own balance — it does not top up this one; recovery from the paying wallet merges them into one. Not refundable to chain.",
+    refundPolicy:
+      "Agent paused? Unused paid principal (paidUsd minus spent credit; promotional bonus is non-cash) can be refunded back to the original paying wallet via GET/POST /api/credits/refund.",
+    note: "Prepaid credits. Buying again mints a SEPARATE token with its own balance — it does not top up this one; recovery from the paying wallet merges them into one.",
   };
 }
 
@@ -298,6 +300,11 @@ export async function recoverCredits(owner: string): Promise<RecoverResult> {
   // only correctness tool available here; what it cannot do is fail silently,
   // which is why an unrestorable failure gets its own error type.
   const drained: Array<{ key: string; cents: number }> = [];
+  const metaKeysToDelete: string[] = [];
+  let mergedPrincipalCents = 0;
+  let allMetaVerified = true;
+  let mergedNetwork: string | null = null;
+  let mergedAsset: "USDC" | "USDT" = "USDC";
 
   const restore = async (): Promise<number> => {
     let stranded = 0;
@@ -344,6 +351,28 @@ export async function recoverCredits(owner: string): Promise<RecoverResult> {
       drained.push({ key, cents: moved });
       total += moved;
       merged++;
+      // Carry forward verified refundable principal so recovering a bonus-tier pack
+      // neither loses refund eligibility nor inflates paidCents with bonus cents.
+      const metaRaw = await kvEval<string>("return redis.call('GET', KEYS[1]) or ''", [`${key}:meta`], []).catch(() => "");
+      if (typeof metaRaw === "string" && metaRaw.startsWith("{")) {
+        try {
+          const pm = JSON.parse(metaRaw) as { verified?: boolean; paidCents?: number; mintedCents?: number; network?: string; asset?: string };
+          if (pm.verified === true && typeof pm.paidCents === "number" && typeof pm.mintedCents === "number" && typeof pm.network === "string") {
+            const spentOnKey = Math.max(0, Math.floor(pm.mintedCents) - moved);
+            const remPrincipal = Math.min(moved, Math.max(0, Math.floor(pm.paidCents) - spentOnKey));
+            mergedPrincipalCents += remPrincipal;
+            mergedNetwork = mergedNetwork === null || mergedNetwork === pm.network ? pm.network : "eip155:8453";
+            if (pm.asset === "USDT" && mergedNetwork === "eip155:1") mergedAsset = "USDT";
+          } else {
+            allMetaVerified = false;
+          }
+        } catch {
+          allMetaVerified = false;
+        }
+        metaKeysToDelete.push(`${key}:meta`);
+      } else {
+        allMetaVerified = false;
+      }
       // Delete only if still empty, atomically: the old read-then-DEL raced a
       // concurrent refund landing after the drain (destroyed), and a FAILED
       // read counted as 0 (destroyed). A null here just leaves the empty key
@@ -357,6 +386,24 @@ export async function recoverCredits(owner: string): Promise<RecoverResult> {
     // sale=false: this balance was bought and booked once already.
     const minted = await mintCredits(total, total / 100, false);
     await linkCreditOwner(owner, minted.creditToken);
+    for (const mk of metaKeysToDelete) {
+      await kvEval("redis.call('DEL', KEYS[1]) return 1", [mk], []).catch(() => null);
+    }
+    if (allMetaVerified && mergedNetwork && /^0x[0-9a-fA-F]{40}$/.test(owner)) {
+      await kvSet(
+        `${keyFor(minted.creditToken)}:meta`,
+        JSON.stringify({
+          paidCents: mergedPrincipalCents,
+          mintedCents: total,
+          payer: owner.toLowerCase(),
+          network: mergedNetwork,
+          asset: mergedAsset,
+          verified: true,
+          updatedAt: new Date().toISOString(),
+        }),
+        BALANCE_TTL,
+      ).catch(() => {});
+    }
     return { recoveredCents: total, tokensMerged: merged, minted };
   } catch (err) {
     const stranded = await restore();

@@ -435,6 +435,14 @@ export default function EthCreditsClient({
           <code className="text-sky-300">{`{"txHash":"0x…","signature":"0x…"}`}</code>.
         </p>
         <p>
+          Restricted AI wallet cannot call <code className="text-sky-300">personal_sign</code>? Pre-register a
+          signature-free order at <code className="text-sky-300">POST /api/credits/ethereum/order</code>{" "}
+          (<code className="text-sky-300">{`{"sender":"0x…","usd":5}`}</code>), send the exact 6-decimal transfer, and
+          claim with <code className="text-sky-300">{`{"txHash":"0x…","orderId":"…","orderSecret":"eos_…"}`}</code>.
+          Paused an agent? Unused paid principal refunds back to the paying wallet via{" "}
+          <code className="text-sky-300">GET/POST /api/credits/refund</code>.
+        </p>
+        <p>
           Need per-agent daily caps? Split your token at{" "}
           <a className="page-link" href="/fleet">
             /fleet
