@@ -78,8 +78,11 @@ describe("the on-chain rail refuses an x402 settlement", () => {
     // alongside it; a wallet's own transfer never does. Without this check the
     // rail hands a stranger a free report for every settlement we earn.
     const src = readFileSync(new URL("../src/app/api/onchain/[service]/route.ts", import.meta.url), "utf8");
+    const guards = readFileSync(new URL("../src/lib/settlement-guards.ts", import.meta.url), "utf8");
+    expect(src).toContain('from "@/lib/settlement-guards"');
+    expect(src).toContain("hasAuthorizationUsed");
     // keccak256("AuthorizationUsed(address,bytes32)")
-    expect(src).toContain("0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5");
-    expect(src).toMatch(/topics\[0\]/);
+    expect(guards).toContain("0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5");
+    expect(guards).toMatch(/topics\[0\]/);
   });
 });

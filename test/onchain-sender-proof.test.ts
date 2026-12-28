@@ -51,7 +51,7 @@ vi.mock("viem", async () => {
   };
 });
 vi.mock("@/lib/base-transport", () => ({ baseTransport: () => ({}) }));
-vi.mock("@/lib/kv", () => ({ kvSetNx: async () => true, kvDel: h.kvDel, kvSetChecked: h.kvSet }));
+vi.mock("@/lib/kv", () => ({ kvSetNx: async () => true, kvSetNxResult: async () => "acquired", kvDel: h.kvDel, kvSetChecked: h.kvSet }));
 vi.mock("@/lib/rate-limit", () => ({ clientIp: () => "1.2.3.4", rateLimitKv: async () => ({ ok: true }) }));
 vi.mock("@/lib/usage", () => ({ logUsage: async () => {}, srcHash: (s: string) => s }));
 vi.mock("@/lib/sample-cache", () => ({ saveSample: async () => {} }));
