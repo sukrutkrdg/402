@@ -2,6 +2,7 @@ import type { ServiceDef } from "./types";
 import { solTokenVerdict } from "../sol-token-verdict";
 import { solSafeSwap } from "../sol-safe-swap";
 import { solStablecoinAcceptCheck } from "../sol-stablecoin-accept-check";
+import { solWalletAudit } from "../sol-wallet-check";
 import {
   solPreTradeGate,
   solTokenRisk,
@@ -62,6 +63,18 @@ export const SOLANA_SERVICES: ServiceDef[] = [
       { name: "amount", label: "Expected amount (optional)", placeholder: "2500" },
     ],
     handler: solStablecoinAcceptCheck,
+  },
+  {
+    id: "sol-wallet-audit",
+    name: "Solana Wallet Audit",
+    tagline: "Who can move tokens out of this Solana wallet without a new signature?",
+    description:
+      "Is this Solana wallet safe? Lists every address that can move its tokens without a new signature: SPL and Token-2022 delegates (how much, unlimited or not, over what balance), foreign close authorities, and a program that controls the wallet itself. Recognises the Solana Subscriptions & Allowances program, so an agent budget is not reported as a drain. Verdict clean / review / action_required, with the revoke command per grant. The Solana twin of agent-wallet-audit.",
+    price: "$0.03",
+    icon: "🛡️",
+    category: "Solana",
+    params: [{ name: "wallet", label: "Solana wallet address", placeholder: "e.g. 9WzDXwBb…AWWM", required: true }],
+    handler: solWalletAudit,
   },
   {
     id: "sol-token-verdict",

@@ -130,8 +130,8 @@ export default function WalletCheckClient() {
           leaked private key. If a key leaked, revoking is not enough: move the funds to a new wallet.
         </p>
         <p>
-          Building an agent? The same Base check is a paid API:{" "}
-          <a className="page-link" href="/services">agent-wallet-audit</a>. Not financial advice.
+          Building an agent? The same checks are paid APIs:{" "}
+          <a className="page-link" href="/services">agent-wallet-audit</a> for Base and sol-wallet-audit for Solana. Not financial advice.
         </p>
       </section>
     </div>
