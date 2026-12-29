@@ -72,11 +72,11 @@ const MINT_RECEIVER_POLICY = keccak256(toBytes("MINT_RECEIVER_POLICY"));
  * who is NOT authorized under TRANSFER_SENDER_POLICY. Blocked ⇒ seizable.
  *
  * Cobalt: `seizeWithMemo(from, to, amount, memo)` REASSIGNS the balance (a
- * transfer, so supply is unchanged) and reads SEIZE_HOLDER_POLICY against
+ * transfer, so supply is unchanged) and reads SEIZE_EXEMPT_POLICY against
  * `from`. The spec is explicit that `AccountNotSeizable(address)` is thrown
- * "when `from` IS AUTHORIZED under SEIZE_HOLDER_POLICY (that is, not seizable)".
+ * "when `from` IS AUTHORIZED under SEIZE_EXEMPT_POLICY (that is, not seizable)".
  *
- *   authorized under SEIZE_HOLDER_POLICY  ⇒  PROTECTED, cannot be seized
+ *   authorized under SEIZE_EXEMPT_POLICY  ⇒  PROTECTED, cannot be seized
  *   NOT authorized                        ⇒  SEIZABLE
  *
  * That is the opposite of TRANSFER_SENDER_POLICY, where authorized means
@@ -93,7 +93,9 @@ const MINT_RECEIVER_POLICY = keccak256(toBytes("MINT_RECEIVER_POLICY"));
  * reads below are correct on Beryl too — but a FAILED read must never collapse
  * to 0, which is why they join the `degraded` set rather than defaulting.
  */
-const SEIZE_HOLDER_POLICY = keccak256(toBytes("SEIZE_HOLDER_POLICY"));
+// Named SEIZE_HOLDER_POLICY before Cobalt. The old name's hash reverts on live
+// tokens (0xcdd98a4a), which reads as "no seize surface": keep this one exact.
+export const SEIZE_EXEMPT_POLICY = keccak256(toBytes("SEIZE_EXEMPT_POLICY"));
 const SEIZE_RECEIVER_POLICY = keccak256(toBytes("SEIZE_RECEIVER_POLICY"));
 
 // PausableFeature enum: TRANSFER=0, MINT=1, BURN=2, and SEIZE=3 from Cobalt —
@@ -153,7 +155,7 @@ export interface B20Signals {
   /** Beryl path: a sender blocklist is set, so a blocked holder can be burnBlocked()-seized. */
   canSeize: boolean;
   /**
-   * Cobalt path: SEIZE_HOLDER_POLICY is configured, so the issuer has designated
+   * Cobalt path: SEIZE_EXEMPT_POLICY is configured, so the issuer has designated
    * a seizable set and `seizeWithMemo` can reassign those balances. Independent
    * of `canSeize` — a token can have this and no sender policy at all.
    */
@@ -201,7 +203,7 @@ async function readB20Signals(addr: `0x${string}`): Promise<B20Signals> {
     { address: B20_FACTORY, abi: FACTORY_ABI, functionName: "isB20", args: [addr] },
     // Cobalt seize surface. Unset on Beryl tokens (returns 0), so these are safe
     // to read today and become load-bearing the moment Cobalt activates.
-    { address: addr, abi: B20_ABI, functionName: "policyId", args: [SEIZE_HOLDER_POLICY] },
+    { address: addr, abi: B20_ABI, functionName: "policyId", args: [SEIZE_EXEMPT_POLICY] },
     { address: addr, abi: B20_ABI, functionName: "policyId", args: [SEIZE_RECEIVER_POLICY] },
     { address: addr, abi: B20_ABI, functionName: "isPaused", args: [PAUSE_SEIZE] },
   ] as const;
@@ -254,9 +256,8 @@ async function readB20Signals(addr: `0x${string}`): Promise<B20Signals> {
   // transport failure means "we don't know", and that throws out of the
   // multicall above rather than landing in a per-call `failure`.
   //
-  // This distinction is load-bearing and was measured, not assumed: against live
-  // Beryl tokens today `policyId(SEIZE_HOLDER_POLICY)` reverts `0xcdd98a4a` and
-  // `isPaused(3)` reverts. Folding those into `degraded` would have put every
+  // This distinction is load-bearing: a Beryl token reverts `0xcdd98a4a` for a
+  // scope it does not have, and `isPaused(3)` reverts too. Folding those into `degraded` would have put every
   // B20 answer we serve into "unknown" the day this shipped.
   const cobaltSeizeReadable = shRes?.status === "success";
   const seizeHolderPol = cobaltSeizeReadable ? (shRes.result as bigint) : 0n;
@@ -704,7 +705,7 @@ export async function b20Info(params: Record<string, string>) {
 /**
  * Is `wallet` exposed to the Cobalt seize path on `token`?
  *
- * Mind the inversion documented at SEIZE_HOLDER_POLICY: being AUTHORIZED under
+ * Mind the inversion documented at SEIZE_EXEMPT_POLICY: being AUTHORIZED under
  * the seize policy means PROTECTED, and NOT being authorized means seizable.
  * This is the reverse of every other policy read in this file, so the mapping
  * is written out explicitly rather than reusing the transfer-side helper.
@@ -720,7 +721,7 @@ export type SeizeStatus = "none" | "protected" | "seizable" | "unknown";
  * The inversion itself, isolated so it can be tested without a chain — and so a
  * future edit has one obvious place to get it wrong rather than three.
  *
- * `authorized` is the raw PolicyRegistry answer for SEIZE_HOLDER_POLICY, where
+ * `authorized` is the raw PolicyRegistry answer for SEIZE_EXEMPT_POLICY, where
  * true means the holder is EXEMPT from seizure, not permitted to do something.
  */
 export function seizeStatusFrom(policyId: bigint | null, authorized: boolean | null): SeizeStatus {
@@ -738,7 +739,7 @@ async function seizeExposure(
   // A revert means the SEIZE_* scope does not exist on this chain/token yet,
   // which is a real answer: there is no seizeWithMemo path to be exposed to.
   const holderPol = await withRetry<bigint | null>(
-    () => client.readContract({ address: token, abi: B20_ABI, functionName: "policyId", args: [SEIZE_HOLDER_POLICY] }) as Promise<bigint | null>,
+    () => client.readContract({ address: token, abi: B20_ABI, functionName: "policyId", args: [SEIZE_EXEMPT_POLICY] }) as Promise<bigint | null>,
     null,
   ).catch(() => undefined);
   if (holderPol === undefined) return { status: "unknown", policyId: null };
@@ -786,7 +787,7 @@ export async function b20FreezeCheck(params: Record<string, string>) {
 
   // The Cobalt seize surface is INDEPENDENT of the sender policy — seizeWithMemo
   // bypasses TRANSFER_SENDER/RECEIVER/EXECUTOR_POLICY entirely and reads
-  // SEIZE_HOLDER_POLICY instead. So "no sender policy" cannot clear a wallet on
+  // SEIZE_EXEMPT_POLICY instead. So "no sender policy" cannot clear a wallet on
   // its own: a token is free to define a seizable set that has nothing to do
   // with who may transfer. This endpoint used to answer exactly that, and told
   // the holder of such a token it could not be seized.
