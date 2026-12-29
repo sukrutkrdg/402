@@ -43,9 +43,9 @@ function countCommands(n: number): void {
 }
 /** KV_ANALYTICS=off: a hard switch for a cost-sensitive deploy. It stops ALL
  *  non-essential KV at the source — usage logging, health stats, the live feed —
- *  leaving only the money path (credits / fleet / rate-limit) and the tiny
- *  external-revenue counter. The free tier then fills from real paid calls only
- *  (~1/day), so it effectively never runs out. The dashboard/leaderboard/status
+ *  leaving only the money path (credits / fleet / rate-limit) and the small
+ *  demand counters (keepalive-economics.ts). The free tier then fills from real paid calls only
+ *  (~1/day), so it effectively never runs out. The dashboard and status pages
  *  go dark until it is turned back on, which is the right trade before there is
  *  traffic worth measuring. */
 export function kvAnalyticsOff(): boolean {
