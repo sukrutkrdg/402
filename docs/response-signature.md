@@ -14,7 +14,7 @@ rides in response headers and binds to a SHA-256 of the body.
 | Header | Meaning |
 |---|---|
 | `x-sig-alg` | `ed25519` |
-| `x-sig-keyid` | key identifier, `402cmtr-ed25519-1` |
+| `x-sig-keyid` | key identifier, `402cmtr-ed25519-2` |
 | `x-sig-pubkey` | the signing public key, raw Ed25519 base64 (32 bytes) |
 | `x-sig-ts` | ISO-8601 timestamp of signing |
 | `x-sig-nonce` | per-call nonce (UUID) — makes each signature unique to the call |
@@ -39,6 +39,10 @@ sha256:<x-sig-body-sha256>
 `publicKey` (same value as `x-sig-pubkey`), `keyId`, `alg`, and this recipe. Pin
 that published key and reject a response whose `x-sig-pubkey` does not match it.
 
+**Revoked: `402cmtr-ed25519-1`.** Its private key was public in our repository
+from 9 December 2026, so anyone could sign with it. Do not accept its signatures,
+whatever their timestamp. The published key file lists it under `revokedKeys`.
+
 ## Verify (two steps)
 
 1. **Bind to the bytes:** compute `sha256(exact response body bytes)` and confirm
@@ -62,7 +66,9 @@ const bodyHash = crypto.createHash("sha256").update(body).digest("hex");
 if (bodyHash !== res.headers.get("x-sig-body-sha256")) throw new Error("body hash mismatch");
 
 // 2. signature verifies against the published key
-const pub = res.headers.get("x-sig-pubkey"); // compare to /.well-known/402-signing-key.json
+// (never trust the key in the response header on its own)
+const { publicKey: pub } = await (await fetch("https://402.com.tr/.well-known/402-signing-key.json")).json();
+if (res.headers.get("x-sig-pubkey") !== pub) throw new Error("signed with another key");
 const spki = Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(pub, "base64")]);
 const key = crypto.createPublicKey({ key: spki, format: "der", type: "spki" });
 const msg = Buffer.from(res.headers.get("x-sig-msg"), "base64");

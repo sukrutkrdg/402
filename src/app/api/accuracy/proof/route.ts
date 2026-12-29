@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSiteUrl } from "@/lib/config";
 import * as kv from "@/lib/kv";
+import { isRevokedKey } from "@/lib/response-signature";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { snapshot } from "@/lib/snapshot";
 import { signedCardUrl } from "@/lib/verdict-card";
@@ -82,6 +83,8 @@ export async function GET(req: NextRequest) {
         ? {
             ...entry.proof,
             decodedMessage: Buffer.from(entry.proof.msgB64, "base64").toString("utf8"),
+            // Signed with a key that later proved public: the record stands, the signature proves nothing.
+            ...(isRevokedKey(entry.proof.pubkey) ? { revoked: true } : {}),
             verifyAgainst: `${site}/.well-known/402-signing-key.json`,
           }
         : null,

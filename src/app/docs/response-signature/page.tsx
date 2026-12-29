@@ -59,6 +59,10 @@ export default function ResponseSignaturePage() {
           (key id <code>{SIGNING_KEY_ID}</code>, raw 32-byte Ed25519 public key, base64). Each response also carries
           it in <code>x-sig-pubkey</code>; check it against the published key instead of trusting the header alone.
         </p>
+        <p>
+          <strong>Key 402cmtr-ed25519-1 is revoked.</strong> Its private key was public in our repository from 9 December
+          2026, so anyone could sign with it. Do not accept its signatures, whatever their timestamp.
+        </p>
 
         <H>Headers</H>
         <ul className="mt-2 list-disc space-y-1 pl-5">
