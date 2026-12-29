@@ -1,0 +1,48 @@
+{
+  "chainId": 43114,
+  "nativeFeed": "0x0A77230d17318075983913bC2145DB16C7366156",
+  "wrappedNative": "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7",
+  "tokens": [
+    {
+      "symbol": "USDC",
+      "address": "0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E",
+      "decimals": 6,
+      "usd": 1,
+      "trusted": true
+    },
+    {
+      "symbol": "WAVAX",
+      "address": "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7",
+      "decimals": 18,
+      "feed": "0x0A77230d17318075983913bC2145DB16C7366156",
+      "trusted": true
+    }
+  ],
+  "payees": [],
+  "payments": {
+    "maxUsd": 50,
+    "dailyUsd": 200
+  },
+  "x402": {
+    "token": "0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E",
+    "maxUsd": 0.5,
+    "dailyUsd": 5
+  },
+  "approvals": {
+    "spenders": [
+      "0xbb00FF08d01D300023C629E8fFfFcb65A5a578cE"
+    ],
+    "maxUsd": 100
+  },
+  "swaps": {
+    "router": "0xbb00FF08d01D300023C629E8fFfFcb65A5a578cE",
+    "maxSlippageBps": 100,
+    "maxUsd": 100,
+    "dailyUsd": 500
+  },
+  "maxSignatureSeconds": 3600,
+  "maxGasUsd": 1,
+  "tokenCheck": {
+    "url": "https://402.com.tr/api/x402/avax-token-verdict"
+  }
+}

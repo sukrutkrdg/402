@@ -1,0 +1,60 @@
+#!/usr/bin/env node
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { privateKeyToAccount } from "viem/accounts";
+import { createGuard, loadPolicy, startServer } from "../src/index.mjs";
+import { openStore } from "../src/store.mjs";
+
+const HELP = `402-guard: signs for an agent, only what your policy allows.
+
+  402-guard start --policy policy.json [--port 8402] [--dry-run]
+  402-guard held            requests waiting for you
+  402-guard approve <id>    allow one, once, for 15 minutes
+  402-guard deny <id>
+
+  --dir <folder>   where records are kept (default ~/.402-guard)
+
+Environment (start):
+  GUARD_KEY_FILE       file with the wallet's private key
+  GUARD_ACCESS_TOKEN   the agent sends it as "Authorization: Bearer ..."
+  GUARD_RPC_URL        RPC address of your chain
+  GUARD_CREDIT_TOKEN   optional 402.com.tr credit token for token checks
+`;
+
+const [command, ...rest] = process.argv.slice(2);
+const flag = (name) => { const i = rest.indexOf(`--${name}`); return i < 0 ? undefined : rest[i + 1]; };
+const fail = (message) => { console.error(message); process.exit(1); };
+const now = () => Math.floor(Date.now() / 1000);
+
+try {
+  const store = () => openStore(flag("dir") ?? join(homedir(), ".402-guard"));
+  if (command === "start") {
+    const env = process.env;
+    const dryRun = rest.includes("--dry-run");
+    if (!flag("policy")) fail("--policy is missing");
+    if (!env.GUARD_KEY_FILE) fail("GUARD_KEY_FILE is not set");
+    if (!env.GUARD_ACCESS_TOKEN) fail("GUARD_ACCESS_TOKEN is not set");
+    if (!env.GUARD_RPC_URL && !dryRun) fail("GUARD_RPC_URL is not set");
+    const key = readFileSync(env.GUARD_KEY_FILE, "utf8").trim();
+    if (!/^(0x)?[0-9a-fA-F]{64}$/.test(key)) fail("GUARD_KEY_FILE does not hold a private key");
+    const account = privateKeyToAccount(key.startsWith("0x") ? key : `0x${key}`);
+    const policy = loadPolicy(JSON.parse(readFileSync(flag("policy"), "utf8")));
+    const guard = createGuard({ policy, account, store: store(), rpcUrl: env.GUARD_RPC_URL, dryRun, creditToken: env.GUARD_CREDIT_TOKEN });
+    const port = Number(flag("port") ?? 8402);
+    await startServer({ guard, token: env.GUARD_ACCESS_TOKEN, rpcUrl: env.GUARD_RPC_URL, port, log: (line) => console.log(new Date().toISOString(), line) });
+    console.log(`Guarding ${account.address} on chain ${policy.chainId} at http://127.0.0.1:${port}${dryRun ? " (dry run: no transaction is sent)" : ""}`);
+  } else if (command === "held") {
+    const list = store().held();
+    if (!list.length) console.log("Nothing is waiting.");
+    for (const h of list) console.log(`${h.id}  ${new Date(h.at * 1000).toISOString()}  ${h.reason}\n${JSON.stringify(h.request, null, 2)}\n`);
+  } else if (command === "approve" && rest[0]) {
+    store().approve(rest[0], now());
+    console.log(`Approved ${rest[0]} for 15 minutes. The agent must send the same request again.`);
+  } else if (command === "deny" && rest[0]) {
+    store().deny(rest[0]);
+    console.log(`Denied ${rest[0]}.`);
+  } else console.log(HELP);
+} catch (err) {
+  fail(err.message);
+}
