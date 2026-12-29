@@ -24,7 +24,8 @@ import { readFileSync } from "node:fs";
  * rearranges their own wallets is not measuring the business at all.
  */
 
-const lib = readFileSync("src/lib/revenue.ts", "utf8");
+// The chain reads live in revenue.ts, the split in revenue-summary.ts (behaviour: revenue-summary.test.ts).
+const lib = readFileSync("src/lib/revenue.ts", "utf8") + readFileSync("src/lib/revenue-summary.ts", "utf8");
 const panel = readFileSync("src/components/Stats.tsx", "utf8");
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 const code = strip(lib);
@@ -41,21 +42,21 @@ describe("revenue counts settlements, not arrivals", () => {
   });
 
   it("reports what was sold apart from what arrived, without discarding either", () => {
-    expect(code, "the chain total is still the chain total").toMatch(/totalUsdc:\s*formatUnits\(total, 6\)/);
+    expect(code, "the chain total is still the chain total").toMatch(/totalUsdc:\s*usdc\(sum\.total\)/);
     expect(code).toMatch(/settledUsdc:/);
     expect(code).toMatch(/nonSettlementUsdc:/);
   });
 
   it("only counts a payment as settled when it was positively identified as one", () => {
-    expect(code).toMatch(/isSettlement:\s*method === "x402"/);
+    expect(code).toMatch(/isSettlement = method === "x402"/);
     // Not `method !== "transfer"` — an unrecognised selector must not fall
     // through into revenue. Anything we could not read should understate income
     // rather than invent it, which is the direction the old bug got wrong.
-    expect(code).not.toMatch(/isSettlement:\s*method\s*!==/);
+    expect(code).not.toMatch(/isSettlement\s*[:=]\s*method\s*!==/);
   });
 
   it("treats an unreadable transaction as unknown rather than as a sale", () => {
-    expect(code).toMatch(/out\.set\(h, "unknown"\)/);
+    expect(code).toMatch(/out\.set\(h\.toLowerCase\(\), "unknown"\)/);
   });
 
   /**
@@ -63,7 +64,7 @@ describe("revenue counts settlements, not arrivals", () => {
    * without caching, every refresh would re-fetch up to a hundred transactions.
    */
   it("caches the classification, because it can never change", () => {
-    expect(code).toMatch(/kvGet\(`tx:method:\$\{h\}`\)/);
+    expect(code).toMatch(/kvGetMany\(hashes\.map\(\(h\) => `tx:method:\$\{h\}`\)/);
     expect(code).toMatch(/kvSet\(`tx:method:\$\{h\}`/);
   });
 

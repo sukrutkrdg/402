@@ -2,16 +2,22 @@
  * Revenue reader — your real income, straight from the chain.
  *
  * Real agent purchases are USDC transfers INTO your seller wallet (payTo). This
- * reads recent USDC Transfer logs where `to == payTo` so you can see who paid,
- * how much, and when — no database needed. For full history, link to BaseScan.
+ * reads the last 24 hours of them by timestamp from CDP's onchain index, so the
+ * window does not depend on how fast Base makes blocks: it used to be "4000
+ * blocks", which was over two hours at 2 s a block and 13 minutes at 0.2 s. If
+ * the index cannot be read it falls back to a short RPC log scan and says how
+ * much time that really covers.
  */
 
 import "server-only";
-import { createPublicClient, http, parseAbiItem, formatUnits, getAddress, type Address } from "viem";
+import { createPublicClient, parseAbiItem, getAddress, type Address } from "viem";
 import { base } from "viem/chains";
 import { getConfig, USDC_BASE } from "./config";
 import { baseTransport } from "./base-transport";
-import { kvGet, kvSet } from "./kv";
+import { cdpSql } from "./covalent";
+import { kvGetMany, kvSet } from "./kv";
+import { summarizeRevenue, windowLabel, type IncomingTransfer, type RevenuePayment } from "./revenue-summary";
+import { getBuyerAddress } from "./x402-client";
 import { keepaliveEconomics, type KeepaliveEconomics } from "./keepalive-economics";
 
 const transferEvent = parseAbiItem(
@@ -20,119 +26,124 @@ const transferEvent = parseAbiItem(
 
 export interface RevenueResult {
   payTo: string | null;
-  windowBlocks: number;
+  /** The time the numbers cover, e.g. "24 hours". */
+  window: string;
   count: number;
   /** Every USDC that arrived — what the chain says, not what was sold. */
   totalUsdc: string;
   /** What customers actually settled over x402. This is revenue. */
   settledUsdc?: string;
   settledCount?: number;
-  /** Arrived without anybody buying anything: bridges, refunds, our own transfers. */
+  /** Paid by our own wallets (keepalive, tests). */
+  ownUsdc?: string;
+  ownCount?: number;
+  /** Arrived without anybody buying anything: bridges, refunds. */
   nonSettlementUsdc?: string;
   nonSettlementCount?: number;
   /** Discovery spend against what outsiders paid — see keepalive-economics.ts. */
   keepalive?: KeepaliveEconomics | null;
-  payments: Array<{
-    from: string;
-    amountUsdc: string;
-    txHash: string;
-    block: string;
-    method?: string;
-    isSettlement?: boolean;
-  }>;
+  payments: RevenuePayment[];
   rpcLimited?: boolean;
   note?: string;
   checkedAt: string;
 }
 
-export async function getRevenue(blocks = 5000): Promise<RevenueResult> {
+const WINDOW_HOURS = 24;
+const MAX_ROWS = 1000;
+/** RPC fallback only: public nodes refuse wide log ranges. */
+const FALLBACK_BLOCKS = 4000n;
+
+interface EventRow {
+  block_timestamp?: string;
+  transaction_hash?: string;
+  parameters?: { from?: string; value?: string };
+}
+
+const isoOf = (t: string) => {
+  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : `${t.replace(" ", "T")}Z`);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+};
+
+/** Newest first, or null when the index cannot be read. */
+async function readIndex(payTo: string): Promise<IncomingTransfer[] | null> {
+  const rows = await cdpSql<EventRow>(
+    `SELECT block_timestamp, transaction_hash, parameters
+     FROM base.events
+     WHERE address = '${USDC_BASE.toLowerCase()}'
+       AND event_signature = 'Transfer(address,address,uint256)'
+       AND lower(toString(parameters['to'])) = '${payTo.toLowerCase()}'
+       AND block_timestamp > now() - INTERVAL ${WINDOW_HOURS} HOUR
+     ORDER BY block_timestamp DESC
+     LIMIT ${MAX_ROWS}`,
+  );
+  if (!rows) return null;
+  return rows.flatMap((r) =>
+    r.transaction_hash && /^\d+$/.test(r.parameters?.value ?? "")
+      ? [{ from: r.parameters?.from ?? "", micro: BigInt(r.parameters!.value!), txHash: r.transaction_hash, at: r.block_timestamp ? isoOf(r.block_timestamp) : null }]
+      : [],
+  );
+}
+
+export async function getRevenue(): Promise<RevenueResult> {
   const cfg = getConfig();
   const now = new Date().toISOString();
   if (!cfg.payTo) {
-    return { payTo: null, windowBlocks: 0, count: 0, totalUsdc: "0", payments: [], note: "PAY_TO_ADDRESS not set", checkedAt: now };
+    return { payTo: null, window: "", count: 0, totalUsdc: "0", payments: [], note: "PAY_TO_ADDRESS not set", checkedAt: now };
   }
   const payTo = getAddress(cfg.payTo) as Address;
   const client = createPublicClient({ chain: base, transport: baseTransport(8000) });
 
-  // Public Base RPC limits getLogs ranges; keep the window modest by default.
-  // For a wider window, set BASE_RPC_URL to a dedicated RPC.
-  const span = BigInt(Math.min(Math.max(blocks, 100), 10000));
-
-  // Read the log window with one retry — the primary RPC (CDP Node) handles this
-  // range fine, but a transient hiccup shouldn't immediately flip the dashboard
-  // to "0 / rate-limited". Retry once before giving up.
-  let logs;
   const readLogs = async () => {
-    const latest = await client.getBlockNumber();
-    const fromBlock = latest > span ? latest - span : 0n;
-    return client.getLogs({
+    const head = await client.getBlock();
+    const from = await client.getBlock({ blockNumber: head.number - FALLBACK_BLOCKS });
+    const logs = await client.getLogs({
       address: USDC_BASE as Address,
       event: transferEvent,
       args: { to: payTo },
-      fromBlock,
-      toBlock: latest,
+      fromBlock: from.number,
+      toBlock: head.number,
     });
-  };
-  try {
-    try {
-      logs = await readLogs();
-    } catch {
-      await new Promise((r) => setTimeout(r, 500));
-      logs = await readLogs();
-    }
-  } catch {
     return {
-      payTo,
-      windowBlocks: Number(span),
-      count: 0,
-      totalUsdc: "0",
-      payments: [],
-      rpcLimited: true,
-      note: "RPC log-range limit hit — narrow the window or use a dedicated RPC. Full history is always on BaseScan.",
-      checkedAt: now,
+      window: windowLabel(Number(head.timestamp - from.timestamp) / 60),
+      rows: logs.map((l): IncomingTransfer => ({ from: l.args.from ?? "", micro: l.args.value ?? 0n, txHash: l.transactionHash, at: null })).reverse(),
     };
+  };
+
+  let rows = await readIndex(payTo);
+  let window = windowLabel(WINDOW_HOURS * 60);
+  if (!rows) {
+    try {
+      // One retry: a transient hiccup shouldn't flip the dashboard to "rate-limited".
+      const r = await readLogs().catch(async () => {
+        await new Promise((res) => setTimeout(res, 500));
+        return readLogs();
+      });
+      rows = r.rows;
+      window = r.window;
+    } catch {
+      return {
+        payTo,
+        window: "",
+        count: 0,
+        totalUsdc: "0",
+        payments: [],
+        rpcLimited: true,
+        note: "The chain could not be read this time. Full history is always on BaseScan.",
+        checkedAt: now,
+      };
+    }
   }
 
-  const total = logs.reduce((s, l) => s + (l.args.value ?? 0n), 0n);
-  const recent = logs.slice(-100).reverse();
-  const methods = await classifyAll(client, recent.map((l) => l.transactionHash));
-
-  const payments = recent.map((l) => {
-    const method = methods.get(l.transactionHash) ?? "unknown";
-    return {
-      from: l.args.from ?? "",
-      amountUsdc: formatUnits(l.args.value ?? 0n, 6),
-      txHash: l.transactionHash,
-      block: String(l.blockNumber),
-      method,
-      /** Money a customer paid us for a service, as opposed to money that merely arrived. */
-      isSettlement: method === "x402",
-    };
-  });
-
-  const settled = payments
-    .filter((p) => p.isSettlement)
-    .reduce((s, p) => s + BigInt(Math.round(Number(p.amountUsdc) * 1e6)), 0n);
-  const other = payments.filter((p) => !p.isSettlement);
-  const otherTotal = other.reduce((s, p) => s + BigInt(Math.round(Number(p.amountUsdc) * 1e6)), 0n);
+  const buyer = getBuyerAddress();
+  const own = [...cfg.ownWallets, ...(buyer ? [buyer] : [])];
+  const methods = await classifyAll(client, [...new Set(rows.map((r) => r.txHash))] as `0x${string}`[]);
 
   return {
     payTo,
-    windowBlocks: Number(span),
-    count: logs.length,
-    /** Everything that arrived. Kept because it is what the chain says. */
-    totalUsdc: formatUnits(total, 6),
-    /** What was actually sold. This is the revenue number. */
-    settledUsdc: formatUnits(settled, 6),
-    settledCount: payments.filter((p) => p.isSettlement).length,
-    /** Arrived, but nobody bought anything: bridges, refunds, our own transfers. */
-    nonSettlementUsdc: formatUnits(otherTotal, 6),
-    nonSettlementCount: other.length,
-    // What discovery costs against what it returns. Settled revenue includes our
-    // own keepalive — money we paid ourselves to stay findable — so the ledger
-    // subtracts it rather than letting the conveyor read as demand.
+    window,
+    ...summarizeRevenue(rows, methods, own),
+    // What discovery costs against what it returns — see keepalive-economics.ts.
     keepalive: await keepaliveEconomics().catch(() => null),
-    payments,
     checkedAt: now,
   };
 }
@@ -179,11 +190,13 @@ async function classifyAll(client: TxReader, hashes: readonly `0x${string}`[]): 
   const out = new Map<string, string>();
   const unknown: `0x${string}`[] = [];
 
-  for (const h of hashes) {
-    const hit = await kvGet(`tx:method:${h}`).catch(() => null);
-    if (hit) out.set(h, hit);
+  // One MGET, whatever the count: the free KV tier is billed per command.
+  const hits: (string | null)[] = await kvGetMany(hashes.map((h) => `tx:method:${h}`)).catch(() => []);
+  hashes.forEach((h, i) => {
+    const hit = hits[i];
+    if (hit) out.set(h.toLowerCase(), hit);
     else unknown.push(h);
-  }
+  });
 
   // Small batches: this runs behind an owner-only route, but the public RPC
   // still rate-limits, and a slow dashboard is better than a broken one.
@@ -195,13 +208,13 @@ async function classifyAll(client: TxReader, hashes: readonly `0x${string}`[]): 
           const tx = await client.getTransaction({ hash: h });
           const sel = tx.input.slice(0, 10).toLowerCase();
           const method = METHOD_BY_SELECTOR[sel] ?? (X402_SELECTORS.has(sel) ? "x402" : `other:${sel}`);
-          out.set(h, method);
+          out.set(h.toLowerCase(), method);
           await kvSet(`tx:method:${h}`, method).catch(() => {});
         } catch {
           // Unread, not unclassified: leaving it out of the settled total is the
           // conservative direction — it understates revenue rather than
           // inventing it, which is the mistake this whole change exists to undo.
-          out.set(h, "unknown");
+          out.set(h.toLowerCase(), "unknown");
         }
       }),
     );
