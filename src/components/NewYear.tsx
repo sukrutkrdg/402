@@ -59,6 +59,67 @@ export default function NewYear() {
   );
 }
 
+const SPRITE = 64;
+
+/** One flake picture, drawn once and then only copied: a soft dot, or a six-armed crystal in one of two shapes. */
+function sprite(kind: 0 | 1 | 2, light: boolean): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = c.height = SPRITE * 2;
+  const g = c.getContext("2d");
+  if (!g) return c;
+  g.scale(2, 2);
+  g.translate(SPRITE / 2, SPRITE / 2);
+  const color = light ? "#5b8fe6" : "#ffffff";
+  if (kind === 0) {
+    const glow = g.createRadialGradient(0, 0, 0, 0, 0, SPRITE / 2);
+    glow.addColorStop(0, color);
+    glow.addColorStop(0.35, light ? "rgba(91,143,230,.75)" : "rgba(255,255,255,.8)");
+    glow.addColorStop(1, light ? "rgba(91,143,230,0)" : "rgba(255,255,255,0)");
+    g.fillStyle = glow;
+    g.fillRect(-SPRITE / 2, -SPRITE / 2, SPRITE, SPRITE);
+    return c;
+  }
+  g.strokeStyle = color;
+  g.lineWidth = 3;
+  g.lineCap = "round";
+  g.shadowColor = light ? "rgba(60,110,210,.35)" : "rgba(150,190,255,.9)";
+  g.shadowBlur = 8;
+  g.beginPath();
+  for (let arm = 0; arm < 6; arm++) {
+    const at = (r: number, side: number): [number, number] => {
+      const t = (arm * Math.PI) / 3;
+      return [r * Math.cos(t) - side * Math.sin(t), r * Math.sin(t) + side * Math.cos(t)];
+    };
+    g.moveTo(0, 0);
+    g.lineTo(...at(26, 0));
+    for (const [from, len] of kind === 1 ? [[11, 6], [18, 6]] : [[15, 9]]) {
+      g.moveTo(...at(from + len, len));
+      g.lineTo(...at(from, 0));
+      g.lineTo(...at(from + len, -len));
+    }
+  }
+  g.stroke();
+  return c;
+}
+
+type Flake = { x: number; y: number; size: number; v: number; sway: number; phase: number; spin: number; kind: 0 | 1 | 2; alpha: number };
+
+function newFlake(w: number, h: number): Flake {
+  const depth = Math.random(); // 0 far, 1 near: near flakes are bigger, brighter and faster
+  const crystal = Math.random() < 0.5;
+  return {
+    x: Math.random() * w,
+    y: Math.random() * h,
+    size: crystal ? 12 + depth * 16 : 5 + depth * 8,
+    v: 22 + depth * 38,
+    sway: 10 + depth * 16,
+    phase: Math.random() * 6.283,
+    spin: (Math.random() - 0.5) * 0.9,
+    kind: crystal ? (Math.random() < 0.5 ? 1 : 2) : 0,
+    alpha: 0.5 + depth * 0.45,
+  };
+}
+
 function Snow() {
   const ref = useRef<HTMLCanvasElement>(null);
 
@@ -67,7 +128,8 @@ function Snow() {
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
     let w = 0, h = 0, frame = 0, last = performance.now();
-    let flakes: { x: number; y: number; r: number; v: number; phase: number }[] = [];
+    let flakes: Flake[] = [];
+    const looks = [false, true].map((light) => ([0, 1, 2] as const).map((kind) => sprite(kind, light)));
 
     const resize = () => {
       const dpr = Math.min(devicePixelRatio || 1, 2);
@@ -76,33 +138,29 @@ function Snow() {
       canvas.width = w * dpr;
       canvas.height = h * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const count = Math.min(80, Math.round(w / 16));
-      flakes = Array.from({ length: count }, (_, i) => flakes[i] ?? {
-        x: Math.random() * w,
-        y: Math.random() * h,
-        r: 1 + Math.random() * 2.2,
-        v: 18 + Math.random() * 34,
-        phase: Math.random() * 6.28,
-      });
+      const count = Math.max(28, Math.min(90, Math.round(w / 17)));
+      flakes = Array.from({ length: count }, (_, i) => flakes[i] ?? newFlake(w, h));
     };
 
     const draw = (t: number) => {
       const dt = Math.min(t - last, 60) / 1000;
       last = t;
       ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = document.documentElement.classList.contains("light") ? "rgba(96,140,220,.5)" : "rgba(255,255,255,.65)";
-      ctx.beginPath();
+      const look = looks[document.documentElement.classList.contains("light") ? 1 : 0];
       for (const f of flakes) {
         f.y += f.v * dt;
-        f.x += Math.sin(t / 1400 + f.phase) * 10 * dt;
-        if (f.y > h + 4) {
-          f.y = -4;
+        f.x += Math.sin(t / 1500 + f.phase) * f.sway * dt;
+        if (f.y > h + f.size) {
+          f.y = -f.size;
           f.x = Math.random() * w;
         }
-        ctx.moveTo(f.x + f.r, f.y);
-        ctx.arc(f.x, f.y, f.r, 0, 6.283);
+        ctx.save();
+        ctx.globalAlpha = f.alpha;
+        ctx.translate(f.x, f.y);
+        if (f.kind) ctx.rotate(f.phase + (t / 1000) * f.spin);
+        ctx.drawImage(look[f.kind], -f.size / 2, -f.size / 2, f.size, f.size);
+        ctx.restore();
       }
-      ctx.fill();
       frame = requestAnimationFrame(draw);
     };
 
