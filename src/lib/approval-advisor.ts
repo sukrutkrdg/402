@@ -19,6 +19,7 @@ interface Spender {
   allowance?: string | null;
   usdAtRisk?: number | null;
   riskFactor?: string | null;
+  unlimited?: boolean;
 }
 interface Approval {
   token?: string | null;
@@ -40,13 +41,17 @@ export async function approvalAdvisor(params: Record<string, string>) {
     approvalCount?: number;
     approvals?: Approval[];
     totalUsdAtRisk?: number;
+    partial?: boolean;
+    degraded?: boolean;
+    omittedTokens?: number;
   };
   const approvals = raw.approvals ?? [];
 
   // Flatten to per-spender rows with a danger score.
   const items = approvals.flatMap((a) =>
     (a.spenders ?? []).map((s) => {
-      const unlimited = isUnlimited(s.allowance);
+      const unlimited = s.unlimited ?? isUnlimited(s.allowance);
+      const flagged = /malicious/i.test(s.riskFactor ?? "");
       const unlabelled = !s.label || s.label.trim() === "";
       const usd = typeof s.usdAtRisk === "number" ? s.usdAtRisk : a.usdAtRisk ?? 0;
       // Danger: USD at risk, amplified by unlimited allowance to an unlabelled spender.
@@ -64,7 +69,7 @@ export async function approvalAdvisor(params: Record<string, string>) {
         spenderLabel: s.label ?? null,
         unlimited,
         usdAtRisk: +Number(usd).toFixed(2),
-        priority: unlimited && unlabelled && usd > 0 ? "high" : usd > 100 || unlimited ? "medium" : "low",
+        priority: flagged || (unlimited && unlabelled && usd > 0) ? "high" : usd > 100 || unlimited ? "medium" : "low",
         reasons,
         dangerScore: +danger.toFixed(2),
       };
@@ -81,13 +86,20 @@ export async function approvalAdvisor(params: Record<string, string>) {
     approvalCount: raw.approvalCount ?? items.length,
     totalUsdAtRisk,
     highPriorityCount: highPriority.length,
+    partial: raw.partial === true,
+    ...(raw.omittedTokens ? { omittedTokens: raw.omittedTokens } : {}),
+    ...(raw.degraded ? { degraded: true } : {}),
     revokeQueue: items, // sorted worst-first — revoke top-down
     recommendation:
       highPriority.length > 0
-        ? `Revoke the ${highPriority.length} high-priority approval(s) first — unlimited allowances to unknown spenders with real USD at risk.`
+        ? `Revoke the ${highPriority.length} high-priority approval(s) first — flagged spenders, or unlimited allowances to unknown spenders with real USD at risk.`
         : totalUsdAtRisk > 0
           ? "No critical approvals, but revoke anything you no longer use to shrink the attack surface."
-          : "No meaningful approval exposure detected.",
+          : items.length > 0
+            ? "Nothing can be taken today, but these approvals stay open for tokens you receive later. Revoke the ones you do not use."
+            : raw.partial
+              ? "No live approval found, but the approval index returned partial data: do not read this as clean."
+              : "No meaningful approval exposure detected.",
     note: "Revoke at revoke.cash or by setting the allowance to 0. Prioritised by USD-at-risk × unlimited × unlabelled. Not financial advice.",
     checkedAt: new Date().toISOString(),
   };
