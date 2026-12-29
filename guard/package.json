@@ -1,0 +1,13 @@
+{
+  "name": "402-guard",
+  "version": "0.1.0",
+  "description": "A local signing guard for AI agents: it holds the key and signs only what the owner's policy allows.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "bin": { "402-guard": "bin/402-guard.mjs" },
+  "exports": { ".": "./src/index.mjs" },
+  "files": ["bin", "src", "examples", "README.md"],
+  "engines": { "node": ">=20" },
+  "dependencies": { "viem": "^2.21.0" }
+}
