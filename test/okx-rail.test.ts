@@ -103,6 +103,7 @@ describe("OKX.AI rail: the challenge", () => {
     const body = await res.json();
     expect(body.accepts).toEqual(t.accepts);
     expect(JSON.stringify(body)).not.toContain("/api/x402/");
+    expect(body.input.note).not.toContain("POST");
   });
 
   it("serves only the listed services, and is off without keys", async () => {
@@ -140,7 +141,7 @@ describe("OKX.AI rail: a paid call", () => {
     const args = [{} as never, {} as never] as const;
     expect(await f.settle(...args)).toMatchObject({ success: false, errorReason: "settlement_unconfirmed" });
     status = { success: true, status: "success" };
-    expect(await f.settle(...args)).toMatchObject({ success: true, transaction: TX });
+    expect(await f.settle(...args)).toMatchObject({ success: true, status: "success", transaction: TX });
     status = { success: false, status: "failed", errorReason: "reverted" };
     expect(await f.settle(...args)).toMatchObject({ success: false, errorReason: "reverted" });
   });

@@ -137,7 +137,8 @@ export class OkxFacilitator implements FacilitatorClient {
         `/settle/status?txHash=${encodeURIComponent(r.transaction)}`,
         4_000,
       ).catch(() => null);
-      if (s?.status === "success") return { ...r, success: true };
+      // The receipt goes to the buyer: it must not still say "timeout" for a payment that went through.
+      if (s?.status === "success") return { ...r, success: true, status: "success" } as SettleResponse;
       if (s?.status === "failed") return { ...r, success: false, errorReason: s.errorReason || "settlement_failed" };
     }
     return unconfirmed;
