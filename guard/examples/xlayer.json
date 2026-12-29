@@ -1,0 +1,25 @@
+{
+  "chainId": 196,
+  "nativeFeed": "0x4Ff345b18a2bF894F8627F41501FBf30d5C5e7BE",
+  "tokens": [
+    {
+      "symbol": "USDT0",
+      "address": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+      "decimals": 6,
+      "usd": 1,
+      "trusted": true
+    }
+  ],
+  "payees": [],
+  "payments": {
+    "maxUsd": 50,
+    "dailyUsd": 200
+  },
+  "x402": {
+    "token": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+    "maxUsd": 0.5,
+    "dailyUsd": 5
+  },
+  "maxSignatureSeconds": 3600,
+  "maxGasUsd": 1
+}

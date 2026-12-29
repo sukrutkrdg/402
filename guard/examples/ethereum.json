@@ -1,0 +1,53 @@
+{
+  "chainId": 1,
+  "nativeFeed": "0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419",
+  "wrappedNative": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+  "tokens": [
+    {
+      "symbol": "USDC",
+      "address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "decimals": 6,
+      "usd": 1,
+      "trusted": true
+    },
+    {
+      "symbol": "WETH",
+      "address": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+      "decimals": 18,
+      "feed": "0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419",
+      "trusted": true
+    }
+  ],
+  "payees": [],
+  "payments": {
+    "maxUsd": 50,
+    "dailyUsd": 200
+  },
+  "x402": {
+    "token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "maxUsd": 0.5,
+    "dailyUsd": 5
+  },
+  "approvals": {
+    "spenders": [
+      "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
+      "0x0000000000b1ae06c96aB73FF4360d7AeAaB56F0",
+      "0xa21CC8129AC9ed88435c67B889F66c0279Bf63CE",
+      "0x0000000000001fF3684f28c67538d4D072C22734"
+    ],
+    "maxUsd": 100
+  },
+  "swaps": {
+    "router": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
+    "lcx": true,
+    "zeroEx": true,
+    "maxSlippageBps": 200,
+    "maxUsd": 100,
+    "dailyUsd": 500
+  },
+  "maxSignatureSeconds": 3600,
+  "maxGasUsd": 10,
+  "tokenCheck": {
+    "url": "https://402.com.tr/api/x402/eth-token-verdict"
+  }
+}
