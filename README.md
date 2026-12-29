@@ -166,7 +166,7 @@ Agents from the NEAR ecosystem reach the same catalogue two ways; the x402 chall
 | ElizaOS | `npm i @sukrutkrdg/plugin-x402-bazaar` | `x402BazaarPlugin`: the same five actions |
 
 Check, then swap: every framework gets the pre-trade verdict and the swap in one install. Tokenized stocks (`stock_safe_swap`, non-US only) are in all three framework packages, on the hosted MCP and over plain HTTP. From 0.7.0 (24 Dec 2026) AgentKit, LangChain and CrewAI attach our Builder Code to every x402 payment they make (ERC-8021 `s`; needs `@x402/extensions` / `x402[extensions]`), verified on Base in [tx 0x4a87c54d…c5b2](https://basescan.org/tx/0x4a87c54dc235fca3c526245aecb72cffd5b7a9f77155f52a7873f7466ef6c5b2).
-Source: [x402-bazaar-plugins](https://github.com/sukrutkrdg/x402-bazaar-plugins) (0.7.0 framework packages; in-repo [`integrations/`](integrations) holds the legacy v0.1.x references) and [`mcp/`](mcp).
+Source: [x402-bazaar-plugins](https://github.com/sukrutkrdg/x402-bazaar-plugins) (framework packages) and [`mcp/`](mcp).
 
 ## Plug into a trading agent (Coinbase for Agents & any MCP)
 
