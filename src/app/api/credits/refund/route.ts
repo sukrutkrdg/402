@@ -1,14 +1,13 @@
 /**
  * Return unused prepaid credit principal back to the wallet that paid.
  *
- * GET  ?refundId=crf_…          → status of a refund (queued | sent + txHash)
+ * GET  ?refundId=crf_…          → status of a refund (queued | submitted + txHash | sent = confirmed on-chain)
  * GET  (with x-credit-token)    → non-destructive quote of refundable principal
  * GET  (no args)                → instructions & rules
  * POST (with x-credit-token OR signed {address, issuedAt, signature})
  *      → atomically burns the parent credit token (stopping all Fleet children
  *        under it) and refunds unspent paid principal EXCLUSIVELY to the
- *        original paying wallet (auto-sent on-chain when REFUND_WALLET_PRIVATE_KEY
- *        is configured, else queued durably).
+ *        original paying wallet, retried until confirmed (src/lib/refund-payout.ts).
  */
 
 import { createHash } from "node:crypto";
@@ -28,6 +27,7 @@ import {
   refundByToken,
 } from "@/lib/credit-refund";
 import { ethTransport } from "@/lib/eth-transport";
+import { publicRefund } from "@/lib/refund-payout";
 import { kvConfigured, kvDel, kvSetNxResult } from "@/lib/kv";
 import { clientIp, rateLimitKv } from "@/lib/rate-limit";
 
@@ -43,9 +43,15 @@ export async function GET(req: NextRequest) {
   const payoutNetwork = url.searchParams.get("payoutNetwork");
 
   if (refundId) {
-    const rec = await getRefundStatus(refundId);
+    let rec;
+    try {
+      rec = await getRefundStatus(refundId);
+    } catch (e) {
+      if (e instanceof CreditRefundError) return NextResponse.json({ error: e.message }, { status: e.status });
+      throw e;
+    }
     if (!rec) return NextResponse.json({ error: "Unknown refundId." }, { status: 404 });
-    return NextResponse.json(rec, { headers: { "cache-control": "no-store" } });
+    return NextResponse.json(publicRefund(rec), { headers: { "cache-control": "no-store" } });
   }
 
   const token = (req.headers.get("x-credit-token") || "").trim();
@@ -107,12 +113,14 @@ export async function POST(req: NextRequest) {
       const rec = await refundByToken(token, body.payoutNetwork);
       return NextResponse.json(
         {
-          ...rec,
+          ...publicRefund(rec),
           checkStatus: `${site}/api/credits/refund?refundId=${rec.refundId}`,
           note:
             rec.status === "sent"
               ? `Sent $${rec.refundedUsd.toFixed(2)} ${rec.asset} on ${rec.payoutNetwork} back to paying wallet ${rec.recipient}.`
-              : `Credit token burned atomically and $${rec.refundedUsd.toFixed(2)} ${rec.asset} refund queued exclusively to paying wallet ${rec.recipient} on ${rec.payoutNetwork}. Poll checkStatus for txHash.`,
+              : rec.status === "submitted"
+                ? `$${rec.refundedUsd.toFixed(2)} ${rec.asset} to paying wallet ${rec.recipient} is broadcast on ${rec.payoutNetwork} and waiting for confirmation. Poll checkStatus until status is "sent".`
+                : `Credit token burned atomically and $${rec.refundedUsd.toFixed(2)} ${rec.asset} refund queued exclusively to paying wallet ${rec.recipient} on ${rec.payoutNetwork}. Poll checkStatus for txHash.`,
         },
         { headers: { "cache-control": "no-store" } },
       );
@@ -120,7 +128,7 @@ export async function POST(req: NextRequest) {
       if (e instanceof CreditRefundError) {
         return NextResponse.json({ error: e.message }, { status: e.status });
       }
-      return NextResponse.json({ error: "Could not complete refund: balance was not changed." }, { status: 500 });
+      return NextResponse.json({ error: "Could not complete the refund. Check your balance before retrying." }, { status: 500 });
     }
   }
 
@@ -189,7 +197,7 @@ export async function POST(req: NextRequest) {
         recipient: address.toLowerCase(),
         totalRefundedUsd: totalUsd,
         tokensRefunded: refunds.length,
-        refunds: refunds.map((r) => ({ ...r, checkStatus: `${site}/api/credits/refund?refundId=${r.refundId}` })),
+        refunds: refunds.map((r) => ({ ...publicRefund(r), checkStatus: `${site}/api/credits/refund?refundId=${r.refundId}` })),
       },
       { headers: { "cache-control": "no-store" } },
     );
@@ -198,6 +206,6 @@ export async function POST(req: NextRequest) {
     if (e instanceof CreditRefundError) {
       return NextResponse.json({ error: e.message }, { status: e.status });
     }
-    return NextResponse.json({ error: "Refund failed — your balance was not changed." }, { status: 500 });
+    return NextResponse.json({ error: "Could not complete the refund. Check your balance before retrying." }, { status: 500 });
   }
 }

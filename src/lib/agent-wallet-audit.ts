@@ -31,6 +31,7 @@ interface SpendResult {
   highRiskCount?: number;
   verdict?: string;
   permissions?: unknown[];
+  revokeRiskyBatch?: unknown;
   recommendation?: string;
   degraded?: boolean;
 }
@@ -72,6 +73,7 @@ export async function agentWalletAudit(params: Record<string, string>) {
     highRiskCount: spend?.highRiskCount ?? 0,
     verdict: spend?.verdict ?? null,
     permissions: spend?.permissions ?? [],
+    revokeRiskyBatch: spend?.revokeRiskyBatch ?? null,
   };
 
   const totalGrants = approvalRisk.count + spendRisk.activeCount;
@@ -111,6 +113,6 @@ export async function agentWalletAudit(params: Record<string, string>) {
       ? { available: deleg.state !== "unknown", state: deleg.state, delegate: deleg.delegate, delegateLabel: deleg.delegateLabel, known: deleg.delegateKnown }
       : { available: false, state: "unknown", delegate: null, delegateLabel: null, known: false }, // EIP-7702 code surface
     recommendation,
-    note: "The full fund-movement authority on a Base wallet: ERC-20 approvals (approval-advisor) + Base Account spend permissions (spend-audit) + the EIP-7702 delegation surface (wallet-delegation) in one verdict — each tool class alone misses the others. Revoke ERC-20 approvals from the revokeQueue; revoke spend permissions in the Base Account app; clear a rogue 7702 delegate immediately. Not financial advice.",
+    note: "The full fund-movement authority on a Base wallet: ERC-20 approvals (approval-advisor) + Base Account spend permissions (spend-audit) + the EIP-7702 delegation surface (wallet-delegation) in one verdict. Revoke ERC-20 approvals from approvals.revokeQueue; submit spendPermissions.revokeRiskyBatch via wallet_sendCalls to revoke risky Base Account spend permissions in one tap; clear a rogue 7702 delegate immediately. Not financial advice.",
   });
 }

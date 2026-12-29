@@ -26,6 +26,7 @@ import { kvConfigured, kvDel, kvSetChecked, kvSetNxResult } from "@/lib/kv";
 import { clientIp, rateLimitKv } from "@/lib/rate-limit";
 import {
   ETH_NETWORK,
+  ETH_ORDER_KEEP_SEC,
   ETH_ORDER_TTL_SEC,
   MIN_CONFIRMATIONS,
   MIN_USD,
@@ -90,7 +91,7 @@ export async function POST(req: NextRequest) {
     const tag = BigInt(1 + randomInt(9999)); // 0.000001 .. 0.009999
     const candidate = baseMicro + tag;
     const candidateKey = `ethcredit:utag:${sender}:${candidate.toString()}`;
-    const lock = await kvSetNxResult(candidateKey, ETH_ORDER_TTL_SEC);
+    const lock = await kvSetNxResult(candidateKey, ETH_ORDER_KEEP_SEC);
     if (lock === "error") {
       return NextResponse.json({ error: "Credits are temporarily unavailable (storage error): retry shortly." }, { status: 503 });
     }
@@ -120,7 +121,7 @@ export async function POST(req: NextRequest) {
     createdAtSec: Math.floor(Date.now() / 1000),
   };
 
-  const stored = await kvSetChecked(`ethcredit:order:${orderId}`, JSON.stringify(order), ETH_ORDER_TTL_SEC);
+  const stored = await kvSetChecked(`ethcredit:order:${orderId}`, JSON.stringify(order), ETH_ORDER_KEEP_SEC);
   if (!stored.ok) {
     await kvDel(tagKey).catch(() => {});
     return NextResponse.json({ error: "Could not persist order right now: retry shortly." }, { status: 503 });

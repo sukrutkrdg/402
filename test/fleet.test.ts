@@ -632,6 +632,16 @@ describe("swap policy bound to a child", () => {
     expect(applySwapPolicy({ allowTokens: "ETH" }, p).allowTokens).toBe("__none__");
   });
 
+  it("a child cannot loosen what its owner left unset", () => {
+    const p = { maxTradeUsd: 100 };
+    for (const v of ["AVOID", "UNKNOWN", "avoid", "junk"]) expect(applySwapPolicy({ minVerdict: v }, p).minVerdict).toBe("CAUTION");
+    expect(applySwapPolicy({ minVerdict: "SAFE" }, p).minVerdict).toBe("SAFE");
+    expect(applySwapPolicy({}, { minVerdict: "UNKNOWN" }).minVerdict).toBe("UNKNOWN");
+    expect(applySwapPolicy({ maxMarketLossPct: "90" }, p).maxMarketLossPct).toBe("10");
+    expect(applySwapPolicy({ maxMarketLossPct: "3" }, p).maxMarketLossPct).toBe("3");
+    expect(applySwapPolicy({}, p)).not.toHaveProperty("maxMarketLossPct");
+  });
+
   it("validates the policy", () => {
     expect(() => parseSwapPolicy({ minVerdict: "AVOID" })).toThrow(FleetError);
     expect(() => parseSwapPolicy({ maxTradeUsd: -1 })).toThrow(FleetError);

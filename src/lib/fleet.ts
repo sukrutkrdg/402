@@ -44,6 +44,7 @@ import {
   type ChildRefusal,
 } from "./credits";
 import { getService } from "./services";
+import { DEFAULT_MAX_MARKET_LOSS_PCT } from "./swap-services";
 
 /** A child lives as long as a balance does; the parent's own balance TTL is 180 days. */
 const CHILD_TTL = 60 * 60 * 24 * 180;
@@ -558,10 +559,12 @@ export function applySwapPolicy(params: Record<string, string>, p: SwapPolicy): 
   const out = { ...params };
   // A bound agent cannot opt out of the sell-switch guard.
   delete out.allowMutableSellControls;
-  if (p.minVerdict) {
-    const asked = (out.minVerdict || "CAUTION").toUpperCase();
-    out.minVerdict = (VERDICT_RANK[asked] ?? 0) >= VERDICT_RANK[p.minVerdict] ? asked : p.minVerdict;
-  }
+  // Without an owner's minVerdict the default (CAUTION) is the floor: the child may raise it, not lower it.
+  const floor = p.minVerdict ?? "CAUTION";
+  const asked = (out.minVerdict || floor).trim().toUpperCase();
+  out.minVerdict = (VERDICT_RANK[asked] ?? 0) >= VERDICT_RANK[floor] ? asked : floor;
+  // The market-loss check may only be tightened from its default.
+  if (Number(out.maxMarketLossPct) > DEFAULT_MAX_MARKET_LOSS_PCT) out.maxMarketLossPct = String(DEFAULT_MAX_MARKET_LOSS_PCT);
   const lower = (k: "maxTradeUsd" | "maxSlippageBps" | "maxGasPct", cap: number | undefined) => {
     if (cap === undefined) return;
     const asked = Number(out[k]);

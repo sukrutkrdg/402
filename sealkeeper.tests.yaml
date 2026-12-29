@@ -1,0 +1,39 @@
+# SealKeeper Testbench: answer-correctness checks on free (?free=1) previews.
+# Second verification beside scripts/paid-sweep.mjs. Never pays: Testbench
+# sends no payment header, and these paths are the free previews.
+tests:
+  - name: safe-swap-stops-honeypot
+    endpoint:
+      method: GET
+      path: /api/x402/safe-swap?free=1&sell=USDC&buy=0x0000000000000000000000000000000000000001&amount=5&taker=0x973a31858f4d2125f48c880542da11a2796f12d6
+    matcher:
+      kind: contains
+      value: '"decision":"STOP"'
+  - name: sol-safe-swap-go-on-major
+    endpoint:
+      method: GET
+      path: /api/x402/sol-safe-swap?free=1&sell=USDC&buy=SOL&amount=1&taker=4au4N6Z5rWjzS8BFw5Xk5mZgV5L6dU3uUyYQm5tuSxCt
+    matcher:
+      kind: contains
+      value: '"decision":"GO"'
+  - name: token-verdict-shape
+    endpoint:
+      method: GET
+      path: /api/x402/token-verdict?free=1&address=0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed
+    matcher:
+      kind: json_schema
+      schema:
+        type: object
+        required: [service, data]
+        properties:
+          service:
+            type: string
+          data:
+            type: object
+            required: [verdict, confidence]
+            properties:
+              verdict:
+                type: string
+                enum: [SAFE, CAUTION, AVOID]
+              confidence:
+                type: string

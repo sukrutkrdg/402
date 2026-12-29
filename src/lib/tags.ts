@@ -59,6 +59,7 @@ const SERVICE_TAGS: Record<string, string[]> = {
   "swap-route": ["swap-quote", "swap-route", "dex-quote", "best-route", "price-impact"],
   "fear-greed": ["fear-and-greed", "fear-greed-index", "market-sentiment", "sentiment", "crypto"],
   "yield-scout": ["defi-yields", "yield", "usdc-yield", "apy", "stablecoin-yield"],
+  "safe-earn": ["base-earn", "usdc-yield", "morpho-vault", "guarded-yield", "defi-yields", "erc-5792", "lending"],
   "token-momentum": ["trading-signal", "momentum", "token-momentum", "price-action", "trend"],
   "holders": ["token-holders", "holder-distribution", "holders", "concentration", "whales"],
   "wallet-portfolio": ["wallet-portfolio", "portfolio", "wallet-balance", "holdings", "defi-positions"],
