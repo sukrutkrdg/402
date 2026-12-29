@@ -1,11 +1,11 @@
 /**
  * Public leaderboard JSON: what outside payers actually bought, counted at
- * settlement from the signer's address with our own buyer excluded
- * (src/lib/keepalive-economics.ts). Counts only — no revenue, no addresses.
+ * settlement from the payer's address with our own wallets excluded
+ * (src/lib/settlement-log.ts). Counts only — no revenue, no addresses.
  */
 
 import { NextResponse } from "next/server";
-import { externalLeaderboard } from "@/lib/keepalive-economics";
+import { externalLeaderboard } from "@/lib/settlement-log";
 import { snapshot } from "@/lib/snapshot";
 import { SERVICES } from "@/lib/services";
 
@@ -29,7 +29,7 @@ export async function GET() {
       ...(snap.stale ? { stale: true, asOf: snap.at } : {}),
       services: lb.services.map((s) => ({ ...s, name: names.get(s.id) ?? s.id, listed: names.has(s.id) })),
       method:
-        "Paid x402 calls whose signer is not our own buyer wallet, counted at settlement. Our keepalive/indexing purchases and unreadable payers are excluded. Prepaid-credit calls are not included.",
+        "Paid calls from wallets that are not ours, counted at settlement on every chain, from a log of the newest 1000 payments. Our own test and indexing purchases are excluded. Calls paid from prepaid credits are not included.",
     },
     { headers: { "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=3600" } },
   );

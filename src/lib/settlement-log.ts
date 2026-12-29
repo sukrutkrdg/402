@@ -17,6 +17,7 @@ import "server-only";
 import { kvGetMany, kvLPush, kvLRange, kvSet } from "./kv";
 import { getConfig } from "./config";
 import { getBuyerAddress } from "./x402-client";
+import { isOwnPayer as isOwnBuyer } from "./keepalive-economics";
 import { recordSale } from "./sales-by-service";
 
 /** Is this payer one of our own wallets (config list, payTo, keepalive buyer)? */
@@ -73,6 +74,31 @@ export async function listSettlements(limit = 200): Promise<Settlement[]> {
   } catch {
     return [];
   }
+}
+
+export interface Leaderboard {
+  /** False when the log could not be read: the zeros then mean "unknown". */
+  counting: boolean;
+  /** Oldest payment in the log. It keeps the newest 1000, so this moves on once it is full. */
+  since: string | null;
+  externalCalls: number;
+  distinctPayers: number;
+  services: { id: string; calls: number }[];
+}
+
+/** Public view of the log: what outside wallets bought. Counts only, no revenue and no addresses. */
+export async function externalLeaderboard(): Promise<Leaderboard> {
+  const rows = await listSettlements(MAX);
+  const outside = rows.filter((r) => r.payer && !isOwnPayer(r.payer) && !isOwnBuyer(r.payer));
+  const calls = new Map<string, number>();
+  for (const r of outside) calls.set(r.service, (calls.get(r.service) ?? 0) + 1);
+  return {
+    counting: rows.length > 0,
+    since: rows.reduce<string | null>((min, r) => (r.at && (!min || r.at < min) ? r.at : min), null),
+    externalCalls: outside.length,
+    distinctPayers: new Set(outside.map((r) => (r.payer.startsWith("0x") ? r.payer.toLowerCase() : r.payer))).size,
+    services: [...calls].map(([id, n]) => ({ id, calls: n })).sort((a, b) => b.calls - a.calls),
+  };
 }
 
 /** tx hash -> service id, for the txs we recorded. */
