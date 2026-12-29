@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 
 const sqlCalls = vi.hoisted(() => ({
   transfers: [] as Array<Record<string, unknown>>,
-  bridgeEvents: [] as Array<Record<string, unknown>>,
+  bridgeEvents: [] as Array<Record<string, unknown>> | null,
 }));
 
 vi.mock("@/lib/covalent", () => ({
@@ -88,5 +88,29 @@ describe("CCTP v2 + Official Base-Solana Bridge & Base SOL integration", () => {
     expect(res.sourceChains).toEqual(expect.arrayContaining(["Unichain", "Solana"]));
     expect(res.bridges[0]).toMatchObject({ asset: "SOL", protocol: "base-solana-bridge", sourceChain: "Solana", amount: "2.5 SOL" });
     expect(res.bridges[1]).toMatchObject({ asset: "USDC", protocol: "cctp-v2", sourceChain: "Unichain", amount: "$250.00" });
+  });
+
+  const usdcIn = [{ address: USDC, block_timestamp: "2026-12-28T14:00:00Z", transaction_hash: TX_CCTP_V2, from: WALLET, value: "250000000" }];
+  type R = { verdict: string; cctpBridgedCount: number; cctpBridgedTotal: string; solanaBridgeUsdcTotal: string };
+
+  it("does not take an outbound message for an inflow", async () => {
+    sqlCalls.transfers = usdcIn;
+    sqlCalls.bridgeEvents = [
+      { addr: CCTP_V2_MESSAGE_TRANSMITTER, tx: TX_CCTP_V2, ev: "MessageSent", sd: "" },
+      { addr: BASE_SOLANA_BRIDGE, tx: TX_CCTP_V2, ev: "TransferInitialized", sd: "" },
+    ];
+    expect(((await freshBridge({ wallet: WALLET })) as R).verdict).toBe("received_no_bridge");
+  });
+
+  it("keeps Solana-bridge USDC out of the CCTP totals", async () => {
+    sqlCalls.transfers = usdcIn;
+    sqlCalls.bridgeEvents = [{ addr: BASE_SOLANA_BRIDGE, tx: TX_CCTP_V2, ev: "TransferFinalized", sd: "" }];
+    expect((await freshBridge({ wallet: WALLET })) as R).toMatchObject({ verdict: "freshly_bridged", cctpBridgedCount: 0, cctpBridgedTotal: "$0.00", solanaBridgeUsdcTotal: "$250.00" });
+  });
+
+  it("fails instead of answering 'no bridge' when the lookup fails", async () => {
+    sqlCalls.transfers = usdcIn;
+    sqlCalls.bridgeEvents = null;
+    await expect(freshBridge({ wallet: WALLET })).rejects.toThrow(/unavailable/);
   });
 });

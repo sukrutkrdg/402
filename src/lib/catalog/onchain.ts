@@ -179,7 +179,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       name: "Spend Permission Auditor",
       tagline: "Which apps/agents can pull funds from this Base wallet?",
       description:
-        "🆕 Base Account spend permissions let an app or agent pull a recurring allowance from a wallet. Reconstructs ACTIVE spend permissions from onchain SpendPermissionManager events, flags dangerous grants (unlimited allowance, no expiry, short re-spend periods), and builds ready-to-sign SpendPermissionManager.revoke() calldata plus a one-tap EIP-5792 wallet_sendCalls revoke batch with Paymaster support.",
+        "🆕 Base Account spend permissions let an app or agent pull a recurring allowance from a wallet. Reconstructs ACTIVE spend permissions from onchain SpendPermissionManager events, flags dangerous grants (unlimited allowance, no expiry, short re-spend periods), and builds ready-to-sign SpendPermissionManager.revoke() calldata plus a one-tap EIP-5792 wallet_sendCalls revoke batch. A permission that cannot be rebuilt exactly is listed, not skipped silently.",
       price: "$0.05",
       icon: "🔑",
       category: "Onchain",

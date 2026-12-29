@@ -9,6 +9,7 @@ const rpc = vi.hoisted(() => ({
   pausedTransfer: false,
   authMap: new Map<string, boolean>(),
   existsMap: new Map<string, boolean>(),
+  executorUnreadable: false,
 }));
 
 vi.mock("viem", async (orig) => {
@@ -17,7 +18,7 @@ vi.mock("viem", async (orig) => {
   const RECV_SCOPE = actual.keccak256(actual.toBytes("TRANSFER_RECEIVER_POLICY"));
   const EXEC_SCOPE = actual.keccak256(actual.toBytes("TRANSFER_EXECUTOR_POLICY"));
   const MINT_SCOPE = actual.keccak256(actual.toBytes("MINT_RECEIVER_POLICY"));
-  const SEIZE_HOLDER_SCOPE = actual.keccak256(actual.toBytes("SEIZE_HOLDER_POLICY"));
+  const SEIZE_HOLDER_SCOPE = actual.keccak256(actual.toBytes("SEIZE_EXEMPT_POLICY"));
 
   function evalCall(c: { address: string; functionName: string; args?: readonly unknown[] }): unknown {
     const fn = c.functionName;
@@ -30,7 +31,10 @@ vi.mock("viem", async (orig) => {
       const scope = String(c.args?.[0] ?? "");
       if (scope === SENDER_SCOPE) return rpc.senderPol;
       if (scope === RECV_SCOPE) return rpc.receiverPol;
-      if (scope === EXEC_SCOPE) return rpc.executorPol;
+      if (scope === EXEC_SCOPE) {
+        if (rpc.executorUnreadable) throw new Error("rpc down");
+        return rpc.executorPol;
+      }
       if (scope === MINT_SCOPE) return rpc.mintPol;
       if (scope === SEIZE_HOLDER_SCOPE) return rpc.seizeHolderPol;
       return 0n;
@@ -74,6 +78,7 @@ const {
   b20TransferPreflight,
   b20FreezeCheck,
   b20ConfigAudit,
+  b20AccessType,
 } = await import("@/lib/b20-safety");
 
 const TOKEN = "0xb20000000000000000000186a08e781c38059eec";
@@ -91,7 +96,40 @@ describe("Denim B20 v3 — Bit-63 NOT policy inversion, TRANSFER_EXECUTOR_POLICY
     rpc.pausedTransfer = false;
     rpc.authMap.clear();
     rpc.existsMap.clear();
+    rpc.executorUnreadable = false;
   });
+
+  // The four answers below were read from the PolicyRegistry on Base, 2026-12-29.
+  it("reads the edge policies the way the registry answers them", async () => {
+    const state = async (pid: bigint, exists = true) => {
+      rpc.senderPol = pid;
+      rpc.existsMap.set(pid.toString(), exists);
+      const a = (await b20ConfigAudit({ address: TOKEN })) as unknown as { scopes: Array<{ scope: string; state: string }> };
+      return a.scopes.find((s) => s.scope === "transfer-sender")!.state;
+    };
+    expect(await state(POLICY_INVERT_BIT)).toBe("deny_all"); // NOT(always allow)
+    expect(await state(POLICY_INVERT_BIT | (1n << 56n) | 1n)).toBe("open"); // NOT(always block)
+    expect(await state((2n << 56n) | 999n, false)).toBe("deny_all_dangling"); // UNION of nothing
+    expect(await state((3n << 56n) | 999n, false)).toBe("open_dangling"); // INTERSECT of nothing
+    expect(effectivePolicyType(POLICY_INVERT_BIT)).toBe("allowlist");
+  }, 20_000);
+
+  it("never calls a token open when a combination or the executor gates it", async () => {
+    const verdict = async () => ((await b20AccessType({ address: TOKEN })) as { verdict: string }).verdict;
+    expect(await verdict()).toBe("open");
+    rpc.senderPol = (3n << 56n) | 6n;
+    expect(await verdict()).toBe("conditional");
+    rpc.senderPol = 0n;
+    rpc.executorPol = (1n << 56n) | 9n;
+    expect(await verdict()).toBe("permissioned");
+  }, 20_000);
+
+  it("an executor policy that cannot be read is unknown, not clear", async () => {
+    rpc.executorUnreadable = true;
+    const fc = (await b20FreezeCheck({ token: TOKEN, wallet: FROM })) as { verdict?: string; degraded?: boolean };
+    expect(fc.verdict).toBe("unknown");
+    expect(fc.degraded).toBe(true);
+  }, 20_000);
 
   it("extracts basePolicyId, preserves composite types, and flips allowlist/blocklist under Bit-63 NOT", () => {
     const allowlist = (1n << 56n) | 42n;

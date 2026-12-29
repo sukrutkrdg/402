@@ -165,10 +165,10 @@ Bu doküman, 27–28 Aralık 2026 tarihlerinde **LCX (Nikhil Sharma) 5 Ocak 2027
 3. **Resmi Base Earn API (`https://api.base.org/earn/v1`) Entegrasyonu & Yeni `safe-earn` Servisi (`src/lib/base-earn.ts`, `src/lib/yield-scout.ts`, `src/lib/catalog/utility.ts`, `src/lib/a2a.ts`, `src/lib/tags.ts`, `src/lib/discovery-examples.ts`, `test/base-earn.test.ts`):**
    - `yield-scout` artık Aave v3 ve Moonwell yanında resmi **Base Earn (Morpho & Upshift)** USDC kasalarını da okuyor ve en iyi kasa Base Earn ise doğrudan `safe-earn?vaultId=…` yürütme bağlantısı döndürüyor.
    - Yeni **`safe-earn`** (`/api/x402/safe-earn`, `$0.03`, `category: "Lending"`):
-     - Varsayılan olarak en yüksek APY'li **senkron (`withdrawalMode: "synchronous"`)** Morpho kasasını seçer; ajan `allowQueued=1` vermedikçe kuyruklu (`queued` — Upshift) kasalarda fon kilitlemeyi `decision: "STOP"` (`policyRule: "liquidity_lock_guard"`) ile reddeder.
-     - Çıkış modunu (`withdraw` vs `request-withdraw` + `claim`) kasa tipiyle doğrular (`withdrawal_mode_mismatch` koruması).
-     - Base Earn API'den dönen `calls[]` dizisinde yalnızca hedef kasa kontratlarını ve **tam talep edilen tutarla sınırlı** `approve()` çağrılarını kabul eder (sınırsız `approve(MAX_UINT256)` veya yabancı kontrat → `STOP`).
-     - `eth_simulateV1` ile canlı Base state üzerinde çok adımlı simülasyon çalıştırır ve hem Base Earn API isteğine (`builderCode: "bc_pa0gqlv1"`) hem de dönen **EIP-5792 `wallet_sendCalls` `v2.0.0`** (`erc5792Batch` + `paymasterService`) zarfına ERC-8021 Builder Code ekler.
+     - En yüksek APY'li, anında çıkışlı, yatırmaya açık ve içinde en az 100.000 $ olan kasayı seçer. Uygun kasa yoksa hata döner ve ücret alınmaz. **29 Aralık'ta canlı listede tek USDC kasası vardı ve içinde yalnızca 32 $ bulunuyordu**, yani servis şu an kendiliğinden kasa seçmez; `vaultId` ile çağrılırsa çalışır ve kasanın küçük olduğunu söyler.
+     - Kuyruklu kasalar (Upshift) reddedilir: API bu kasaların çağrılarını yalnızca bakiyesi olan cüzdana gösteriyor, denetleyemedik.
+     - Dönen her çağrı çözülür: yatırmada tam tutar ve alıcı = cüzdan; çekmede Morpho Bundler3 içindeki tek çağrı, kasa, tutar, alıcı ve hisse fiyatı sınırı. Uymayan her şey `STOP`.
+     - Simülasyon çalışmadıysa yanıt bunu `warning` ile söyler. Paymaster adresimiz verilmediği için "gazsız" ifadesi kaldırıldı.
      - `A2A_SKILLS` (`/.well-known/agent-card.json`) ve doğal dil yönlendiricisine (`routeRequest`) eklendi.
 
 4. **Base Account `SpendPermissionManager.revoke()` Calldata & Tek-İmza `revokeRiskyBatch` (`src/lib/spend-audit.ts`, `src/lib/agent-wallet-audit.ts`, `src/lib/catalog/onchain.ts`, `test/spend-audit-revoke.test.ts`):**

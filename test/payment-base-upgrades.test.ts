@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
-import { encodeFunctionData, erc20Abi } from "viem";
+import { encodeFunctionData, erc20Abi, parseAbi } from "viem";
 
 /**
  * Payment-rail integration tests for the Base protocol upgrades (`safe-earn`,
@@ -40,6 +40,22 @@ vi.mock("@x402/next", () => ({
     },
 }));
 
+// The vault's own asset and price are read on chain before anything is built.
+vi.mock("viem", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("viem")>();
+  return {
+    ...actual,
+    createPublicClient: (cfg: Parameters<typeof actual.createPublicClient>[0]) => ({
+      ...actual.createPublicClient(cfg),
+      readContract: async ({ functionName }: { functionName: string }) => {
+        if (functionName === "asset") return "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+        if (functionName === "previewWithdraw") return 10n ** 20n;
+        throw new Error(`unexpected chain read ${functionName}`);
+      },
+    }),
+  };
+});
+
 vi.mock("@/lib/x402-server", () => ({
   getResourceServer: async () => ({}),
   facilitatorSupportsSolana: async () => false,
@@ -76,7 +92,7 @@ const MORPHO_VAULT = {
   asset: { address: USDC, symbol: "USDC", decimals: 6 },
   share: { address: VAULT_ADDR, symbol: "steakUSDC", decimals: 18 },
   vaultAddress: VAULT_ADDR,
-  metrics: { apy: { oneDay: { totalBps: 512, baseBps: 512, rewardBps: 0 } } },
+  metrics: { tvlUsd: "5000000", apy: { oneDay: { totalBps: 512, baseBps: 512, rewardBps: 0 } } },
 };
 
 function signedPayment(nonce: string) {
@@ -116,7 +132,11 @@ function mockHealthyBaseEarn() {
           chainId: "0x2105",
           calls: [
             { to: USDC, value: "0", data: boundedApprove },
-            { to: VAULT_ADDR, value: "0", data: "0x6e553f65000000000000000000000000" },
+            {
+              to: VAULT_ADDR,
+              value: "0",
+              data: encodeFunctionData({ abi: parseAbi(["function deposit(uint256,address)"]), args: [100_000_000n, WALLET] }),
+            },
           ],
         }),
         { status: 200 },
@@ -146,6 +166,8 @@ describe("Payment steps across new Base services (x402, prepaid credits & Fleet)
     expect(errorStatus("Invalid amount: amount must be greater than 0 base units")).toBe(400);
     expect(errorStatus("Invalid deposit request rejected by Base Earn: insufficient balance")).toBe(400);
     expect(errorStatus("Base Earn vault discovery unavailable — not charged, retry shortly (HTTP 503)")).toBe(502);
+    expect(errorStatus("Vault unavailable: no USDC vault on Base Earn is open for deposits — not charged")).toBe(502);
+    expect(errorStatus("Vault contract read unavailable on Base — not charged, retry shortly")).toBe(502);
     expect(errorStatus("Base Earn deposit unavailable (HTTP 502) — not charged, retry shortly")).toBe(502);
   });
 

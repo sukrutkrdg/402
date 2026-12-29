@@ -21,7 +21,7 @@ import "server-only";
 import { createPublicClient, getAddress } from "viem";
 import { base } from "viem/chains";
 import { baseTransport } from "./base-transport";
-import { fetchBaseEarnVaults, vaultApyPct } from "./base-earn";
+import { MIN_AUTO_TVL_USD, fetchBaseEarnVaults, vaultApyPct } from "./base-earn";
 
 const client = createPublicClient({ chain: base, transport: baseTransport(8000) });
 
@@ -64,9 +64,8 @@ interface Venue {
 async function readBaseEarnUsdc(): Promise<{ venues: Venue[]; failed: boolean }> {
   try {
     const vaults = await fetchBaseEarnVaults();
-    const usdcVaults = vaults.filter(
-      (v) => v.asset.address.toLowerCase() === USDC.toLowerCase() || v.asset.symbol?.toUpperCase() === "USDC",
-    );
+    // By address: a symbol is only text. A vault that is closed to deposits, or nearly empty, is not somewhere to send idle cash.
+    const usdcVaults = vaults.filter((v) => v.asset.address.toLowerCase() === USDC.toLowerCase() && !v.depositsPaused && Number(v.metrics?.tvlUsd ?? 0) >= MIN_AUTO_TVL_USD);
     const out: Venue[] = usdcVaults.map((v) => ({
       protocol: `Base Earn (${v.provider})`,
       market: v.share?.symbol || v.asset.symbol || "USDC",
@@ -123,7 +122,7 @@ export async function yieldScout(params: Record<string, string>) {
   const instantReadable = readable.filter((v) => v.withdrawalMode !== "queued");
   const bestInstant = instantReadable.length ? instantReadable.reduce((b, v) => (v.aprPct > b.aprPct ? v : b)) : null;
   const earnPath = (v: Venue) =>
-    v.vaultId ? `safe-earn?vaultId=${v.vaultId}${v.withdrawalMode === "queued" ? "&allowQueued=1" : ""}` : undefined;
+    v.vaultId && v.withdrawalMode !== "queued" ? `safe-earn?vaultId=${v.vaultId}` : undefined;
 
   const rows = venues
     .map((v) => ({
@@ -165,7 +164,7 @@ export async function yieldScout(params: Record<string, string>) {
       : {}),
     ...(unread.length ? { degraded: true, unreadable: unread } : {}),
     recommendation: best
-      ? `Idle USDC earns most on ${best.protocol} (${best.market}) right now (${best.aprPct}% APR${amount !== null ? `, ~$${((amount * best.aprPct) / 100).toFixed(2)}/yr on $${amount}` : ""})${best.withdrawalMode === "queued" ? ` — note: this vault uses queued withdrawals (two-step exit; pass allowQueued=1 to safe-earn${bestInstant ? `, or use ${bestInstant.protocol} (${bestInstant.market}) at ${bestInstant.aprPct}% for instant synchronous liquidity` : ""})` : ""}. ${best.vaultId ? `Build a simulated non-custodial deposit batch via ${earnPath(best)}. ` : ""}${amount !== null && amount < 500 ? "At this size, weigh the deposit/withdraw gas against the extra yield before moving." : "Supply rates move continuously and these are variable — re-check before and after moving, and keep enough liquid to pay as you go."}`
+      ? `Idle USDC earns most on ${best.protocol} (${best.market}) right now (${best.aprPct}% APR${amount !== null ? `, ~$${((amount * best.aprPct) / 100).toFixed(2)}/yr on $${amount}` : ""})${best.withdrawalMode === "queued" ? ` — note: this vault uses queued withdrawals (two-step exit; safe-earn does not build those${bestInstant ? `, or use ${bestInstant.protocol} (${bestInstant.market}) at ${bestInstant.aprPct}% for instant synchronous liquidity` : ""})` : ""}. ${earnPath(best) ? `Build a simulated non-custodial deposit batch via ${earnPath(best)}. ` : ""}${amount !== null && amount < 500 ? "At this size, weigh the deposit/withdraw gas against the extra yield before moving." : "Supply rates move continuously and these are variable — re-check before and after moving, and keep enough liquid to pay as you go."}`
       : "No money-market rate could be read this call (RPC) — idle-cash options are UNKNOWN, not zero. Re-check.",
     note: "Live USDC supply APR/APY across Base money markets (Aave v3, Moonwell) and official Base Earn vaults (Morpho, Upshift). A venue we couldn't read is excluded from 'best', never sent funds on an unconfirmed rate. Supplying carries smart-contract and liquidity risk. Not financial advice.",
     checkedAt: new Date().toISOString(),

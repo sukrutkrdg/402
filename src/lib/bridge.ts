@@ -102,12 +102,16 @@ export async function freshBridge(params: Record<string, string>) {
 
   if (sqlTxs.length > 0) {
     const bridgeEvents = await cdpSql<{ addr?: string; tx?: string; ev?: string; sd?: string }>(
-      `SELECT address AS addr, transaction_hash AS tx, event_name AS ev, toString(parameters['sourceDomain']) AS sd FROM base.events WHERE address IN ('${CCTP_V1_MESSAGE_TRANSMITTER}','${CCTP_V2_MESSAGE_TRANSMITTER}','${BASE_SOLANA_BRIDGE}') AND transaction_hash IN (${sqlTxs.join(",")}) AND block_timestamp > now() - INTERVAL ${days} DAY`,
+      `SELECT address AS addr, transaction_hash AS tx, event_name AS ev, toString(parameters['sourceDomain']) AS sd FROM base.events WHERE address IN ('${CCTP_V1_MESSAGE_TRANSMITTER}','${CCTP_V2_MESSAGE_TRANSMITTER}','${BASE_SOLANA_BRIDGE}') AND event_name IN ('MessageReceived','MessageSuccessfullyRelayed','TransferFinalized') AND transaction_hash IN (${sqlTxs.join(",")}) AND block_timestamp > now() - INTERVAL ${days} DAY`,
     );
-    for (const r of bridgeEvents ?? []) {
+    // A failed lookup is not "no bridge".
+    if (bridgeEvents === null) throw new Error("Bridge event data unavailable (data provider) — try again shortly");
+    for (const r of bridgeEvents) {
       const tx = String(r.tx ?? "").toLowerCase();
       const addr = String(r.addr ?? "").toLowerCase();
-      if (!tx) continue;
+      // Inbound events only: the same contracts also log what a wallet sends OUT.
+      const inbound = addr === BASE_SOLANA_BRIDGE ? r.ev === "MessageSuccessfullyRelayed" || r.ev === "TransferFinalized" : r.ev === "MessageReceived";
+      if (!tx || !inbound) continue;
       if (addr === BASE_SOLANA_BRIDGE) {
         solBridgeTxs.add(tx);
         if (!protocolByTx.has(tx)) protocolByTx.set(tx, "base-solana-bridge");
@@ -137,7 +141,7 @@ export async function freshBridge(params: Record<string, string>) {
     const cctpSource = cctpByTx.get(tx) ?? null;
     const viaSolBridge = !cctpSource && solBridgeTxs.has(tx);
     const sourceChain = cctpSource ?? (viaSolBridge ? "Solana" : null);
-    const protocol = protocolByTx.get(tx) ?? null;
+    const protocol = viaSolBridge ? ("base-solana-bridge" as const) : (protocolByTx.get(tx) ?? null);
     return {
       asset: "USDC" as const,
       at: m.block_timestamp ?? null,
@@ -172,6 +176,8 @@ export async function freshBridge(params: Record<string, string>) {
     .filter((r) => r.sourceChain !== null);
 
   const usdcBridged = usdcRows.filter((e) => e.sourceChain !== null);
+  const cctpRows = usdcBridged.filter((e) => e.protocol === "cctp-v1" || e.protocol === "cctp-v2");
+  const cctpTotal = cctpRows.reduce((a, e) => a + e.valueRaw, 0n);
   const cctpV2Count = usdcBridged.filter((e) => e.protocol === "cctp-v2").length;
   const totalIncomingUsdc = usdcRows.reduce((a, e) => a + e.valueRaw, 0n);
   const bridgedUsdcTotal = usdcBridged.reduce((a, e) => a + e.valueRaw, 0n);
@@ -206,9 +212,10 @@ export async function freshBridge(params: Record<string, string>) {
     verdict, // freshly_bridged | received_no_bridge | no_recent_usdc
     incomingUsdc: usdcRows.length,
     incomingUsdcTotal: fmtUsdc(totalIncomingUsdc),
-    cctpBridgedCount: usdcBridged.length,
+    cctpBridgedCount: cctpRows.length,
     cctpV2Count,
-    cctpBridgedTotal: fmtUsdc(bridgedUsdcTotal),
+    cctpBridgedTotal: fmtUsdc(cctpTotal),
+    solanaBridgeUsdcTotal: fmtUsdc(bridgedUsdcTotal - cctpTotal),
     solanaBridgeSolCount: solBridgedRows.length,
     solanaBridgeSolTotal: fmtSol(bridgedSolTotal),
     sourceChains: sources,

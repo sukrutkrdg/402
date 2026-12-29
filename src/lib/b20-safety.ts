@@ -429,7 +429,8 @@ export function basePolicyId(pid: bigint): bigint {
  */
 export function effectivePolicyType(pid: bigint): "none" | "blocklist" | "allowlist" | "composite" {
   const base = basePolicyId(pid);
-  if (base === 0n) return "none";
+  // NOT(always-allow) lets nobody through: an allowlist with no members. Read from the registry on Base, 2026-12-29.
+  if (base === 0n) return isPolicyInverted(pid) ? "allowlist" : "none";
   const rawType = (base >> 56n) & 0x7fn;
   if (rawType >= 2n) return "composite";
   const baseIsAllowlist = rawType === 1n;
@@ -773,10 +774,11 @@ export async function b20FreezeCheck(params: Record<string, string>) {
   // cannot move its own balance directly even when senderPol is 0 or clear.
   const execPol = await withRetry<bigint | null>(
     () => client.readContract({ address: tokenAddr, abi: B20_ABI, functionName: "policyId", args: [TRANSFER_EXECUTOR_POLICY] }) as Promise<bigint | null>,
-    0n,
+    null,
     true,
   );
-  let executorAuthorized: boolean | null = true;
+  // A scope that could not be read is unknown, not "no policy".
+  let executorAuthorized: boolean | null = execPol === null ? null : true;
   if (execPol !== null && execPol > 0n) {
     executorAuthorized = await withRetry<boolean | null>(
       () => client.readContract({ address: B20_POLICY_REGISTRY, abi: POLICY_ABI, functionName: "isAuthorized", args: [execPol, getAddress(wallet)] }) as Promise<boolean | null>,
@@ -1036,6 +1038,9 @@ export async function b20Gate(params: Record<string, string>) {
     } else if (fc.verdict === "EXECUTOR_BLOCKED") {
       observedRisks.push("YOUR wallet is blocked by TRANSFER_EXECUTOR_POLICY — direct transfer() reverts post-Denim (must route via an authorized executor)");
       hold = true;
+    } else if (fc.verdict !== "clear") {
+      observedRisks.push("could not confirm whether YOUR wallet is allowed to move this token this call");
+      hold = true;
     }
   }
 
@@ -1223,21 +1228,24 @@ export async function b20Portfolio(params: Record<string, string>) {
     if (!s.isB20) continue;
     const seizeExposed = s.canSeize || s.seizeArmed;
     let walletBlocked: boolean | null = null;
-    if (seizeExposed && !s.degraded) {
+    let cannotTransfer = false;
+    if ((seizeExposed || s.executorGated) && !s.degraded) {
       const fc = (await b20FreezeCheck({ token: c, wallet })) as { verdict?: string };
       walletBlocked = fc.verdict === "BLOCKED" || fc.verdict === "SEIZABLE" ? true : fc.verdict === "clear" ? false : null;
+      cannotTransfer = fc.verdict === "EXECUTOR_BLOCKED";
       await sleep(120);
     }
     holdings.push({
       token: c, symbol: s.symbol, variant: s.variant,
       seizable: seizeExposed, freezable: s.transferGated, pausedNow: s.paused.transfer, rebase: s.rebase,
-      walletBlocked, degraded: s.degraded,
-      risk: s.paused.transfer || seizeExposed ? "high" : s.transferGated || s.rebase ? "medium" : "low",
+      walletBlocked, ...(cannotTransfer ? { cannotTransferDirectly: true } : {}),
+      degraded: s.degraded || ((seizeExposed || s.executorGated) && walletBlocked === null && !cannotTransfer),
+      risk: s.paused.transfer || seizeExposed || cannotTransfer ? "high" : s.transferGated || s.rebase ? "medium" : "low",
     });
     await sleep(150);
   }
 
-  const blocked = holdings.filter((h) => h.walletBlocked === true);
+  const blocked = holdings.filter((h) => h.walletBlocked === true || h.cannotTransferDirectly === true);
   const seizable = holdings.filter((h) => h.seizable);
   // A holding whose seize/freeze status could not be fully read (multicall
   // sub-call failed, or the token was entirely unreadable) must not let the
@@ -1257,7 +1265,7 @@ export async function b20Portfolio(params: Record<string, string>) {
     verdict, holdings,
     ...(anyDegraded ? { degraded: true, unreadableCount: unreadable.length, unreadable, degradedHoldingsCount: degradedHoldings.length } : {}),
     recommendation:
-      blocked.length ? `⚠️ You are ALREADY blocked/seizable on ${blocked.length} B20 token(s) — exit those positions if you can.`
+      blocked.length ? `⚠️ You are ALREADY blocked, seizable or unable to transfer directly on ${blocked.length} B20 token(s) — exit those positions if you can.`
         : seizable.length ? `${seizable.length} of your B20 holdings can be frozen/seized by their issuer. Watch policy changes (b20-policy-watch) and size accordingly.`
           : holdings.length
             ? anyDegraded
@@ -2291,22 +2299,26 @@ export async function b20AccessType(params: Record<string, string>) {
     .filter(([, pid]) => pid !== 0n)
     .map(([scope, pid]) => ({ scope, policyId: pid.toString(), type: policyType(pid) }));
 
-  const permissioned = scopes.some((x) => (x.scope === "send" || x.scope === "receive") && x.type === "allowlist");
+  // Since Denim the executor policy applies to a holder's own transfer() too.
+  const permissioned = scopes.some((x) => x.scope !== "mint-to" && x.type === "allowlist");
+  const composite = scopes.some((x) => x.scope !== "mint-to" && x.type === "composite");
   const blockable = scopes.some((x) => x.type === "blocklist");
   // If a scope read failed we can't certify "open" (a failed read looks like "no
   // policy") — disclose the partial state instead of implying no gating.
-  const verdict = permissioned ? "permissioned" : blockable ? "blockable" : pids.degraded ? "open_partial" : "open";
+  const verdict = permissioned ? "permissioned" : composite ? "conditional" : blockable ? "blockable" : pids.degraded ? "open_partial" : "open";
 
   return {
     address,
     isB20: true,
     symbol: s.symbol,
     variant: s.variant,
-    verdict, // permissioned (allowlist-gated) | blockable (blocklist) | open (no transfer policy) | open_partial (a scope read failed)
+    verdict, // permissioned (allowlist-gated) | conditional (a combination of lists) | blockable (blocklist) | open (no transfer policy) | open_partial (a scope read failed)
     ...(pids.degraded ? { degraded: true } : {}),
     scopes,
     recommendation: permissioned
       ? "⚠️ Permissioned token — an ALLOWLIST gates transfers, so you can only hold/receive it if the issuer has whitelisted your address. Confirm you're (and will stay) approved before buying; otherwise you may not be able to receive or move it."
+      : composite
+        ? "Gated by a COMBINATION of lists, which may include an allowlist — whether you can hold or move it depends on your address. Check it with b20-transfer-preflight before buying."
       : blockable
         ? "Blocklist-gated — you can transfer freely UNLESS the issuer adds you to the blocklist (after which a sender policy also enables burnBlocked-seize). Standard for regulated assets; watch policy changes (b20-policy-watch)."
         : pids.degraded
@@ -2548,14 +2560,14 @@ export async function b20ConfigAudit(params: Record<string, string>) {
   const scopes: Array<Record<string, unknown>> = [];
   for (const [scope, pid, gates] of scopeDefs) {
     const basePid = basePolicyId(pid);
-    if (basePid === 0n) {
+    if (pid === 0n) {
       scopes.push({ scope, policyId: "0", type: "none", state: "open" });
       continue;
     }
     const type = policyType(pid);
     let exists: boolean | null = null;
     let admin: string | null = null;
-    if (basePid !== ALWAYS_BLOCK_ID) {
+    if (basePid !== ALWAYS_BLOCK_ID && basePid !== 0n) {
       await sleep(120);
       exists = await withRetry<boolean | null>(
         () => client.readContract({ address: B20_POLICY_REGISTRY, abi: POLICY_EXISTS_ABI, functionName: "policyExists", args: [pid] }) as Promise<boolean>,
@@ -2578,6 +2590,10 @@ export async function b20ConfigAudit(params: Record<string, string>) {
       state = "deny_all";
       exists = true;
       findings.push({ severity: "critical", scope, issue: `Scope is bound to ALWAYS_BLOCK — ${gates} are DEAD (every account denied).` });
+    } else if (basePid === 0n) {
+      state = "deny_all";
+      exists = true;
+      findings.push({ severity: "critical", scope, issue: `Scope is bound to NOT(ALWAYS_ALLOW) — ${gates} are DEAD (every account denied).` });
     } else if (basePid === ALWAYS_BLOCK_ID && inverted) {
       state = "open";
       exists = true;
@@ -2587,6 +2603,10 @@ export async function b20ConfigAudit(params: Record<string, string>) {
       // ALLOWLIST or BLOCKLIST.
       state = "deny_all_dangling";
       findings.push({ severity: "critical", scope, issue: `Scope points to a NON-EXISTENT inverted policy (#${pid}, base #${basePid}) — PolicyRegistry evaluates unknown inverted bases fail-closed (false), denying EVERYONE; ${gates} are bricked.` });
+    } else if (exists === false && type === "composite" && (basePid >> 56n) === 3n) {
+      // INTERSECT of nothing is true: the registry on Base answers "authorized" for everyone.
+      state = "open_dangling";
+      findings.push({ severity: "warning", scope, issue: `Scope points to a NON-EXISTENT intersect policy (#${pid}) — gating is silently OFF (everyone allowed). Likely a misconfiguration.` });
     } else if (exists === false && (type === "allowlist" || type === "composite")) {
       state = "deny_all_dangling";
       findings.push({ severity: "critical", scope, issue: `Scope points to a NON-EXISTENT ${type} policy (#${pid}) — fail-closed / empty-set semantics deny EVERYONE; ${gates} are bricked. The exact footgun the Base docs warn about.` });

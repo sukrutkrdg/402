@@ -53,6 +53,13 @@ describe("routing", () => {
       "/api/x402/safe-earn?wallet=0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
     );
   });
+  it("never turns a question about a protocol into a deposit, and a withdrawal into one either", () => {
+    const W = "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045";
+    expect(routeRequest(`is my morpho position at ${W} safe`).skill.id).not.toBe("safe-earn");
+    expect(routeRequest("what is upshift").skill.id).not.toBe("safe-earn");
+    expect(callPlan(O, `withdraw 100 USDC from my morpho vault for ${W}`).url).toContain("action=withdraw");
+    expect(callPlan(O, `deposit 100 USDC into the vault for ${W}`).url).toContain("action=deposit");
+  });
   it("builds a ready URL with the address filled in and the real price", () => {
     const p = callPlan(O, "is 0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed safe");
     expect(p.url).toBe(`${O}/api/x402/token-verdict?address=0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed`);

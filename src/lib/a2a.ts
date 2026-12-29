@@ -118,7 +118,7 @@ export const A2A_SKILLS: Skill[] = [
   {
     id: "safe-earn",
     service: "safe-earn",
-    name: "Guarded Base Earn vaults (Morpho & Upshift)",
+    name: "Guarded Base Earn vaults (Morpho)",
     description:
       "Deposit or exit idle USDC on Base via the official Base Earn API: enforces synchronous-exit policy, bounds approvals, runs live eth_simulateV1 batch simulation, and returns an unsigned EIP-5792 wallet_sendCalls batch.",
     tags: ["base-earn", "yield", "morpho", "usdc", "base", "x402"],
@@ -160,7 +160,8 @@ export function routeRequest(text: string): { skill: Skill; address?: string } {
   const sol = evm ? undefined : text.match(SOL)?.[0];
   const byId = (id: string) => A2A_SKILLS.find((s) => s.id === id)!;
   const swap = /\bswap|exchange|convert|trade .* (to|for|into)\b/.test(t);
-  const earn = /\b(base earn|safe-earn|morpho|upshift|earn yield|deposit .* vault|park idle usdc|usdc yield)\b/.test(t);
+  // A protocol name alone ("is my Morpho position safe?") is a question, not a request to move money.
+  const earn = /\b(base earn|safe-earn|park idle usdc)\b/.test(t) || (/\b(deposit|withdraw|redeem|exit|supply)\b/.test(t) && /\b(vault|morpho|earn)\b/.test(t));
   const stock = /\btokenized stock|\bstock\b|\betf\b|\b(nvda|aapl|googl|msft|tsla|amzn|meta|ivv|soxx)\b/.test(t);
   const solana = /solana|\bsol\b|jupiter|spl/.test(t) || Boolean(sol);
   const ethereum = /\bon ethereum\b|\bethereum\b|\beth mainnet\b|\bl1\b/.test(t);
@@ -189,6 +190,8 @@ export function callPlan(origin: string, text: string) {
   const query = new URLSearchParams();
   const addrParam = required.includes("mint") ? "mint" : required.includes("address") ? "address" : required.includes("wallet") ? "wallet" : null;
   if (address && addrParam) query.set(addrParam, address);
+  // The service deposits by default, so a request to take money out must say so.
+  if (skill.id === "safe-earn") query.set("action", /\b(withdraw|redeem|exit|take out|pull)\b/i.test(text) ? "withdraw" : "deposit");
   const url = query.size ? `${endpoint}?${query}` : endpoint;
   const free = s && !s.noFreeTier;
   return {

@@ -12,11 +12,12 @@
  * and builds ready-to-sign `SpendPermissionManager.revoke(spendPermission)`
  * calldata (with ERC-8021 Builder Code attribution) plus an atomic EIP-5792
  * `wallet_sendCalls` batch (`revokeRiskyBatch`) so a Base Account / agent can
- * kill every risky permission gaslessly in one signature.
+ * kill the risky permissions in one signature. A revoke is offered only when the
+ * rebuilt permission hashes to the one in the event; the rest are listed as omitted.
  */
 
 import "server-only";
-import { encodeFunctionData, getAddress, type Address, type Hex } from "viem";
+import { encodeFunctionData, getAddress, hashTypedData, type Address, type Hex } from "viem";
 import { cdpSql } from "./covalent";
 import { withBuilderCode } from "./builder-attribution";
 import { OUR_DATA_SUFFIX } from "./builder-suffix";
@@ -55,6 +56,19 @@ export const SPEND_PERMISSION_REVOKE_ABI = [
     outputs: [],
   },
 ] as const;
+
+type SpendPermissionStruct = {
+  account: Address; spender: Address; token: Address; allowance: bigint; period: number; start: number; end: number; salt: bigint; extraData: Hex;
+};
+/** The id SpendPermissionManager.getHash gives this permission. */
+export function spendPermissionHash(message: SpendPermissionStruct): Hex {
+  return hashTypedData({
+    domain: { name: "Spend Permission Manager", version: "1", chainId: 8453, verifyingContract: SPEND_PERMISSION_MANAGER },
+    types: { SpendPermission: SPEND_PERMISSION_REVOKE_ABI[0].inputs[0].components },
+    primaryType: "SpendPermission",
+    message,
+  });
+}
 
 interface EvtRow {
   event_signature?: string | null;
@@ -159,8 +173,10 @@ export function readPerm(parameters: unknown): ParsedSpendPermission | null {
 
 /**
  * Build deterministic `SpendPermissionManager.revoke(spendPermission)` calldata
- * with ERC-8021 Builder Code attribution. Returns null if `salt` or `extraData`
- * was absent from the indexed event row (never fabricates a struct field).
+ * with ERC-8021 Builder Code attribution. Returns null unless the struct we rebuilt
+ * hashes to the permission hash in the event: a wrong or guessed field would revoke
+ * nothing while looking like it did. The hash is the contract's own getHash (EIP-712),
+ * compared against SpendPermissionManager on Base 2026-12-29.
  */
 export function buildSpendPermissionRevokeCall(
   perm: ParsedSpendPermission,
@@ -178,23 +194,19 @@ export function buildSpendPermissionRevokeCall(
     if (end < 0n || end > UINT48_MAX) return null;
     if (salt < 0n || salt > UINT256_MAX) return null;
 
-    const encoded = encodeFunctionData({
-      abi: SPEND_PERMISSION_REVOKE_ABI,
-      functionName: "revoke",
-      args: [
-        {
-          account: getAddress(perm.account),
-          spender: getAddress(perm.spender),
-          token: getAddress(perm.token),
-          allowance,
-          period: Number(period),
-          start: Number(start),
-          end: Number(end),
-          salt,
-          extraData: perm.extraData,
-        },
-      ],
-    });
+    const spendPermission = {
+      account: getAddress(perm.account),
+      spender: getAddress(perm.spender),
+      token: getAddress(perm.token),
+      allowance,
+      period: Number(period),
+      start: Number(start),
+      end: Number(end),
+      salt,
+      extraData: perm.extraData,
+    };
+    if (spendPermissionHash(spendPermission) !== perm.hash.toLowerCase()) return null;
+    const encoded = encodeFunctionData({ abi: SPEND_PERMISSION_REVOKE_ABI, functionName: "revoke", args: [spendPermission] });
     return {
       to: SPEND_PERMISSION_MANAGER,
       data: withBuilderCode(encoded) as Hex,
@@ -287,8 +299,10 @@ export async function spendAudit(params: Record<string, string>) {
   const high = activeNow.filter((p) => p.risk === "high");
   const verdict = high.length ? "action_required" : activeNow.some((p) => p.risk === "medium") ? "review" : activeNow.length ? "ok" : "none";
 
-  const riskyRevokeCalls: Erc5792Call[] = activeNow
-    .filter((p) => (p.risk === "high" || p.risk === "medium") && p.revokeTransaction !== null)
+  const risky = activeNow.filter((p) => p.risk === "high" || p.risk === "medium");
+  const omitted = risky.filter((p) => p.revokeTransaction === null);
+  const riskyRevokeCalls: Erc5792Call[] = risky
+    .filter((p) => p.revokeTransaction !== null)
     .map((p) => ({
       to: p.revokeTransaction!.to,
       data: p.revokeTransaction!.data,
@@ -305,7 +319,6 @@ export async function spendAudit(params: Record<string, string>) {
           calls: riskyRevokeCalls,
           capabilities: {
             dataSuffix: { value: OUR_DATA_SUFFIX, optional: true },
-            paymasterService: { optional: true },
           },
         }
       : null;
@@ -317,13 +330,16 @@ export async function spendAudit(params: Record<string, string>) {
     verdict, // action_required | review | ok | none
     permissions: activeNow,
     revokeRiskyBatch,
-    recommendation:
+    ...(omitted.length
+      ? { revokeOmitted: omitted.map((p) => ({ permissionHash: p.permissionHash ?? null, spender: p.spender, token: p.token, risk: p.risk, reason: "could not be rebuilt exactly from the event — revoke it in the Base Account app" })) }
+      : {}),
+    recommendation: (omitted.length ? `⚠️ ${omitted.length} risky permission(s) are NOT in revokeRiskyBatch (see revokeOmitted): revoke them in the Base Account app. ` : "") + (
       high.length
         ? `⚠️ ${high.length} spend permission(s) grant effectively unbounded, non-expiring authority (unlimited allowance and/or rapid re-spend period) — submit revokeRiskyBatch via wallet_sendCalls (or sign each permission's revokeTransaction) to revoke immediately.`
         : activeNow.length
           ? `${activeNow.length} active spend permission(s). Confirm each spender is one you intend to keep funding; use revokeTransaction or revokeRiskyBatch to kill any unwanted grant.`
-          : "No active Base Account spend permissions found for this wallet.",
-    note: "Reconstructs a wallet's active Base Account spend permissions (SpendPermissionManager) from onchain approve/revoke events, flags unlimited/non-expiring grants, and returns ready-to-sign SpendPermissionManager.revoke() calldata plus a one-signature EIP-5792 wallet_sendCalls batch (with Paymaster gas sponsorship support). Not financial advice.",
+          : "No active Base Account spend permissions found for this wallet."),
+    note: "Reconstructs a wallet's active Base Account spend permissions (SpendPermissionManager) from onchain approve/revoke events, flags unlimited/non-expiring grants, and returns ready-to-sign SpendPermissionManager.revoke() calldata plus a one-signature EIP-5792 wallet_sendCalls batch. Not financial advice.",
     checkedAt: new Date().toISOString(),
   };
 }
