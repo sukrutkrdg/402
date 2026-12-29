@@ -32,13 +32,16 @@ function assertReadable(page: { text: string; words: number; htmlBytes: number }
   }
 }
 
-/** Read any web page and return clean, agent-ready text plus its metadata. */
+/** Read any web page and return its main content as Markdown (or plain text) plus its metadata. */
 export async function urlExtract(params: Record<string, string>) {
   const url = (params.url || "").trim();
   if (!url) throw new Error("Missing 'url'");
   const maxChars = Math.min(Math.max(Number(params.maxChars) || 40_000, 500), 100_000);
 
-  const page = await fetchPage(url, maxChars);
+  const format = (params.format || "markdown").trim().toLowerCase();
+  if (format !== "markdown" && format !== "text") throw new Error("Invalid 'format' — use markdown or text");
+
+  const page = await fetchPage(url, maxChars, format);
   assertReadable(page);
   return {
     url: page.finalUrl,
@@ -46,6 +49,7 @@ export async function urlExtract(params: Record<string, string>) {
     title: page.title,
     description: page.description,
     siteName: page.siteName,
+    format,
     text: page.text,
     chars: page.chars,
     words: page.words,
