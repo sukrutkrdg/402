@@ -1,4 +1,4 @@
-// A first look at the guard: `node try.mjs`. Makes a throwaway wallet with no money and sends nothing.
+// A first look at the guard: `402-guard try`. Makes a throwaway wallet with no money and sends nothing.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
