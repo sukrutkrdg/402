@@ -98,6 +98,7 @@ const CHAINS: Record<string, { label: string; tx: string; addr: string }> = {
   "eip155:1": { label: "ethereum", tx: "https://etherscan.io/tx/", addr: "https://etherscan.io/address/" },
   "eip155:10": { label: "optimism", tx: "https://optimistic.etherscan.io/tx/", addr: "https://optimistic.etherscan.io/address/" },
   "eip155:137": { label: "polygon", tx: "https://polygonscan.com/tx/", addr: "https://polygonscan.com/address/" },
+  "eip155:196": { label: "xlayer", tx: "https://www.oklink.com/x-layer/tx/", addr: "https://www.oklink.com/x-layer/address/" },
 };
 const SOLANA = { label: "solana", tx: "https://solscan.io/tx/", addr: "https://solscan.io/account/" };
 function chainOf(network: string): { label: string; tx: string; addr: string } {

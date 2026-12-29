@@ -174,7 +174,7 @@ export async function externalByChain(): Promise<{ chain: string; calls: number;
  * Called from the x402 paid path, which knows the payer address, so "not us" is
  * decided from who actually signed rather than inferred from a total.
  */
-export async function recordExternalRevenue(mills: number, serviceId?: string, payer?: string, network?: "base" | "solana"): Promise<void> {
+export async function recordExternalRevenue(mills: number, serviceId?: string, payer?: string, network?: "base" | "solana" | "xlayer"): Promise<void> {
   if (!kvConfigured() || !Number.isFinite(mills) || mills <= 0) return;
   const analyticsOff = kvSoftBudgetExceeded?.();
   try {
