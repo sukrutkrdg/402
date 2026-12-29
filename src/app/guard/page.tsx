@@ -97,7 +97,7 @@ export default function GuardPage() {
         title="A safety lock for your AI agent's wallet"
         description="402 Guard runs on your own computer and holds the wallet key. Your agent asks, and the guard signs only what your policy allows. The agent never gets the key."
       >
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-3 py-4">
           <a className="btn btn-primary" href="#install">Install</a>
           <a className="btn btn-secondary" href={GUIDE} target="_blank" rel="noopener noreferrer">
             Full guide on GitHub <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
@@ -155,7 +155,7 @@ export default function GuardPage() {
         <CodeBlock label="2. Create the policy" code="402-guard init base" />
         <p className="text-sm">
           Start with <code className="codechip">--dry-run</code>, which sends no transactions, and use a test wallet.
-          Remove it when the answers look right. Give the agent the same access token. Solana, World Chain and Berachain
+          When the answers look right, start it without <code className="codechip">--dry-run</code>. Give the agent the same access token. Solana, World Chain and Berachain
           need one more setting; see the <External href={GUIDE}>guide</External>.
         </p>
         <CodeBlock label="3. Start it (macOS, Linux)" code={START_UNIX} />
