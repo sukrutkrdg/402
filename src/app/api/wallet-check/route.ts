@@ -4,7 +4,7 @@
  * POST, so the address stays out of URLs and access logs. Nothing is stored; the
  * last answers are kept in this instance's memory for a minute. The limits are
  * tight because each check costs upstream quota: agents should call the paid
- * agent-wallet-audit instead.
+ * agent-wallet-audit or sol-wallet-audit instead.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { clientIp, globalCap, rateLimitKv } from "@/lib/rate-limit";

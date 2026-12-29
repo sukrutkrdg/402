@@ -5,7 +5,7 @@ vi.mock("@/lib/solana/rpc", () => ({ solanaRpc: rpc }));
 vi.mock("@/lib/agent-wallet-audit", () => ({ agentWalletAudit: audit }));
 vi.mock("@/lib/sol-stablecoin-accept-check", () => ({ SOL_STABLES: [{ mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", symbol: "USDC" }] }));
 
-import { SUBSCRIPTIONS } from "@/lib/sol-wallet-check";
+import { SUBSCRIPTIONS, solWalletAudit } from "@/lib/sol-wallet-check";
 import { walletCheck } from "@/lib/wallet-check";
 import { POST } from "@/app/api/wallet-check/route";
 
@@ -58,6 +58,14 @@ describe("wallet check — Solana", () => {
     expect((await walletCheck(W)).grants[0]).toMatchObject({ kind: "Close authority", level: "high" });
     solana({ owner: "SomeProgram" });
     expect((await walletCheck(W)).verdict).toBe("review");
+  });
+
+  it("sells the same answer to agents, but never a failed read", async () => {
+    solana({ accounts: [acct({ delegate: D, delegatedAmount: amt(U64) })] });
+    expect(await solWalletAudit({ wallet: W })).toMatchObject({ verdict: "action_required", recommendation: expect.stringMatching(/Revoke/), checkedAt: expect.any(String) });
+    solana({ accounts: null });
+    await expect(solWalletAudit({ wallet: W })).rejects.toThrow(/not charged/);
+    await expect(solWalletAudit({ wallet: "0xabc" })).rejects.toThrow(/not charged/);
   });
 
   it("refuses a token account pasted as a wallet", async () => {

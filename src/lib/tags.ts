@@ -77,6 +77,7 @@ const SERVICE_TAGS: Record<string, string[]> = {
   "contract-danger": ["contract-risk", "token-safety", "mint", "pause", "blacklist", "upgradeable", "scam"],
   "pre-trade-gate": ["pre-trade", "token-safety", "honeypot", "rug-check", "trade-gate", "go-no-go"],
   "pre-trade-bundle": ["pre-trade", "bundle", "composite", "token-safety", "honeypot", "b20", "owner-privileges", "exit-liquidity", "go-no-go"],
+  "sol-wallet-audit": ["solana", "wallet-security", "approval", "delegation", "drain-risk"],
   "sol-token-verdict": ["solana", "token-safety", "honeypot-check", "rug-check", "is-token-safe"],
   "arb-token-verdict": ["arbitrum", "token-safety", "honeypot-check", "rug-check", "is-token-safe"],
   "honeypot-check": ["honeypot", "honeypot-check", "sellability", "token-safety", "rug-check", "scam-check", "safe-caution-avoid"],
