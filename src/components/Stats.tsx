@@ -238,6 +238,12 @@ function timeAgo(t: number): string {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
+const chainName = (n: string) =>
+  n.startsWith("solana:") ? "Solana" : n === "eip155:42161" ? "Arbitrum" : n === "eip155:8453" ? "Base" : n;
+
+/** Proof rows shown before "show more": the log holds up to 1000 payments. */
+const PROOF_PAGE = 10;
+
 export default function Stats() {
   const [data, setData] = useState<Revenue | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
@@ -256,6 +262,7 @@ export default function Stats() {
   // Who bought what: settlement log with on-chain proof links.
   const [settled, setSettled] = useState<SettlementRow[] | null>(null);
   const [settledOursHidden, setSettledOursHidden] = useState(true);
+  const [proofLimit, setProofLimit] = useState(PROOF_PAGE);
 
   // The onchain payment lists only know the USDC transfer; the settlement log
   // knows which service it bought. Join them on the tx hash.
@@ -731,7 +738,6 @@ export default function Stats() {
           const rb = repeatBuyers(settled);
           if (!rb.buyers) return <div className="card px-4 py-6 text-center text-sm text-gray-500">No external buyers recorded yet.</div>;
           const returning = rb.wallets.filter((w) => w.payments >= 2);
-          const chainOf = (n: string) => (n.startsWith("solana:") ? "Solana" : n === "eip155:42161" ? "Arbitrum" : n === "eip155:8453" ? "Base" : n);
           return (
             <>
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -791,7 +797,7 @@ export default function Stats() {
                             )}
                             {w.days >= 2 && <span className="ml-2 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">came back</span>}
                           </td>
-                          <td className="px-2 py-2 text-gray-400">{chainOf(w.network)}</td>
+                          <td className="px-2 py-2 text-gray-400">{chainName(w.network)}</td>
                           <td className="px-2 py-2 text-right font-mono">{w.payments}×</td>
                           <td className="px-2 py-2 text-right font-mono">{w.days}</td>
                           <td className="max-w-[16rem] truncate px-2 py-2 text-gray-300" title={w.services.map((x) => `${x.name} ×${x.calls}`).join(", ")}>
@@ -816,7 +822,14 @@ export default function Stats() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Who bought what — on-chain proofs</h2>
           <label className="flex items-center gap-2 text-xs text-gray-400">
-            <input type="checkbox" checked={settledOursHidden} onChange={(e) => setSettledOursHidden(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={settledOursHidden}
+              onChange={(e) => {
+                setSettledOursHidden(e.target.checked);
+                setProofLimit(PROOF_PAGE);
+              }}
+            />
             hide our own wallets
           </label>
         </div>
@@ -842,7 +855,7 @@ export default function Stats() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-base-line/60">
-                  {rows.map((s) => (
+                  {rows.slice(0, proofLimit).map((s) => (
                     <tr key={s.tx}>
                       <td className="whitespace-nowrap px-3 py-2 text-gray-400" title={s.at}>{timeAgo(Date.parse(s.at))}</td>
                       <td className="px-3 py-2 font-mono">
@@ -853,7 +866,7 @@ export default function Stats() {
                       </td>
                       <td className="px-3 py-2">{s.serviceName || s.service}{s.rail === "onchain" && <span className="ml-1 text-[10px] text-gray-500">on-chain rail</span>}</td>
                       <td className="px-3 py-2 text-right font-mono text-emerald-300">{s.price}</td>
-                      <td className="px-3 py-2">{s.network.startsWith("solana:") ? "Solana" : "Base"}</td>
+                      <td className="px-3 py-2">{chainName(s.network)}</td>
                       <td className="px-3 py-2 font-mono">
                         <a className="text-sky-400 hover:underline" href={s.txUrl} target="_blank" rel="noreferrer">{s.tx.slice(0, 14)}…</a>
                       </td>
@@ -861,6 +874,25 @@ export default function Stats() {
                   ))}
                 </tbody>
               </table>
+              {rows.length > PROOF_PAGE && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-base-line/60 px-3 py-2 text-xs text-gray-500">
+                  <span>
+                    {Math.min(proofLimit, rows.length)} of {rows.length} payments, newest first
+                  </span>
+                  <span className="flex gap-2">
+                    {proofLimit > PROOF_PAGE && (
+                      <button className="btn-ghost !px-3 !py-1.5 !text-xs" onClick={() => setProofLimit(PROOF_PAGE)}>
+                        Show less
+                      </button>
+                    )}
+                    {proofLimit < rows.length && (
+                      <button className="btn-ghost !px-3 !py-1.5 !text-xs" onClick={() => setProofLimit((n) => n + 25)}>
+                        Show {Math.min(25, rows.length - proofLimit)} more
+                      </button>
+                    )}
+                  </span>
+                </div>
+              )}
             </div>
           );
         })()}
