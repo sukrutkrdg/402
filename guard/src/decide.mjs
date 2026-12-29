@@ -14,6 +14,7 @@ const ERC20 = parseAbi([
   "function transfer(address to, uint256 amount)",
   "function approve(address spender, uint256 amount)",
 ]);
+const APPROVE = parseAbi(["function approve(address spender, uint256 amount)"]);
 const WETH = parseAbi(["function deposit()", "function withdraw(uint256 amount)"]);
 const PERMIT2 = parseAbi(["function approve(address token, address spender, uint160 amount, uint48 expiration)"]);
 // Uniswap SwapRouter02.
@@ -29,20 +30,25 @@ const ROUTER = parseAbi([
   "function multicall(uint256 deadline, bytes[] data)",
 ]);
 // LCX Liberty DEX, the same addresses on Base, Ethereum, Arbitrum and Optimism. Both contracts
-// measure what the recipient got and revert below minAmountOut (source read on 2026-12-29).
-// makerSwap is left out on purpose: the module that runs it has no published source.
+// measure what the recipient got and revert below minAmountOut. Read in the source on 2026-12-29,
+// except swapSplitWithFee on the router: a module without published source runs it, so that was
+// tested with simulated swaps through pools that pay nothing, and each one reverted.
+// makerSwap, which the same module may run, is neither read nor tested, so it is left out.
 export const LCX_ROUTER = "0x0000000000b1ae06c96ab73ff4360d7aeaab56f0";
 export const LCX_FEE_ROUTER = "0xa21cc8129ac9ed88435c67b889f66c0279bf63ce";
 const LCX_TYPES = [
   "struct Hop { uint8 family; address pool; address tokenIn; address tokenOut; uint256 aux; }",
   "struct Leg { uint256 amountIn; Hop[] hops; }",
 ];
-const LCX = parseAbi([...LCX_TYPES, "function swapSplit(address tokenIn, address tokenOut, uint256 totalIn, uint256 minAmountOut, address recipient, uint256 deadline, Leg[] legs) payable"]);
-const LCX_FEE = parseAbi([
+const LCX_WITH_FEE = [
   ...LCX_TYPES,
   "struct Args { address tokenIn; address tokenOut; uint256 totalIn; uint256 minAmountOut; address recipient; uint256 deadline; address integrator; }",
-  "struct Split { address venue; uint256 venueIn; uint256 venueMinOut; }",
   "function swapSplitWithFee(Args a, Leg[] legs) payable",
+];
+const LCX = parseAbi([...LCX_WITH_FEE, "function swapSplit(address tokenIn, address tokenOut, uint256 totalIn, uint256 minAmountOut, address recipient, uint256 deadline, Leg[] legs) payable"]);
+const LCX_FEE = parseAbi([
+  ...LCX_WITH_FEE,
+  "struct Split { address venue; uint256 venueIn; uint256 venueMinOut; }",
   "function swapSplitViaPropAMM(Args a, Leg[] legs, address venue, uint256 coreNetOut) payable",
   "function swapSplitWithPropAMMSplit(Args a, Leg[] splitLegs, Leg[] fullLegs, Split s) payable",
 ]);
@@ -80,7 +86,7 @@ const uint = (value, what, bits = 256) => {
   return n;
 };
 
-// Apps add a short label after a swap's calldata. Contracts read arguments by offset and never see it.
+// Apps add a short label after the calldata of swaps and approvals. Contracts read arguments by offset and never see it.
 const LABEL = 128;
 
 /** Decode, then encode again: malformed bytes never reach a signature, nor more than `tail` extra ones. */
@@ -200,7 +206,7 @@ function call(to, data, value, ctx) {
   }
 
   const token = policy.tokens.get(to) ?? refuse(`${to} is not a contract the policy allows`);
-  const c = read(ERC20, data) ?? refuse(`this call to ${token.symbol} is not allowed`);
+  const c = read(ERC20, data) ?? read(APPROVE, data, LABEL) ?? refuse(`this call to ${token.symbol} is not allowed`);
   const [who, amount] = [c.args[0].toLowerCase(), c.args[1]];
   if (c.functionName === "transfer") return { reason: "payment to a listed payee", spend: pay(who, valueUsd(amount, token.decimals, prices.get(to)), ctx) };
   if (amount === 0n) return { reason: "approval removed" }; // removing one is always safe
@@ -231,7 +237,7 @@ function guardedSwap({ tokenIn, tokenOut, amountIn, minOut, recipient }, value, 
 
 function lcxCall(to, data, value, ctx) {
   const c = read(to === LCX_ROUTER ? LCX : LCX_FEE, data, LABEL) ?? refuse("this LCX call cannot be read");
-  const [tokenIn, tokenOut, amountIn, minOut, recipient] = to === LCX_ROUTER ? c.args : [c.args[0].tokenIn, c.args[0].tokenOut, c.args[0].totalIn, c.args[0].minAmountOut, c.args[0].recipient];
+  const [tokenIn, tokenOut, amountIn, minOut, recipient] = c.functionName === "swapSplit" ? c.args : [c.args[0].tokenIn, c.args[0].tokenOut, c.args[0].totalIn, c.args[0].minAmountOut, c.args[0].recipient];
   const token = (a) => (a === ZERO ? COIN : listed(a.toLowerCase(), ctx));
   return guardedSwap({ tokenIn: token(tokenIn), tokenOut: token(tokenOut), amountIn, minOut, recipient }, value, ctx);
 }

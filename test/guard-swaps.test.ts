@@ -39,7 +39,7 @@ const settler = parseAbi(["struct S { address recipient; address buyToken; uint2
 const via0x = ({ sell = USDC, buy = COIN, amount = 50_000_000n, min = 246n * 10n ** 14n, to = AGENT }: Trade = {}, target = SETTLER, operator = target) =>
   encodeFunctionData({ abi: holder, args: [h(operator), h(sell), amount, h(target), encodeFunctionData({ abi: settler, args: [{ recipient: h(to), buyToken: h(buy), minAmountOut: min }, ["0x1234"], `0x${"0".repeat(64)}`] })] });
 
-describe.each([["LCX router", LCX, viaCore, ZERO], ["LCX fee contract", LCX_FEE, viaFee, ZERO], ["0x", ZEROEX, via0x, COIN]] as const)("402 Guard: swaps through %s", (_n, to, make, coin) => {
+describe.each([["LCX router", LCX, viaCore, ZERO], ["LCX router with a fee", LCX, viaFee, ZERO], ["LCX fee contract", LCX_FEE, viaFee, ZERO], ["0x", ZEROEX, via0x, COIN]] as const)("402 Guard: swaps through %s", (_n, to, make, coin) => {
   it("allows a fair swap back to this wallet, also with an app label behind it", () => {
     expect(run(to, make())).toMatchObject({ action: "allow", spend: { bucket: "swaps", usd: 50n * ONE }, buys: [] });
     expect(run(to, concat([make(), "0xd6bb82cb865d8597"])).action).toBe("allow");
@@ -66,11 +66,17 @@ describe.each([["LCX router", LCX, viaCore, ZERO], ["LCX fee contract", LCX_FEE,
 });
 
 describe("402 Guard: swap contracts it must not trust", () => {
+  it("reads an approval with an app label behind it", () => {
+    const raw = { ...RAW, approvals: { spenders: [LCX], maxUsd: 100 } };
+    const approve = (amount: bigint) => concat([encodeFunctionData({ abi: parseAbi(["function approve(address,uint256)"]), args: [h(LCX), amount] }), "0xd6bb82cb865d8597"]);
+    expect(run(USDC, approve(50_000_000n), 0n, raw).action).toBe("allow");
+    expect(run(USDC, approve(2n ** 256n - 1n), 0n, raw).action).toBe("refuse");
+  });
   it("accepts only a Settler from 0x's registry", () => {
     expect(run(ZEROEX, via0x({}, THIEF)).reason).toMatch(/current 0x Settler/);
     expect(run(ZEROEX, via0x({}, SETTLER, THIEF)).reason).toMatch(/current 0x Settler/);
   });
   it("refuses LCX's market-maker call, whose code is not public", () => {
-    expect(run(LCX, h(`0x5e98574a${"0".repeat(640)}`)).reason).toMatch(/cannot be read/);
+    expect(run(LCX, h(`0xa565fdcc${"0".repeat(640)}`)).reason).toMatch(/cannot be read/);
   });
 });

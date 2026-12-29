@@ -95,7 +95,7 @@ Run the guard as a different user of the computer, or on another machine or cont
 ## Known limits
 
 - `maxSlippageBps` compares the worst result of a swap with the price feed. Ask your swap service for about half of it, because feeds can lag a little.
-- LCX's `makerSwap` call is refused: the code that runs it has not been published. LCX swaps through 402.com.tr use the fee contract, which works.
+- LCX's `makerSwap` call is refused, because we found no published source for the code that runs it. `swapSplitWithFee` on LCX's router has no published source either; there we tested by simulation that a swap paying too little reverts.
 - LCX's router can be upgraded by its owner, and 0x names its own contracts in a registry. The guard trusts both.
 - On Solana, the swap itself comes from Jupiter's API. The guard checks accounts, amounts and price, but trusts Jupiter to build the route honestly.
 - Smart contract wallets are not supported.
