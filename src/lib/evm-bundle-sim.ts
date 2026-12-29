@@ -14,7 +14,7 @@
  *          at least `minOut` of the bought token (catching hidden buy taxes).
  *        - On non-major ERC-20 buys, probes transferring 10% of `minOut` out of
  *          `taker` right after the buy (catching same-block buyer locks, stealth
- *          blacklists on purchase, and >=50% transfer taxes).
+ *          blacklists on purchase, and transfer taxes from 20%).
  *   2. Base Smart Wallets (Coinbase Smart Wallet, EIP-5792, EIP-7702) can execute
  *      `[resetApprove?, approve, swap]` atomically in ONE `wallet_sendCalls`
  *      request — one signature, zero dangling allowance if the swap reverts, and
@@ -130,6 +130,8 @@ export interface BundleSimResult {
   stepsSimulated: number;
   receivedBaseUnits?: string | null;
   postBuyTransferOk?: boolean | null;
+  /** Share of the probe transfer that did not arrive, in percent. null when no transfer log was seen. */
+  postBuyTransferTaxPct?: number | null;
   failedStep?: "reset_approval" | "approval" | "swap" | "post_buy_transfer";
   detail: string;
 }
@@ -146,6 +148,9 @@ interface RpcSimCallResult {
   logs?: RpcSimLog[];
   error?: { code?: number; message?: string } | string;
 }
+
+/** A probe transfer losing this much or more fails the simulation (the launchpad tax gate's risk line). */
+const PROBE_TAX_STOP_PCT = 20;
 
 function isSimEnabledInEnv(): boolean {
   if (process.env.ENABLE_BUNDLE_SIM_IN_TESTS === "true") return true;
@@ -331,20 +336,37 @@ export async function simulateSwapBundle(opts: {
     };
   }
 
+  // Every ERC-20 logs a Transfer when it moves. A non-major that logs none to the taker
+  // has not shown that it delivered anything.
+  if (received === null && !opts.buyMajor && buyAddrLc !== NATIVE) {
+    return {
+      ran: true,
+      ok: false,
+      stepsSimulated: callResults.length,
+      receivedBaseUnits: null,
+      failedStep: "swap",
+      detail: `simulated swap succeeded but no ${q.buy.symbol} transfer to the taker was logged, so delivery is unproven`,
+    };
+  }
+
   let postBuyTransferOk: boolean | null = null;
+  let taxPct: number | null = null;
   const probeIdx = labels.indexOf("post_buy_transfer");
   if (probeIdx >= 0 && probeAmount > 0n) {
-    postBuyTransferOk = true;
     const deadReceived = sumReceivedInLogs(callResults[probeIdx]?.logs, buyAddrLc, DEAD);
-    if (deadReceived !== null && deadReceived * 2n < probeAmount) {
+    if (deadReceived !== null) taxPct = deadReceived >= probeAmount ? 0 : Number(((probeAmount - deadReceived) * 10_000n) / probeAmount) / 100;
+    // No log at all (some tokens refuse or burn a transfer to the dead address silently) proves nothing either way.
+    postBuyTransferOk = deadReceived === null ? null : true;
+    if (taxPct !== null && taxPct >= PROBE_TAX_STOP_PCT) {
       return {
         ran: true,
         ok: false,
         stepsSimulated: callResults.length,
         receivedBaseUnits: received?.toString() ?? null,
         postBuyTransferOk: false,
+        postBuyTransferTaxPct: taxPct,
         failedStep: "post_buy_transfer",
-        detail: `post-buy transfer lost >50% to hidden tax (sent ${probeAmount.toString()}, recipient got ${deadReceived.toString()})`,
+        detail: `post-buy transfer lost ${taxPct}% to a transfer tax (sent ${probeAmount.toString()}, recipient got ${deadReceived!.toString()})`,
       };
     }
   }
@@ -355,9 +377,10 @@ export async function simulateSwapBundle(opts: {
     stepsSimulated: callResults.length,
     receivedBaseUnits: received?.toString() ?? null,
     postBuyTransferOk,
+    postBuyTransferTaxPct: taxPct,
     detail:
-      probeIdx >= 0
-        ? `all ${callResults.length} steps (${labels.join(" → ")}) succeeded on live chain state`
-        : `all ${callResults.length} steps (${labels.join(" → ")}) succeeded on live chain state`,
+      `all ${callResults.length} steps (${labels.join(" → ")}) succeeded on live chain state` +
+      (taxPct ? `; a transfer of the bought token loses ${taxPct}% to a transfer tax` : "") +
+      (probeIdx >= 0 && taxPct === null ? "; the transfer probe logged no arrival, so transferability is not proven" : ""),
   };
 }

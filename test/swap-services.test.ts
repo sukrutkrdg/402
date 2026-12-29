@@ -20,10 +20,16 @@ describe("fleet swap-policy coverage", () => {
   });
 
   it("refuses the unguarded swaps, and counts pre-trade-bundle only when it quotes a swap", () => {
-    for (const id of ["base-swap", "base-swap-validity", "stock-safe-swap", "near-swap", "bridge-route"]) expect(POLICY_REFUSED_SWAPS.has(id)).toBe(true);
+    for (const id of ["base-swap", "base-swap-validity", "stock-safe-swap", "stable-swap", "near-swap", "bridge-route"]) expect(POLICY_REFUSED_SWAPS.has(id)).toBe(true);
     expect(isPolicySwapService("pre-trade-bundle", false)).toBe(false);
     expect(isPolicySwapService("pre-trade-bundle", true)).toBe(true);
     expect(isPolicySwapService("token-verdict", false)).toBe(false);
+  });
+
+  it("classifies every service that builds a transaction for a taker", () => {
+    // stable-swap was in neither list, so a bound child could trade through it without its owner's rules.
+    const unclassified = SERVICES.filter((s) => s.params.some((p) => p.name === "taker") && !isPolicySwapService(s.id, true)).map((s) => s.id);
+    expect(unclassified).toEqual([]);
   });
 
   it("names only services that exist", () => {

@@ -50,7 +50,7 @@ function assess(s: ArbSecurity) {
   if (s.selfdestruct) avoid.push("Contract can self-destruct — the token can be wiped");
   if ((s.sellTaxPct ?? 0) >= 50) avoid.push(`Sell tax is ${s.sellTaxPct!.toFixed(0)}% — an effective honeypot`);
 
-  if (!s.isHoneypot && s.cannotSellAll === false) positives.push("Sellable — GoPlus found no honeypot or sell block");
+  if (s.isHoneypot === false && s.cannotSellAll === false) positives.push("Sellable — GoPlus found no honeypot or sell block");
   if ((s.sellTaxPct ?? 0) > 0 && (s.sellTaxPct ?? 0) < 50) caution.push(`Sell tax is ${s.sellTaxPct!.toFixed(1)}% — confirm before trading`);
   if ((s.buyTaxPct ?? 0) >= 10) caution.push(`Buy tax is ${s.buyTaxPct!.toFixed(1)}%`);
   if (s.isMintable) caution.push("Supply is mintable — it can be inflated (dilution)"); else if (s.isMintable === false) positives.push("Not mintable — supply is fixed");
@@ -62,6 +62,9 @@ function assess(s: ArbSecurity) {
   if (s.ownerChangeBalance) caution.push("Owner can modify holder balances directly");
   if (s.isProxy) caution.push("Upgradeable proxy — the logic can change after you buy");
   if (s.isOpenSource === false) caution.push("Contract is NOT verified/open-source");
+  // A blank field is not a clean read: without these, "sellable, taxes sane" was never observed.
+  if (s.isHoneypot === null) caution.push("GoPlus did not say whether this is a honeypot — sellability is unconfirmed");
+  if (s.sellTaxPct === null) caution.push("Sell tax was not simulated for this token (no indexed pool) — it is unknown, not zero");
   if (typeof s.lpLockedPct === "number" && s.lpLockedPct < 50) caution.push(`Only ${s.lpLockedPct.toFixed(0)}% of LP is locked — rug setup`);
   if (typeof s.top10Pct === "number" && s.top10Pct >= 50) caution.push(`Top-10 holders own ${s.top10Pct.toFixed(0)}% — concentrated`);
 
@@ -153,7 +156,6 @@ export async function evmTokenVerdict(chain: EvmTokenChain, params: Record<strin
   const reasons = (avoid.length ? avoid : caution.length ? caution : positives).slice(0, 4);
   // No sell simulation (GoPlus left the taxes blank) is not a clean sell read.
   const confidence: "high" | "medium" = s.sellTaxPct === null && verdict !== "AVOID" ? "medium" : "high";
-  if (s.sellTaxPct === null && verdict !== "AVOID") positives.push("Sell tax was not simulated for this token (no indexed pool) — confidence medium");
   const recommendedMaxSizeUsd = verdict === "AVOID" ? 0 : null;
   const short = `${address.slice(0, 6)}…${address.slice(-4)}`;
   const card = `${short} → ${verdict} (${confidence} confidence). ${reasons[0] ?? ""}`;

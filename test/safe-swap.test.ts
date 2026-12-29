@@ -101,6 +101,26 @@ describe("safe-swap", () => {
     expect(r.reason).toMatch(/verdict at least SAFE/);
   });
 
+  it("refuses minVerdict=AVOID, which every token would pass", async () => {
+    await expect(safeSwap({ sell: "USDC", buy: TOKEN, amount: "100", taker: TAKER, minVerdict: "AVOID" })).rejects.toThrow(/not charged/);
+    expect(swapMock).not.toHaveBeenCalled();
+  });
+
+  it("STOP: unverified source cannot pass the sell-switch rule", async () => {
+    verdictMock.mockResolvedValue({ verdict: "CAUTION", confidence: "medium", reasons: [], recommendedMaxSizeUsd: null, detail: { checks: { ownerPowers: { status: "risk", saw: { powers: ["not_open_source (high)"] } } } } });
+    const r = await safeSwap({ sell: "USDC", buy: TOKEN, amount: "100", taker: TAKER });
+    expect(r.decision).toBe("STOP");
+    expect(r.reason).toMatch(/source is not verified/);
+  });
+
+  it("a GO says when the live simulation did not run", async () => {
+    verdictMock.mockResolvedValue({ ...OWNER_CLEAN, verdict: "SAFE", confidence: "high", reasons: [], recommendedMaxSizeUsd: 5000 });
+    swapMock.mockResolvedValue(quote());
+    const r = await safeSwap({ sell: "USDC", buy: TOKEN, amount: "100", taker: TAKER });
+    expect(r).toMatchObject({ decision: "GO", bundleSimulation: { ran: false }, policy: { maxMarketLossPct: 10 } });
+    expect(r.reason).toMatch(/simulation did not run/);
+  });
+
   it("STOP: trade above maxTradeUsd or the recommended max size", async () => {
     verdictMock.mockResolvedValue({ ...OWNER_CLEAN, verdict: "SAFE", confidence: "high", reasons: [], recommendedMaxSizeUsd: 50 });
     const a = await safeSwap({ sell: "USDC", buy: TOKEN, amount: "100", taker: TAKER, maxTradeUsd: "60" });
@@ -294,5 +314,17 @@ describe("Ethereum L1 MEV protection and maxGasPct guard", () => {
     const stopped = await safeSwapOn(ethCfg, { sell: "USDC", buy: "WETH", amount: "10", taker: TAKER, maxGasPct: "15" });
     expect(stopped.decision).toBe("STOP");
     expect(stopped.reason).toMatch(/network gas at most 15% of trade: ~\$3\.00 gas \(30\.0% of \$10\.00 trade\)/);
+
+    // No gas figure from the router: read it from the transaction's gas and the chain's gas price.
+    const priced: SafeSwapChain = { ...ethCfg, chain: { ...ethCfg.chain, client: () => ({ getGasPrice: async () => 5_000_000_000n }) as never } };
+    swapMock.mockResolvedValue({ ...ethQuote, fees: {} });
+    const own = await safeSwapOn(priced, { sell: "USDC", buy: "WETH", amount: "10", taker: TAKER, maxGasPct: "15" });
+    expect(own.reason).toMatch(/~\$2\.70 gas \(27\.0%/); // 180,000 gas at 5 gwei, $3000 ETH
+
+    // A limit that cannot be checked is a STOP the caller does not pay for, never a silent pass.
+    swapMock.mockResolvedValue({ ...ethQuote, fees: {} });
+    const blind = await safeSwapOn(ethCfg, { sell: "USDC", buy: "WETH", amount: "10", taker: TAKER, maxGasPct: "15" });
+    expect(blind).toMatchObject({ decision: "STOP", transaction: null, charged: false, receipt: { refundable: true } });
+    expect(blind.reason).toMatch(/no gas estimate/);
   });
 });
