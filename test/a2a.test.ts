@@ -44,10 +44,14 @@ describe("routing", () => {
     expect(routeRequest("swap 25 USDC to WETH on arbitrum").skill.id).toBe("arb-safe-swap");
     expect(routeRequest("buy tokenized NVDA stock").skill.id).toBe("stock-safe-swap");
   });
-  it("honours Ethereum, Arbitrum and gate requests", () => {
+  it("honours Ethereum, Arbitrum, Base Earn and gate requests", () => {
     expect(routeRequest("ethereum token 0x514910771AF9Ca656af840dff83E8264EcF986CA").skill.id).toBe("eth-token-verdict");
     expect(routeRequest("arbitrum token 0x912CE59144191C1204E64559FE8253a0e49E6548").skill.id).toBe("arb-token-verdict");
     expect(routeRequest("should my agent buy 0x912CE59144191C1204E64559FE8253a0e49E6548").skill.id).toBe("pre-trade-gate");
+    expect(routeRequest("deposit 100 USDC into Base Earn vault for 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045").skill.id).toBe("safe-earn");
+    expect(callPlan(O, "deposit 100 USDC into Base Earn vault for 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045").url).toContain(
+      "/api/x402/safe-earn?wallet=0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+    );
   });
   it("builds a ready URL with the address filled in and the real price", () => {
     const p = callPlan(O, "is 0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed safe");

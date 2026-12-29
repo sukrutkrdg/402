@@ -179,7 +179,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       name: "Spend Permission Auditor",
       tagline: "Which apps/agents can pull funds from this Base wallet?",
       description:
-        "🆕 Base Account spend permissions let an app or agent spend a scoped, recurring allowance from a wallet — the primitive behind autonomous agent payments on Base. This reconstructs a wallet's ACTIVE spend permissions from onchain approve/revoke events and flags the dangerous ones: unlimited allowance, no expiry, unrecognized spender. The Base-native, agent-era drain check that ERC-20 approval tools can't see.",
+        "🆕 Base Account spend permissions let an app or agent pull a recurring allowance from a wallet. Reconstructs ACTIVE spend permissions from onchain SpendPermissionManager events, flags dangerous grants (unlimited allowance, no expiry, short re-spend periods), and builds ready-to-sign SpendPermissionManager.revoke() calldata plus a one-tap EIP-5792 wallet_sendCalls revoke batch with Paymaster support.",
       price: "$0.05",
       icon: "🔑",
       category: "Onchain",
@@ -454,9 +454,9 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
   {
       id: "fresh-bridge",
       name: "Fresh Bridge Check",
-      tagline: "Is this wallet's USDC freshly bridged, and from where?",
+      tagline: "Is this wallet's USDC or SOL freshly bridged, and from where?",
       description:
-        "🆕 Cross-chain inflow detection. Reads a wallet's recent USDC MINTS and correlates them with Circle CCTP receives to tell you whether its USDC is freshly bridged in (and from which source chain — Ethereum, Arbitrum, OP, Polygon, Solana…) vs natively issued. Freshly bridged capital is new money / a possible cross-chain hop — a real signal for trading and liquidation agents that no other Base tool surfaces. wallet= required, days= optional (default 30, max 90). Not financial advice.",
+        "🆕 Cross-chain inflow detection on Base. Correlates incoming USDC and bridged SOL transfers with Circle CCTP v1, CCTP v2 Fast Transfer, and the official Base-Solana Bridge (0x3eff…5188) to identify freshly bridged capital and its source chain (Ethereum, Arbitrum, OP, Solana, Unichain, Linea, Sonic, World Chain…). wallet= required, days= optional (default 30, max 90). Not financial advice.",
       price: "$0.04",
       icon: "🌉",
       category: "Onchain",

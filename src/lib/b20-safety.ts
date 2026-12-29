@@ -398,8 +398,48 @@ const COMPOSITE_ABI = [
   { type: "function", name: "compositePolicyChildIds", stateMutability: "view", inputs: [{ type: "uint64" }], outputs: [{ type: "uint64[]" }] },
 ] as const;
 
+/**
+ * Denim PolicyRegistry Bit-63 `NOT` (invert) flag helpers.
+ *
+ * Denim reserves bit 63 (`1n << 63n`) of a `uint64` policyId as an inline NOT
+ * flag: `isAuthorized(pid, account)` returns the inverted result of the base
+ * policy without creating a second policy record. Registry metadata lookups
+ * (`policyAdmin`, `pendingPolicyAdmin`, `compositePolicyChildIds`) live on the
+ * underlying base policy id (`pid & ~(1n << 63n)`).
+ *
+ * Semantically, inverting an ALLOWLIST ("only listed members allowed") yields a
+ * BLOCKLIST ("everyone EXCEPT listed members allowed"), and inverting a
+ * BLOCKLIST yields an ALLOWLIST.
+ */
+export const POLICY_INVERT_BIT = 1n << 63n;
+
+export function isPolicyInverted(pid: bigint): boolean {
+  return pid > 0n && (pid & POLICY_INVERT_BIT) !== 0n;
+}
+
+export function basePolicyId(pid: bigint): bigint {
+  return pid & ~POLICY_INVERT_BIT;
+}
+
+/**
+ * Effective transfer-gating semantics of `pid`, accounting for Cobalt composites
+ * and Denim's Bit-63 `NOT` flag. Bits 56..62 hold
+ * `enum PolicyType { BLOCKLIST=0, ALLOWLIST=1, UNION=2, INTERSECT=3 }`.
+ */
+export function effectivePolicyType(pid: bigint): "none" | "blocklist" | "allowlist" | "composite" {
+  const base = basePolicyId(pid);
+  if (base === 0n) return "none";
+  const rawType = (base >> 56n) & 0x7fn;
+  if (rawType >= 2n) return "composite";
+  const baseIsAllowlist = rawType === 1n;
+  const effectiveAllowlist = isPolicyInverted(pid) ? !baseIsAllowlist : baseIsAllowlist;
+  return effectiveAllowlist ? "allowlist" : "blocklist";
+}
+
 export interface PolicyComposition {
   composite: boolean;
+  /** True when Denim's bit-63 NOT flag is set on the outer policy reference. */
+  inverted?: boolean;
   /** Child policy ids when composite; empty for a simple policy. */
   childIds: string[];
 }
@@ -410,26 +450,34 @@ export interface PolicyComposition {
  * simple, matching how the rest of this file treats a failed read.
  */
 export async function readPolicyComposition(policyId: bigint): Promise<PolicyComposition | null> {
-  if (policyId === 0n) return { composite: false, childIds: [] }; // unset slot → always-allow, not a composite
+  const base = basePolicyId(policyId);
+  if (base === 0n) return { composite: false, childIds: [] }; // unset slot → always-allow, not a composite
+  const inverted = isPolicyInverted(policyId);
   const children = await withRetry<readonly bigint[] | null>(
     () =>
       client.readContract({
         address: B20_POLICY_REGISTRY,
         abi: COMPOSITE_ABI,
         functionName: "compositePolicyChildIds",
-        args: [policyId],
+        args: [base],
       }) as Promise<readonly bigint[]>,
     null,
     true, // soft: an RPC failure returns null → we omit the detail, never claim "simple"
   );
   if (children === null) return null; // unknown — do not assert structure either way
-  return { composite: children.length > 0, childIds: children.map((c) => c.toString()) };
+  return { composite: children.length > 0, ...(inverted ? { inverted: true } : {}), childIds: children.map((c) => c.toString()) };
 }
 
-/** One sentence on a composite gate, for a response note. */
+/** One sentence on a composite (or Denim NOT-inverted) gate, for a response note. */
 export function describeComposite(c: PolicyComposition | null): string | null {
-  if (c === null || !c.composite) return null;
-  return `This gate is a COMPOSITE of ${c.childIds.length} child policies (ids ${c.childIds.join(", ")}) combined with AND/OR logic — e.g. a KYC allowlist and a sanctions blocklist reused by reference. isAuthorized() resolves the whole tree, so the verdict above already accounts for it; the structure is shown so "authorized" is legible as the combination it is.`;
+  if (c === null) return null;
+  if (c.composite) {
+    return `This gate is a${c.inverted ? " NOT-inverted (Denim bit-63)" : ""} COMPOSITE of ${c.childIds.length} child policies (ids ${c.childIds.join(", ")}) combined with AND/OR logic — e.g. a KYC allowlist and a sanctions blocklist reused by reference. isAuthorized() resolves the whole tree, so the verdict above already accounts for it; the structure is shown so "authorized" is legible as the combination it is.`;
+  }
+  if (c.inverted) {
+    return "This gate uses Denim's bit-63 NOT (inverted) policy flag — isAuthorized() evaluates the logical inverse of the underlying base policy on chain.";
+  }
+  return null;
 }
 
 /**
@@ -437,7 +485,8 @@ export function describeComposite(c: PolicyComposition | null): string | null {
  * before. Read only for tokens wearing an equity ticker — the one case where the
  * answer changes what a caller should do.
  */
-async function recogniseIssuer(senderPolicyId: bigint): Promise<{ policyAdmin: string | null; recognised: boolean; label: string | null }> {
+async function recogniseIssuer(rawSenderPolicyId: bigint): Promise<{ policyAdmin: string | null; recognised: boolean; label: string | null }> {
+  const senderPolicyId = basePolicyId(rawSenderPolicyId);
   if (senderPolicyId === 0n) return { policyAdmin: null, recognised: false, label: null };
   const admin = await withRetry<string | null>(
     () => client.readContract({ address: B20_POLICY_REGISTRY, abi: ISSUER_ADMIN_ABI, functionName: "policyAdmin", args: [senderPolicyId] }) as Promise<string | null>,
@@ -717,6 +766,24 @@ export async function b20FreezeCheck(params: Record<string, string>) {
     () => client.readContract({ address: tokenAddr, abi: B20_ABI, functionName: "policyId", args: [TRANSFER_SENDER_POLICY] }) as Promise<bigint | null>, null);
   if (senderPol === null) return notB20(token);
 
+  // Denim (B20 v3): TRANSFER_EXECUTOR_POLICY is now enforced on msg.sender across
+  // EVERY transfer path, including a holder's own direct transfer(). If an
+  // executor policy is set and `wallet` is not authorized under it, `wallet`
+  // cannot move its own balance directly even when senderPol is 0 or clear.
+  const execPol = await withRetry<bigint | null>(
+    () => client.readContract({ address: tokenAddr, abi: B20_ABI, functionName: "policyId", args: [TRANSFER_EXECUTOR_POLICY] }) as Promise<bigint | null>,
+    0n,
+    true,
+  );
+  let executorAuthorized: boolean | null = true;
+  if (execPol !== null && execPol > 0n) {
+    executorAuthorized = await withRetry<boolean | null>(
+      () => client.readContract({ address: B20_POLICY_REGISTRY, abi: POLICY_ABI, functionName: "isAuthorized", args: [execPol, getAddress(wallet)] }) as Promise<boolean | null>,
+      null,
+      true,
+    );
+  }
+
   // The Cobalt seize surface is INDEPENDENT of the sender policy — seizeWithMemo
   // bypasses TRANSFER_SENDER/RECEIVER/EXECUTOR_POLICY entirely and reads
   // SEIZE_HOLDER_POLICY instead. So "no sender policy" cannot clear a wallet on
@@ -726,26 +793,38 @@ export async function b20FreezeCheck(params: Record<string, string>) {
   const seize = await seizeExposure(tokenAddr, getAddress(wallet));
 
   if (senderPol === 0n) {
-    // Not transfer-gated. Whether that also means "safe" now depends on the
-    // seize surface, which may be armed against this wallet regardless.
+    // Not sender-policy gated. Check seize exposure AND Denim executor-policy lock.
     if (seize.status === "seizable") {
       return {
-        token, wallet, isB20: true, gated: false, authorized: true,
+        token, wallet, isB20: true, gated: execPol !== null && execPol > 0n, authorized: executorAuthorized !== false,
+        ...(execPol && execPol > 0n ? { executorPolicyId: execPol.toString(), executorAuthorized } : {}),
         verdict: "SEIZABLE", seizeHolderPolicyId: seize.policyId,
-        note: "⚠️ This token has no sender policy, so transfers are not gated — but it HAS an armed seize policy and your wallet is NOT protected under it. The issuer can call seizeWithMemo() and reassign your balance to an address of their choosing. Transfers being open is not safety here.",
+        note: "⚠️ This token has no sender policy, so sender-list gating is off — but it HAS an armed seize policy and your wallet is NOT protected under it. The issuer can call seizeWithMemo() and reassign your balance to an address of their choosing.",
         checkedAt: new Date().toISOString(),
       };
     }
-    if (seize.status === "unknown") {
+    if (executorAuthorized === false) {
       return {
-        token, wallet, isB20: true, gated: false, authorized: true,
-        verdict: "unknown", degraded: true, seizeHolderPolicyId: seize.policyId,
-        note: "⚠️ No sender policy applies, but this token has an armed seize policy and the Policy Registry could not be read (RPC) — whether your wallet is protected from seizeWithMemo() is UNKNOWN, not clear. Re-check before trusting it.",
+        token, wallet, isB20: true, gated: true, authorized: true,
+        executorPolicyId: execPol!.toString(), executorAuthorized: false,
+        verdict: "EXECUTOR_BLOCKED",
+        ...(seize.status === "protected" ? { seizeHolderPolicyId: seize.policyId } : {}),
+        note: "⚠️ No sender policy applies, so you are not burnBlocked-seizable — but this token sets TRANSFER_EXECUTOR_POLICY and your wallet is NOT authorized under it. Since Base's Denim upgrade (B20 v3), TRANSFER_EXECUTOR_POLICY applies to msg.sender on direct transfer() too: you cannot transfer this balance yourself unless routed via an authorized executor.",
+        checkedAt: new Date().toISOString(),
+      };
+    }
+    if (seize.status === "unknown" || executorAuthorized === null) {
+      return {
+        token, wallet, isB20: true, gated: execPol !== null && execPol > 0n, authorized: true,
+        ...(execPol && execPol > 0n ? { executorPolicyId: execPol.toString(), executorAuthorized } : {}),
+        verdict: "unknown", degraded: true, ...(seize.policyId ? { seizeHolderPolicyId: seize.policyId } : {}),
+        note: "⚠️ No sender policy applies, but an armed seize or executor policy could not be read from the Policy Registry (RPC) — whether your wallet is clear is UNKNOWN, not confirmed clear. Re-check before trusting it.",
         checkedAt: new Date().toISOString(),
       };
     }
     return {
-      token, wallet, isB20: true, gated: false, authorized: true, verdict: "clear",
+      token, wallet, isB20: true, gated: execPol !== null && execPol > 0n, authorized: true, verdict: "clear",
+      ...(execPol && execPol > 0n ? { executorPolicyId: execPol.toString(), executorAuthorized: true } : {}),
       ...(seize.status === "protected" ? { seizeHolderPolicyId: seize.policyId } : {}),
       note:
         seize.status === "protected"
@@ -780,22 +859,33 @@ export async function b20FreezeCheck(params: Record<string, string>) {
 
   return {
     token, wallet, isB20: true, gated: true, senderPolicyId: senderPol.toString(), authorized,
+    ...(execPol && execPol > 0n ? { executorPolicyId: execPol.toString(), executorAuthorized } : {}),
     ...(composition === null ? {} : composition.composite ? { senderPolicyComposite: true, senderPolicyChildIds: composition.childIds } : { senderPolicyComposite: false }),
+    ...(isPolicyInverted(senderPol) ? { senderPolicyInverted: true } : {}),
     seizeExposure: seize.status,
     ...(seize.policyId ? { seizeHolderPolicyId: seize.policyId } : {}),
-    // Transfer-blocked is the louder finding, but an authorized wallet is not
-    // clear while the seize surface is armed against it.
-    verdict: !authorized ? "BLOCKED" : seize.status === "seizable" ? "SEIZABLE" : seize.status === "unknown" ? "unknown" : "clear",
-    ...(authorized && seize.status === "unknown" ? { degraded: true } : {}),
+    // Transfer-blocked is the louder finding, then seize exposure, then Denim executor lock.
+    verdict: !authorized
+      ? "BLOCKED"
+      : seize.status === "seizable"
+        ? "SEIZABLE"
+        : executorAuthorized === false
+          ? "EXECUTOR_BLOCKED"
+          : seize.status === "unknown" || executorAuthorized === null
+            ? "unknown"
+            : "clear",
+    ...(authorized && (seize.status === "unknown" || executorAuthorized === null) ? { degraded: true } : {}),
     note: (!authorized
       ? seize.status === "seizable"
         ? "⚠️ Your wallet is NOT authorized under this token's sender policy — you cannot transfer, the issuer can burnBlocked() (BURN) your balance, and you are also unprotected under the seize policy, so seizeWithMemo() can reassign it instead. Exit if you can."
         : "⚠️ Your wallet is NOT authorized under this token's sender policy — you cannot transfer, and the issuer can burnBlocked() (SEIZE) your balance. Exit if you can."
       : seize.status === "seizable"
         ? "⚠️ You are authorized to TRANSFER, but you are NOT protected under this token's seize policy — the issuer can call seizeWithMemo() and reassign your balance to an address of their choosing. Being able to transfer is not the same as being safe: seize bypasses the transfer policies entirely."
-        : seize.status === "unknown"
-          ? "⚠️ You are authorized to transfer, but this token has an armed seize policy and the Policy Registry read for it failed (RPC) — your exposure to seizeWithMemo() is UNKNOWN, not clear. Re-check before trusting it."
-          : "Your wallet is currently authorized to transfer under this token's sender policy, and is not exposed to the seize policy. (Issuer can change either policy at any time — re-check before large positions.)")
+        : executorAuthorized === false
+          ? "⚠️ You are authorized under the sender policy, so you are NOT burnBlocked-seizable — but this token also sets TRANSFER_EXECUTOR_POLICY and your wallet is NOT authorized under it. Since Base's Denim upgrade (B20 v3), TRANSFER_EXECUTOR_POLICY applies to msg.sender on direct transfer() too, so you cannot move this token directly without an authorized executor."
+          : seize.status === "unknown" || executorAuthorized === null
+            ? "⚠️ You are authorized under the sender policy, but an armed seize or executor policy could not be read from the Policy Registry (RPC) — your full status is UNKNOWN, not clear. Re-check before trusting it."
+            : "Your wallet is currently authorized to transfer under this token's sender/executor policies, and is not exposed to the seize policy. (Issuer can change policies at any time — re-check before large positions.)")
       + (compositeNote ? ` ${compositeNote}` : ""),
     checkedAt: new Date().toISOString(),
   };
@@ -933,13 +1023,19 @@ export async function b20Gate(params: Record<string, string>) {
   if (s.rebase) power("mutable rebase multiplier — balance can be scaled up/down", "hold");
   if (!s.supplyCapped) power("uncapped mint — dilution risk", "hold");
 
-  // If a buyer wallet is given AND the token can seize, check whether THAT wallet
+  // If a buyer wallet is given AND the token gates/seizes, check whether THAT wallet
   // is already blocked — a terminal flag specific to the caller.
   let walletStatus: string | null = null;
-  if (validAddr(wallet) && (s.canSeize || s.seizeArmed)) {
+  if (validAddr(wallet) && (s.canSeize || s.seizeArmed || s.executorGated)) {
     const fc = (await b20FreezeCheck({ token: address, wallet })) as { verdict?: string };
     walletStatus = fc.verdict ?? null;
-    if (fc.verdict === "BLOCKED") { observedRisks.push("YOUR wallet is ALREADY blocked/seizable on this token"); stop = true; }
+    if (fc.verdict === "BLOCKED" || fc.verdict === "SEIZABLE") {
+      observedRisks.push("YOUR wallet is ALREADY blocked/seizable on this token");
+      stop = true;
+    } else if (fc.verdict === "EXECUTOR_BLOCKED") {
+      observedRisks.push("YOUR wallet is blocked by TRANSFER_EXECUTOR_POLICY — direct transfer() reverts post-Denim (must route via an authorized executor)");
+      hold = true;
+    }
   }
 
   // Cobalt: when the token is transfer-gated, label whether that gate is a
@@ -1019,29 +1115,50 @@ export async function b20TransferPreflight(params: Record<string, string>) {
   const senderOk = await authOf(pids.sender, from);
   await sleep(120);
   const receiverOk = await authOf(pids.receiver, to);
+  const effectiveExecutor = validAddr(executor) ? executor : from;
   let executorOk: boolean | null = true;
   if (pids.executor !== 0n) {
-    // Executor policy gates WHO may execute the transfer (transferFrom operator).
-    // Check the given executor; if none supplied, the executor leg is unknown.
+    // Denim (B20 v3) enforces TRANSFER_EXECUTOR_POLICY on msg.sender across EVERY
+    // transfer path — including a holder's own direct transfer(), where msg.sender
+    // is `from`. So when `executor` is omitted we check `from`, catching direct
+    // transfers that now revert on-chain instead of leaving the leg unchecked.
     await sleep(120);
-    executorOk = validAddr(executor) ? await authOf(pids.executor, executor) : null;
+    executorOk = await authOf(pids.executor, effectiveExecutor);
   }
+  const selfTransfer = to.toLowerCase() === addr.toLowerCase();
 
   const legs = [
-    { leg: "sender", policyId: pids.sender.toString(), party: from, type: policyType(pids.sender), authorized: senderOk },
-    { leg: "receiver", policyId: pids.receiver.toString(), party: to, type: policyType(pids.receiver), authorized: receiverOk },
-    ...(pids.executor !== 0n ? [{ leg: "executor", policyId: pids.executor.toString(), party: validAddr(executor) ? executor : null, type: policyType(pids.executor), authorized: executorOk }] : []),
+    { leg: "sender", policyId: pids.sender.toString(), party: from, type: policyType(pids.sender), ...(isPolicyInverted(pids.sender) ? { inverted: true } : {}), authorized: senderOk },
+    { leg: "receiver", policyId: pids.receiver.toString(), party: to, type: policyType(pids.receiver), ...(isPolicyInverted(pids.receiver) ? { inverted: true } : {}), authorized: receiverOk },
+    ...(pids.executor !== 0n
+      ? [{
+          leg: "executor",
+          policyId: pids.executor.toString(),
+          party: effectiveExecutor,
+          inferredDirectSender: !validAddr(executor),
+          type: policyType(pids.executor),
+          ...(isPolicyInverted(pids.executor) ? { inverted: true } : {}),
+          authorized: executorOk,
+        }]
+      : []),
   ];
 
   const observedRisks: string[] = [];
   let stop = false, hold = false;
+  if (selfTransfer) { observedRisks.push("recipient is the B20 token's own contract address — since Base's Denim upgrade (B20 v3), transfers to the token itself always revert"); stop = true; }
   if (s.paused.transfer) { observedRisks.push("transfers are PAUSED on this token right now — nothing moves"); stop = true; }
   if (senderOk === false) { observedRisks.push("sender is NOT authorized under the sender policy — this transfer reverts (and the sender is burnBlocked-seizable)"); stop = true; }
   if (receiverOk === false) { observedRisks.push("recipient is NOT authorized under the receiver policy — this transfer reverts (recipient not whitelisted)"); stop = true; }
-  if (executorOk === false) { observedRisks.push("executor is NOT authorized under the executor policy — a transferFrom by this operator reverts"); stop = true; }
+  if (executorOk === false) {
+    observedRisks.push(
+      validAddr(executor)
+        ? "executor is NOT authorized under TRANSFER_EXECUTOR_POLICY — a transferFrom by this operator reverts"
+        : "sender is NOT authorized under TRANSFER_EXECUTOR_POLICY — since Base's Denim upgrade (B20 v3), executor policy applies to msg.sender on direct transfer() too, so this transfer reverts",
+    );
+    stop = true;
+  }
   const unknownLegs = legs.filter((l) => l.authorized === null).map((l) => l.leg);
   if (unknownLegs.length) { observedRisks.push(`could not confirm the ${unknownLegs.join(" + ")} authorization this call`); hold = true; }
-  if (pids.executor !== 0n && !validAddr(executor)) { observedRisks.push("this token gates the EXECUTOR too — pass executor= (the transferFrom operator) to fully clear a delegated transfer"); hold = true; }
 
   // Cobalt: label whether the sender gate is a composite (AND/OR of lists). One
   // extra read on the primary leg only — this is a per-transfer hot path — and
@@ -2044,10 +2161,10 @@ async function readPolicyIds(addr: `0x${string}`): Promise<{ sender: bigint; rec
   return { sender: g(0), receiver: g(1), executor: g(2), mint: g(3), degraded };
 }
 
-// Policy type is encoded in the high byte of the policyId (B20Constants:
-// ALWAYS_BLOCK = (uint64(ALLOWLIST) << 56) | 1). enum PolicyType{BLOCKLIST=0,ALLOWLIST=1}.
-const policyType = (pid: bigint): "none" | "blocklist" | "allowlist" =>
-  pid === 0n ? "none" : Number(pid >> 56n) === 1 ? "allowlist" : "blocklist";
+// Policy type is encoded in bits 56..62 of the policyId (B20Constants:
+// ALWAYS_BLOCK = (uint64(ALLOWLIST) << 56) | 1), with bit 63 reserved by Denim
+// for inline NOT inversion.
+const policyType = effectivePolicyType;
 
 const ZERO_ADDR = "0x0000000000000000000000000000000000000000";
 
@@ -2085,19 +2202,21 @@ export async function b20PolicyAdmin(params: Record<string, string>) {
   const scopes: Array<Record<string, unknown>> = [];
   for (const [scope, pid] of scopeList) {
     if (pid === 0n) continue;
+    const basePid = basePolicyId(pid);
     await sleep(120);
     const admin = await withRetry<string | null>(
-      () => client.readContract({ address: B20_POLICY_REGISTRY, abi: POLICY_ADMIN_ABI, functionName: "policyAdmin", args: [pid] }) as Promise<string | null>,
+      () => client.readContract({ address: B20_POLICY_REGISTRY, abi: POLICY_ADMIN_ABI, functionName: "policyAdmin", args: [basePid] }) as Promise<string | null>,
       null,
     );
     await sleep(120);
     const pending = await withRetry<string | null>(
-      () => client.readContract({ address: B20_POLICY_REGISTRY, abi: POLICY_ADMIN_ABI, functionName: "pendingPolicyAdmin", args: [pid] }) as Promise<string | null>,
+      () => client.readContract({ address: B20_POLICY_REGISTRY, abi: POLICY_ADMIN_ABI, functionName: "pendingPolicyAdmin", args: [basePid] }) as Promise<string | null>,
       null,
     );
     scopes.push({
       scope,
       policyId: pid.toString(),
+      ...(isPolicyInverted(pid) ? { basePolicyId: basePid.toString(), inverted: true } : {}),
       type: policyType(pid),
       admin: admin && admin !== ZERO_ADDR ? getAddress(admin) : null,
       renounced: admin === ZERO_ADDR,
@@ -2420,21 +2539,22 @@ export async function b20ConfigAudit(params: Record<string, string>) {
   const scopeDefs: Array<[string, bigint, string]> = [
     ["transfer-sender", pids.sender, "outbound transfers"],
     ["transfer-receiver", pids.receiver, "inbound transfers"],
-    ["transfer-executor", pids.executor, "third-party transferFrom (approvals, DEXs, smart wallets)"],
+    ["transfer-executor", pids.executor, "all transfers via msg.sender (direct transfer + transferFrom, enforced on every path since Denim B20 v3)"],
     ["mint-receiver", pids.mint, "minting new supply"],
   ];
 
   const findings: Array<{ severity: string; scope: string; issue: string }> = [];
   const scopes: Array<Record<string, unknown>> = [];
   for (const [scope, pid, gates] of scopeDefs) {
-    if (pid === 0n) {
+    const basePid = basePolicyId(pid);
+    if (basePid === 0n) {
       scopes.push({ scope, policyId: "0", type: "none", state: "open" });
       continue;
     }
     const type = policyType(pid);
     let exists: boolean | null = null;
     let admin: string | null = null;
-    if (pid !== ALWAYS_BLOCK_ID) {
+    if (basePid !== ALWAYS_BLOCK_ID) {
       await sleep(120);
       exists = await withRetry<boolean | null>(
         () => client.readContract({ address: B20_POLICY_REGISTRY, abi: POLICY_EXISTS_ABI, functionName: "policyExists", args: [pid] }) as Promise<boolean>,
@@ -2444,7 +2564,7 @@ export async function b20ConfigAudit(params: Record<string, string>) {
       if (exists) {
         await sleep(120);
         admin = await withRetry<string | null>(
-          () => client.readContract({ address: B20_POLICY_REGISTRY, abi: POLICY_EXISTS_ABI, functionName: "policyAdmin", args: [pid] }) as Promise<string>,
+          () => client.readContract({ address: B20_POLICY_REGISTRY, abi: POLICY_EXISTS_ABI, functionName: "policyAdmin", args: [basePid] }) as Promise<string>,
           null,
           true,
         );
@@ -2452,12 +2572,23 @@ export async function b20ConfigAudit(params: Record<string, string>) {
     }
 
     let state = "ok";
+    const inverted = isPolicyInverted(pid);
     if (pid === ALWAYS_BLOCK_ID) {
       state = "deny_all";
+      exists = true;
       findings.push({ severity: "critical", scope, issue: `Scope is bound to ALWAYS_BLOCK — ${gates} are DEAD (every account denied).` });
-    } else if (exists === false && type === "allowlist") {
+    } else if (basePid === ALWAYS_BLOCK_ID && inverted) {
+      state = "open";
+      exists = true;
+    } else if (exists === false && inverted) {
+      // Denim PolicyRegistry evaluates any inverted ID over a non-existent base
+      // policy fail-closed (false), regardless of whether the base type bit was
+      // ALLOWLIST or BLOCKLIST.
       state = "deny_all_dangling";
-      findings.push({ severity: "critical", scope, issue: `Scope points to a NON-EXISTENT allowlist policy (#${pid}) — empty-set semantics deny EVERYONE; ${gates} are bricked. The exact footgun the Base docs warn about.` });
+      findings.push({ severity: "critical", scope, issue: `Scope points to a NON-EXISTENT inverted policy (#${pid}, base #${basePid}) — PolicyRegistry evaluates unknown inverted bases fail-closed (false), denying EVERYONE; ${gates} are bricked.` });
+    } else if (exists === false && (type === "allowlist" || type === "composite")) {
+      state = "deny_all_dangling";
+      findings.push({ severity: "critical", scope, issue: `Scope points to a NON-EXISTENT ${type} policy (#${pid}) — fail-closed / empty-set semantics deny EVERYONE; ${gates} are bricked. The exact footgun the Base docs warn about.` });
     } else if (exists === false && type === "blocklist") {
       state = "open_dangling";
       findings.push({ severity: "warning", scope, issue: `Scope points to a NON-EXISTENT blocklist policy (#${pid}) — gating is silently OFF (everyone allowed). Likely a misconfiguration.` });
@@ -2468,6 +2599,7 @@ export async function b20ConfigAudit(params: Record<string, string>) {
     scopes.push({
       scope,
       policyId: pid.toString(),
+      ...(inverted ? { basePolicyId: basePid.toString(), inverted: true } : {}),
       type,
       exists,
       admin: admin && admin !== ZERO_ADDR ? getAddress(admin) : null,
@@ -2484,7 +2616,11 @@ export async function b20ConfigAudit(params: Record<string, string>) {
   const warnings = findings.filter((f) => f.severity === "warning").length;
   const transferDead =
     s.paused.transfer ||
-    scopes.some((x) => (x.scope === "transfer-sender" || x.scope === "transfer-receiver") && (x.state === "deny_all" || x.state === "deny_all_dangling"));
+    scopes.some(
+      (x) =>
+        (x.scope === "transfer-sender" || x.scope === "transfer-receiver" || x.scope === "transfer-executor") &&
+        (x.state === "deny_all" || x.state === "deny_all_dangling"),
+    );
 
   const verdict = transferDead ? "bricked" : critical ? "critical_misconfig" : warnings ? "misconfigured" : "clean";
 
@@ -2554,7 +2690,10 @@ export async function b20PolicyMembers(params: Record<string, string>) {
         ["mint-receiver", pids.mint],
       ] as Array<[string, bigint]>
     )
-      .filter(([, pid]) => pid !== 0n && pid !== ALWAYS_BLOCK_ID)
+      .filter(([, pid]) => {
+        const b = basePolicyId(pid);
+        return b !== 0n && b !== ALWAYS_BLOCK_ID;
+      })
       .map(([scope, pid]) => ({ scope, pid }));
     if (targets.length === 0) {
       return {
@@ -2578,7 +2717,8 @@ export async function b20PolicyMembers(params: Record<string, string>) {
 
   const policies: Array<Record<string, unknown>> = [];
   for (const { scope, pid } of targets) {
-    const pidHex = "0x" + pid.toString(16).padStart(64, "0");
+    const basePid = basePolicyId(pid);
+    const pidHex = "0x" + basePid.toString(16).padStart(64, "0");
     const members = new Set<string>();
     const changes: Array<Record<string, unknown>> = [];
     for (const r of rows) {
@@ -2604,6 +2744,7 @@ export async function b20PolicyMembers(params: Record<string, string>) {
     policies.push({
       scope,
       policyId: pid.toString(),
+      ...(isPolicyInverted(pid) ? { basePolicyId: basePid.toString(), inverted: true } : {}),
       type: policyType(pid),
       memberCount: members.size,
       members: [...members].slice(0, 200),

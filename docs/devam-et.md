@@ -1,4 +1,4 @@
-# Devam-Et — 27–28 Aralık 2026 Tam Durum Raporu (Claude Code & Operasyon Kaydı)
+# Devam-Et — 27–29 Aralık 2026 Tam Durum Raporu (Claude Code & Operasyon Kaydı)
 
 Bu doküman, 27–28 Aralık 2026 tarihlerinde **LCX (Nikhil Sharma) 5 Ocak 2027 Salı 12:30 canlı görüşmesi**, **Ethereum L1 imzasız kredi & ana para iade mimarisi**, **Base ekosistem görünürlüğü (`eth_simulateV1`, EIP-5792, Ed25519 Rug Radar)** ve **6 resmi paketin otomatik OIDC yayın altyapısı** kapsamında tamamlanan tüm geliştirmeleri (`PR #261` – `PR #270`) özetler.
 
@@ -131,7 +131,7 @@ Bu doküman, 27–28 Aralık 2026 tarihlerinde **LCX (Nikhil Sharma) 5 Ocak 2027
 - **Returning Agents 48 Saatlik İlk Canlı Zincir Özeti (26–28 Aralık 2026 — Base Mainnet `#76,479,632`):** Kendi cüzdanlarımız ve günlük keepalive ödemeleri (`24 tx`) tamamen hariç tutulduğunda, son 48 saatte ödeme yapan **6 dış ajan cüzdanının 4'ü geri dönerek 2+ kez ödeme yaptı (%66.7 repeat rate)**; toplam **16 dış ödemenin 10'u tekrar eden çağrılardan** geldi (`0x82ce…6f86` aynı gün 8 çağrı, `0x6031…c2d1` ertesi gün tekrar dönerek 2 ayrı UTC gününde ödeme).
 - **X / Twitter Lansman ve Canlı Demo Medyası (Gitignore altında yerel):**
   - `base-app-assets/x-tweet-eth-l1/`: `x402-ethereum-l1-demo.mp4` (22 sn, 1080p 30fps) ve `x402-ethereum-l1-launch.png` (4K PNG).
-  - `base-app-assets/x-live-demos/`: Canlı `https://402.com.tr` üzerinde gerçek tarayıcı etkileşimleriyle kaydedilen 3 adet 1080p 30fps MP4 demo videosu (`01-live-base-token-safety-demo.mp4`, `02-live-guarded-swap-and-stop-demo.mp4`, `03-live-track-record-and-partners-demo.mp4`) ve doğrulama ekran görüntüleri (`01-live-base-token-safety.png`, `02-live-guarded-swap-quote.png`, `02-live-agent-safe-swap-console.png`, `03-live-top-menu-partners.png`, `03-live-eth-l1-credits.png`, `04-returning-agents-stats-live.png`).
+  - `base-app-assets/x-live-demos/`: Canlı `https://402.com.tr` üzerinde gerçek tarayıcı etkileşimleriyle kaydedilen 4 adet 1080p 30fps MP4 demo videosu (`01-live-base-token-safety-demo.mp4`, `02-live-guarded-swap-and-stop-demo.mp4`, `03-live-track-record-and-partners-demo.mp4`, ve 29 Aralık sabah 07:49'da eklenen `04-live-stocks-and-base-radar-demo.mp4`) ile doğrulama kareleri (`01-frame-*.png`, `02-frame-*.png`, `03-frame-*.png`, `04-returning-agents-stats-live.png`).
 
 ---
 
@@ -147,4 +147,38 @@ Bu doküman, 27–28 Aralık 2026 tarihlerinde **LCX (Nikhil Sharma) 5 Ocak 2027
   1. **4 Ocak 2027 Pazartesi:** Nikhil Sharma (LCX) kendi yazılı demo akışını gönderecek; okunup canlı okuma sırası teyit edilecek.
   2. **5 Ocak 2027 Salı 12:30:** LCX canlı görüşmesi — (1) Honeypot `STOP` (imzalanacak işlem yok), (2) Ethereum L1 imzasız ön-sipariş / düz transfer → `x-credit-token`, (3) `eth-safe-swap` / `safe-swap` (`eth_simulateV1` + LCX Liberty DEX rotası) + kullanılmayan ana para iadesi + `/partners` B2B entegrasyon kiti.
   3. **Trafik Artışında Altyapı Geçişi:** LCX veya başka bir cüzdan partneri canlı trafik bağladığında Upstash Redis ücretsiz katmandan Pay-as-you-go plana ve özel Alchemy/QuickNode Base+Ethereum RPC'ye geçilecek.
+
+---
+
+## 7. 29 Aralık 2026 — Resmi Base Docs (`docs.base.org`) Sıfırdan Denetim & Geliştirme Paketi
+
+`docs.base.org` (`llms.txt`, **Denim** & **Cobalt** ağ yükseltmeleri, **B20 v3**, **Base Earn API**, **Base Account SpendPermissionManager**, **Base–Solana Bridge** ve **CCTP v2**) sıfırdan taranarak mevcut kod tabanıyla karşılaştırıldı; canlıdaki 2 Denim protokol uyumsuzluğu kapatıldı ve 3 yeni Base-native özellik eklendi:
+
+1. **Denim `200ms` Blok Süresi Uyumluluğu (`src/lib/base-swap-validity.ts`, `src/lib/liquidity-guard.ts`, `test/validity-build.test.ts`):**
+   - Kasım 2026 Base **Denim** yükseltmesiyle Flashblocks emekli edilip saniyede 5 tam blok (`BLOCK_SECONDS = 0.2`) üretimine geçildiği için, eski `BLOCK_SECONDS = 2` / `DEFAULT_DEADLINE_BLOCKS = 25` (5 sn!) / `MAX_DEADLINE_BLOCKS = 31` (6.2 sn!) sabitleri **`BLOCK_SECONDS = 0.2`**, **`DEFAULT_DEADLINE_BLOCKS = 250` (`50 sn`)** ve **`MAX_DEADLINE_BLOCKS = 301` (`~60 sn`)** olarak güncellendi. `base-swap-validity`, `validity-tx` (`validity-build`) ve `liquidity-guard` artık Base sequencer'ın 60 saniyelik penceresiyle tam uyumlu çalışıyor.
+
+2. **Denim B20 v3 Kuralları: `TRANSFER_EXECUTOR_POLICY` Doğrudan Transfer Kontrolü, Öz-Adres Revert & Bit-63 `NOT` Maskesi (`src/lib/b20-safety.ts`, `test/b20-denim-v3.test.ts`):**
+   - **Doğrudan `transfer()` Executor Kontrolü:** Denim B20 v3 ile `TRANSFER_EXECUTOR_POLICY` artık yalnızca `transferFrom` değil, doğrudan `transfer()` dahil her yolda `msg.sender` üzerinde zorunlu olduğu için `b20TransferPreflight` (`executor` verilmediğinde `from` adresini test eder → yetkisizse `STOP`) ve `b20FreezeCheck` (`verdict: "EXECUTOR_BLOCKED"`, yanlış `"clear"` engellendi) güncellendi; `b20Gate` içine entegre edildi.
+   - **Öz-Adres (`to === token`) Revert Kuralı:** B20 token kontratının kendi adresine yapılan transferler `b20TransferPreflight` üzerinde doğrudan `STOP` olarak işaretleniyor.
+   - **PolicyRegistry Bit-63 `NOT` (Invert) Bayrağı:** `POLICY_INVERT_BIT = 1n << 63n`, `isPolicyInverted()`, `basePolicyId()` ve `effectivePolicyType()` eklendi (`NOT(allowlist) → blocklist`, `NOT(blocklist) → allowlist`); `policyAdmin`, `pendingPolicyAdmin` ve `compositePolicyChildIds` okumaları taban policy ID üzerinden maskeleniyor.
+
+3. **Resmi Base Earn API (`https://api.base.org/earn/v1`) Entegrasyonu & Yeni `safe-earn` Servisi (`src/lib/base-earn.ts`, `src/lib/yield-scout.ts`, `src/lib/catalog/utility.ts`, `src/lib/a2a.ts`, `src/lib/tags.ts`, `src/lib/discovery-examples.ts`, `test/base-earn.test.ts`):**
+   - `yield-scout` artık Aave v3 ve Moonwell yanında resmi **Base Earn (Morpho & Upshift)** USDC kasalarını da okuyor ve en iyi kasa Base Earn ise doğrudan `safe-earn?vaultId=…` yürütme bağlantısı döndürüyor.
+   - Yeni **`safe-earn`** (`/api/x402/safe-earn`, `$0.03`, `category: "Lending"`):
+     - Varsayılan olarak en yüksek APY'li **senkron (`withdrawalMode: "synchronous"`)** Morpho kasasını seçer; ajan `allowQueued=1` vermedikçe kuyruklu (`queued` — Upshift) kasalarda fon kilitlemeyi `decision: "STOP"` (`policyRule: "liquidity_lock_guard"`) ile reddeder.
+     - Çıkış modunu (`withdraw` vs `request-withdraw` + `claim`) kasa tipiyle doğrular (`withdrawal_mode_mismatch` koruması).
+     - Base Earn API'den dönen `calls[]` dizisinde yalnızca hedef kasa kontratlarını ve **tam talep edilen tutarla sınırlı** `approve()` çağrılarını kabul eder (sınırsız `approve(MAX_UINT256)` veya yabancı kontrat → `STOP`).
+     - `eth_simulateV1` ile canlı Base state üzerinde çok adımlı simülasyon çalıştırır ve hem Base Earn API isteğine (`builderCode: "bc_pa0gqlv1"`) hem de dönen **EIP-5792 `wallet_sendCalls` `v2.0.0`** (`erc5792Batch` + `paymasterService`) zarfına ERC-8021 Builder Code ekler.
+     - `A2A_SKILLS` (`/.well-known/agent-card.json`) ve doğal dil yönlendiricisine (`routeRequest`) eklendi.
+
+4. **Base Account `SpendPermissionManager.revoke()` Calldata & Tek-İmza `revokeRiskyBatch` (`src/lib/spend-audit.ts`, `src/lib/agent-wallet-audit.ts`, `src/lib/catalog/onchain.ts`, `test/spend-audit-revoke.test.ts`):**
+   - `spend-audit` artık CDP SQL event tuple ve nesnelerinden `salt` (`uint256`) ve `extraData` (`bytes`) alanlarını da koruyarak her aktif izin için deterministik `SpendPermissionManager.revoke(spendPermission)` (`0xf85210B21cC50302F477BA56686d2019dC9b67Ad`, ERC-8021 `bc_pa0gqlv1` ekli) `revokeTransaction` üretiyor.
+   - Tüm `high` ve `medium` riskli izinleri tek imzada gasless iptal etmek için EIP-5792 `v2.0.0` `revokeRiskyBatch` (`paymasterService: { optional: true }`) döndürüyor ve `agent-wallet-audit` altında `spendPermissions.revokeRiskyBatch` olarak yüzeye çıkarıyor.
+
+5. **Circle CCTP v2 + Resmi Base–Solana Bridge (`0x3eff…5188`) & Resmi Base `SOL` (`0x3119…cf82`, 9 Decimal) (`src/lib/bridge.ts`, `src/lib/base-swap.ts`, `src/lib/swap-page-tokens.ts`, `src/lib/catalog/onchain.ts`, `test/fresh-bridge-v2-solana.test.ts`):**
+   - `fresh-bridge` artık eski CCTP v1 (`0xad09…f9d4`) yanında **Circle CCTP v2 Fast Transfer** (`MessageTransmitterV2` `0x81d40f21f12a8f0e3252bccb954d722d4c464b64`, Unichain/Linea/Sonic/World Chain domainleri dahil) ve resmi **Base–Solana Bridge** (`0x3eff766c76a1be2ce1acf2b69c78bcae257d5188`) + resmi Base `SOL` (`0x311935cd80b76769bf2ecc9d8ab7635b2139cf82`, 9 decimal) girişlerini tespit edip protokol bazında etiketliyor (`cctp-v1`, `cctp-v2`, `base-solana-bridge`).
+   - Resmi Base `SOL` (`9` decimal) hem `BASE_MAJORS` (`safe-swap` / `base-swap` sembol çözümlemesi) hem de `/swap` sayfası token seçicisine (`BASE_PAGE_TOKENS`) eklendi.
+
+- **Doğrulama & Durum:** `tsc --noEmit` ve tam üretim `next build` (`Next.js 16.5.3 Turbopack`, `37/37` statik sayfa ve tüm ödeme/kredi API rotaları) sıfır hatayla tamamlandı; 58 mevcut ödeme/kredi/iade/Fleet/swap paketi (`506/506` test), 23 Base & katalog paketi (`141/141` test) ve yeni uçtan uca ödeme ağ geçidi testi (`test/payment-base-upgrades.test.ts` — `5/5` test) tamamen yeşil.
+- **Sıradaki Adım Notu:** Çalışma dizinindeki değişiklikler doğrulandı ve commit / `git push origin main` ile canlı `https://402.com.tr` deploy'una hazır. Gerekirse `mcp/` ve `integrations/` paketlerine `safe_earn` aracı eklenebilir veya 5 Ocak LCX görüşme hazırlığıyla devam edilebilir.
 

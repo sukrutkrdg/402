@@ -10,6 +10,7 @@ import { gasSponsor, paymasterAudit } from "../aa";
 import { safeCheck } from "../safe";
 import { x402MarketIntel } from "../x402-market-intel";
 import { yieldScout } from "../yield-scout";
+import { safeEarn } from "../base-earn";
 import { revokeBuilder } from "../revoke-builder";
 import { safeApprove } from "../safe-approve";
 import { urlExtract, urlToJson } from "../web-services";
@@ -163,12 +164,31 @@ export const UTILITY_SERVICES: ServiceDef[] = [
       name: "DeFi Yields Scout (Idle USDC)",
       tagline: "Where should an agent's idle USDC sit on Base right now?",
       description:
-        "Every pre-funded agent wallet carries idle USDC that earns nothing. This reads the live USDC supply rate across Base money markets (Aave v3, Moonwell) straight from each protocol — not a feed — and returns the best, with the annual yield on your balance so you can weigh moving against the gas. Rates are variable and change every block; a venue it could not read is excluded from 'best', never sent funds on an unconfirmed rate. Pass amount= for the yield projection. Not financial advice.",
+        "Every pre-funded agent wallet carries idle USDC that earns nothing. Reads live USDC supply rates across Base money markets (Aave v3, Moonwell) and official Base Earn vaults (Morpho, Upshift) and returns the best, with annual yield on your balance and vaultId for safe-earn execution. A venue it could not read is excluded from 'best', never sent funds on an unconfirmed rate. Pass amount= for the yield projection. Not financial advice.",
       price: "$0.01",
       icon: "🌾",
       category: "Lending",
       params: [{ name: "amount", label: "Idle USDC balance (optional, for projection)", placeholder: "10000" }],
       handler: yieldScout,
+    },
+  {
+      id: "safe-earn",
+      name: "Guarded Base Earn Vaults",
+      tagline: "Deposit or exit Base Earn vaults with policy & simulation guards",
+      description:
+        "Guarded non-custodial Base Earn vault execution (Morpho & Upshift on Base). Auto-selects the highest-APY synchronous USDC vault (refusing queued-exit locks unless allowQueued=1), verifies bounded ERC-20 approve calldata and vault targets, simulates the multi-call batch on live Base state via eth_simulateV1, and returns a ready-to-sign EIP-5792 wallet_sendCalls batch (or STOP with nothing to sign). We never hold keys. Not financial advice.",
+      price: "$0.03",
+      icon: "🏦",
+      category: "Lending",
+      params: [
+        { name: "wallet", label: "Wallet address", placeholder: "0x… wallet", required: true },
+        { name: "amount", label: "Amount in human token units", placeholder: "100" },
+        { name: "action", label: "Vault action (deposit, withdraw, request-withdraw, claim)", placeholder: "deposit" },
+        { name: "vaultId", label: "Base Earn vaultId (optional on deposit)", placeholder: "" },
+        { name: "allowQueued", label: "Allow queued-exit vaults like Upshift (1 = yes)", placeholder: "" },
+      ],
+      handler: safeEarn,
+      noFreeTier: true,
     },
   {
       id: "revoke-builder",

@@ -132,6 +132,7 @@ const OUTPUT_EXAMPLES: Record<string, Record<string, unknown>> = {
   "first-funder": {"wallet":"0xFe21a68f21d556A3C4274a44c2Fb5410c50cDa1C","verdict":"funded_by_wallet","firstFunder":"0xf70da97812CB96acDF810712Aa562db8dfA3dbEF","funderLabel":null,"funderType":"eoa","firstActivity":"2025-05-12T11:14:31.000Z","walletAgeDays":454,"txCount":42,"initialValueEth":"0.002079","firstTx":"0x78be771f7c3bc7657edc72972c7d5a558adea6ed7d6fd11a7f4666622dc6846c"},
   "fresh-bridge": {"wallet":"0xFe21a68f21d556A3C4274a44c2Fb5410c50cDa1C","windowDays":30,"verdict":"received_no_bridge","incomingUsdc":7,"incomingUsdcTotal":"$18.61","cctpBridgedCount":0,"cctpBridgedTotal":"$0.00","sourceChainsCount":0,"mostRecentBridgeAt":null,"bridgesCount":0},
   "morpho-health": {"wallet":"0x973A31858f4D2125f48C880542DA11a2796f12D6","market":"0x9103c3b4e834476c9a62ea009ba2c884ee42e94e6e314a26f04d312434191836","pair":"cbBTC/USDC","verdict":"no_borrow","collateral":"0","collateralToken":"0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf","borrowed":"0","recommendation":"This wallet has no position (no collateral, no borrow) in this market.","note":"Reads a Morpho Blue lending position on Base and its liquidation health. Pass wallet= and (optionally) market=; omit market= for cbBTC/USDC. Not financial advice."},
+  "safe-earn": {"chain":"base","decision":"GO","action":"deposit","wallet":"0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045","builderCode":"bc_pa0gqlv1","callCount":2},
   "pair-info": {"pairAddress":"0x6cDcb1C4A4D1C3C6d054b27AC5B77e89eAFb971d","dexId":"aerodrome","priceUsd":"0.4224","priceChange24h":-3.42,"liquidityUsd":26916842.53,"volume24h":279836.93,"fdv":825830189},
   "portfolio-scan": {"address":"0x973A31858f4D2125f48C880542DA11a2796f12D6","totalUsd":5.79,"holdingsScanned":8,"holdingsTotal":18,"riskyCount":2,"honeypotCount":0,"usdInRiskyTokens":0,"portfolioRisk":"high","holdingsCount":8,"worstOffendersCount":2},
   "price-alert": {"registered":true,"alertId":"alrt_7d4e3f9c","token":"0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed","direction":"above","threshold":0.01,"priceAtCreate":0.0072,"fired":false,"expiresInDays":30},
@@ -408,6 +409,7 @@ const OVERRIDES: Record<string, Record<string, string>> = {
   "x402-market-intel": { query: "token safety" },
   // An idle balance to project yield on.
   "yield-scout": { amount: "10000" },
+  "safe-earn": { wallet: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", amount: "100", action: "deposit" },
   // stablecoin-peg: all stables by default; corporate-actions: whole roster.
   // Both take only optional params, so no override is needed — left to defaults.
   "paymaster-check": { paymaster: PAYMASTER, days: "7" },

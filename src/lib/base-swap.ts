@@ -51,6 +51,7 @@ export const BASE_MAJORS: Record<string, { address: string; decimals: number }> 
   CBBTC: { address: "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf", decimals: 8 },
   CBETH: { address: "0x2Ae3F1Ec7F1F5012CFEab0185bfc7aa3cf0DEc22", decimals: 18 },
   AERO: { address: "0x940181a94A35A4569E4529A3CDfB74e38FD98631", decimals: 18 },
+  SOL: { address: "0x311935Cd80B76769bF2ecC9D8Ab7635b2139cf82", decimals: 9 },
 };
 
 /** One EVM chain this swap path quotes on. */

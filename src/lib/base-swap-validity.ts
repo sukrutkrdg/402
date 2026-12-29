@@ -146,17 +146,23 @@ export function buildValidityPredicates(params: Record<string, string>): Predica
   return preds;
 }
 
-/** Base block time, measured 2026-10-17 (1,000 blocks in 2,000 s). */
-export const BLOCK_SECONDS = 2;
+/** Base block time post-Denim (Nov 5, 2026): 5 canonical blocks/s (200 ms). */
+export const BLOCK_SECONDS = 0.2;
 /**
  * Base's rule (docs.base.org, "Fees, Ordering, and Lifecycle"): every validity
  * transaction MUST carry a block_number upper bound, and the bound must be
- * within 60 seconds of submission. 60 s is 30 blocks; with op "<" the last
- * includable block is beforeBlock - 1, so beforeBlock may be at most current + 31.
+ * within 60 seconds of submission. At 200 ms/block (Denim), 60 s is 300 blocks;
+ * with op "<" the last includable block is beforeBlock - 1, so beforeBlock may
+ * be at most current + 301.
  */
-export const MAX_DEADLINE_BLOCKS = 31;
-/** Used when the caller gives no deadline: ~50 s, leaving room to sign and submit. */
-export const DEFAULT_DEADLINE_BLOCKS = 25;
+export const MAX_DEADLINE_BLOCKS = 301;
+/** Used when the caller gives no deadline: ~50 s (250 blocks at 200 ms), leaving room to sign and submit. */
+export const DEFAULT_DEADLINE_BLOCKS = 250;
+
+/** Exact tenths-of-a-second from block count at 200 ms/block (avoids IEEE-754 3 * 0.2 = 0.6000000000000001). */
+function blocksToSeconds(blocks: number): number {
+  return +(blocks * BLOCK_SECONDS).toFixed(1);
+}
 
 export interface DeadlineResolution {
   /** The beforeBlock that goes into the predicates (the caller's, or one we set). */
@@ -200,7 +206,7 @@ export async function resolveDeadline(params: Record<string, string>): Promise<D
       currentBlock: current.toString(),
       deadlineChecked: true,
       deadlineAutoSet: true,
-      expiresInSeconds: DEFAULT_DEADLINE_BLOCKS * BLOCK_SECONDS,
+      expiresInSeconds: blocksToSeconds(DEFAULT_DEADLINE_BLOCKS),
     };
   }
   const deadline = BigInt(toHexQuantity(given, "beforeBlock"));
@@ -211,7 +217,7 @@ export async function resolveDeadline(params: Record<string, string>): Promise<D
   }
   if (deadline - current > BigInt(MAX_DEADLINE_BLOCKS)) {
     throw new Error(
-      `beforeBlock ${deadline} is ${deadline - current} blocks (~${Number(deadline - current) * BLOCK_SECONDS} s) ahead of Base block ${current}. Base requires a validity transaction's deadline within 60 s of submission: use at most ${current + BigInt(MAX_DEADLINE_BLOCKS)}, or omit beforeBlock and we set one.`,
+      `beforeBlock ${deadline} is ${deadline - current} blocks (~${blocksToSeconds(Number(deadline - current))} s) ahead of Base block ${current}. Base requires a validity transaction's deadline within 60 s of submission: use at most ${current + BigInt(MAX_DEADLINE_BLOCKS)}, or omit beforeBlock and we set one.`,
     );
   }
   return {
@@ -219,7 +225,7 @@ export async function resolveDeadline(params: Record<string, string>): Promise<D
     currentBlock: current.toString(),
     deadlineChecked: true,
     deadlineAutoSet: false,
-    expiresInSeconds: Number(deadline - current) * BLOCK_SECONDS,
+    expiresInSeconds: blocksToSeconds(Number(deadline - current)),
   };
 }
 

@@ -166,7 +166,7 @@ export async function buildLiquidityGuard(token: string, maxDropPct = 20): Promi
       slot: { layout: found.layout.kind, mappingSlot: found.layout.slot, key: found.key, verifiedAtBlock: found.block.toString() },
       validity,
       currentBlock: found.block.toString(),
-      expiresInSeconds: DEFAULT_DEADLINE_BLOCKS * BLOCK_SECONDS,
+      expiresInSeconds: +(DEFAULT_DEADLINE_BLOCKS * BLOCK_SECONDS).toFixed(1),
       submit: {
         method: "base_sendRawTransactionValidity",
         endpoint,
@@ -174,7 +174,7 @@ export async function buildLiquidityGuard(token: string, maxDropPct = 20): Promi
       },
       steps: [
         "Sign your swap (EIP-1559 recommended) and do NOT broadcast it with eth_sendRawTransaction.",
-        `POST the rpcRequest to ${endpoint} with your signed tx in place of the placeholder, within ${DEFAULT_DEADLINE_BLOCKS * BLOCK_SECONDS} s (Base requires the deadline within 60 s).`,
+        `POST the rpcRequest to ${endpoint} with your signed tx in place of the placeholder, within ${+(DEFAULT_DEADLINE_BLOCKS * BLOCK_SECONDS).toFixed(1)} s (Base requires the deadline within 60 s).`,
         "If the pool is drained before your trade lands, Base never includes it: no revert, no gas. Too late? Call again for a fresh deadline and sign again — Base ignores a resubmitted identical signed tx after expiry (measured 2026-10-17); change any fee field.",
       ],
     };

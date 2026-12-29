@@ -115,6 +115,15 @@ export const A2A_SKILLS: Skill[] = [
     tags: ["pre-trade", "risk", "trading", "base", "x402"],
     examples: ["Should my agent buy 0x… for $500?"],
   },
+  {
+    id: "safe-earn",
+    service: "safe-earn",
+    name: "Guarded Base Earn vaults (Morpho & Upshift)",
+    description:
+      "Deposit or exit idle USDC on Base via the official Base Earn API: enforces synchronous-exit policy, bounds approvals, runs live eth_simulateV1 batch simulation, and returns an unsigned EIP-5792 wallet_sendCalls batch.",
+    tags: ["base-earn", "yield", "morpho", "usdc", "base", "x402"],
+    examples: ["Deposit 100 USDC into the best Base Earn vault for wallet 0x…"],
+  },
 ];
 
 export function agentCard(origin: string) {
@@ -151,10 +160,12 @@ export function routeRequest(text: string): { skill: Skill; address?: string } {
   const sol = evm ? undefined : text.match(SOL)?.[0];
   const byId = (id: string) => A2A_SKILLS.find((s) => s.id === id)!;
   const swap = /\bswap|exchange|convert|trade .* (to|for|into)\b/.test(t);
+  const earn = /\b(base earn|safe-earn|morpho|upshift|earn yield|deposit .* vault|park idle usdc|usdc yield)\b/.test(t);
   const stock = /\btokenized stock|\bstock\b|\betf\b|\b(nvda|aapl|googl|msft|tsla|amzn|meta|ivv|soxx)\b/.test(t);
   const solana = /solana|\bsol\b|jupiter|spl/.test(t) || Boolean(sol);
   const ethereum = /\bon ethereum\b|\bethereum\b|\beth mainnet\b|\bl1\b/.test(t);
   const arbitrum = /arbitrum|\barb\b/.test(t);
+  if (earn && !swap) return { skill: byId("safe-earn"), address: evm };
   if (stock && (swap || /\bbuy|sell|trade\b/.test(t))) return { skill: byId("stock-safe-swap") };
   if (swap) {
     if (solana) return { skill: byId("sol-safe-swap") };
@@ -176,7 +187,7 @@ export function callPlan(origin: string, text: string) {
   const endpoint = `${origin}/api/x402/${skill.service}`;
   const required = s?.params.filter((p) => p.required).map((p) => p.name) ?? [];
   const query = new URLSearchParams();
-  const addrParam = required.includes("mint") ? "mint" : required.includes("address") ? "address" : null;
+  const addrParam = required.includes("mint") ? "mint" : required.includes("address") ? "address" : required.includes("wallet") ? "wallet" : null;
   if (address && addrParam) query.set(addrParam, address);
   const url = query.size ? `${endpoint}?${query}` : endpoint;
   const free = s && !s.noFreeTier;

@@ -5,7 +5,7 @@ import { crossAsset } from "./cross-chain-page";
  * so they serve the page and are not a free copy of the paid base-swap and
  * near-swap endpoints (which take any token).
  */
-export const BASE_PAGE_TOKENS = ["USDC", "ETH", "WETH", "cbBTC", "AERO", "DAI", "EURC", "cbETH"] as const;
+export const BASE_PAGE_TOKENS = ["USDC", "ETH", "WETH", "cbBTC", "SOL", "AERO", "DAI", "EURC", "cbETH"] as const;
 
 /** Display data for the /swap token picker and balances (client-safe; mirrors BASE_MAJORS in base-swap.ts). */
 export const BASE_PAGE_TOKEN_INFO: Record<(typeof BASE_PAGE_TOKENS)[number], { name: string; address: `0x${string}` | null; decimals: number; hue: number }> = {
@@ -13,6 +13,7 @@ export const BASE_PAGE_TOKEN_INFO: Record<(typeof BASE_PAGE_TOKENS)[number], { n
   ETH: { name: "Ether", address: null, decimals: 18, hue: 230 },
   WETH: { name: "Wrapped Ether", address: "0x4200000000000000000000000000000000000006", decimals: 18, hue: 250 },
   cbBTC: { name: "Coinbase Wrapped BTC", address: "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf", decimals: 8, hue: 35 },
+  SOL: { name: "Solana (Base Bridge)", address: "0x311935Cd80B76769bF2ecC9D8Ab7635b2139cf82", decimals: 9, hue: 275 },
   AERO: { name: "Aerodrome", address: "0x940181a94A35A4569E4529A3CDfB74e38FD98631", decimals: 18, hue: 200 },
   DAI: { name: "Dai", address: "0x50c5725949A6F0c72E6C4a641F24049A917DB0Cb", decimals: 18, hue: 45 },
   EURC: { name: "Euro Coin", address: "0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42", decimals: 6, hue: 190 },
