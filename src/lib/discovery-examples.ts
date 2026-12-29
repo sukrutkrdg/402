@@ -494,7 +494,7 @@ const OVERRIDES: Record<string, Record<string, string>> = {
   "token-unlock": { address: DEGEN },
   // example.com/article is a 404. A declared URL has to be a page that is
   // actually there, and has enough text to show what the endpoint returns.
-  "url-extract": { url: "https://402.com.tr/agents", maxChars: "40000" },
+  "url-extract": { url: "https://402.com.tr/agents", format: "markdown", maxChars: "40000" },
   "url-to-json": { url: "https://402.com.tr/agents", fields: "title,summary" },
   "farcaster-social-velocity": { query: "HIGHER" },
 };

@@ -226,15 +226,18 @@ export const UTILITY_SERVICES: ServiceDef[] = [
     },
   {
       id: "url-extract",
-      name: "URL to Text",
-      tagline: "Any web page → clean, agent-ready text",
+      name: "URL to Markdown",
+      tagline: "Any web page → clean Markdown for your agent",
       description:
-        "Pass a URL and get the page as clean text — furniture (nav, scripts, ads, footers) stripped, paragraphs preserved — plus its title, description and site name. The step every agent needs before it can reason about a page, and the one most agents can't do themselves: serverless runtimes and MCP clients have no browser and no HTML parser. Follows redirects safely, refuses non-text content, caps at 2 MB. Nothing crypto about it.",
-      price: "$0.002",
+        "URL to Markdown: extract the main content of any public web page as clean Markdown with headings, lists, tables, code and absolute links, or as plain text with format=text. Menus, scripts and footers are removed; title, description and site name come along. A web page reader and scraper for agents without a browser: one GET, no API key, and a page that cannot be read is not charged. Reads server-rendered pages up to 2 MB; for JavaScript-only pages use web-extract.",
+      // The market price for this call. CDP settles 1,000 a month free, then takes
+      // $0.001 each, so past that this one earns nothing: it is here to be found.
+      price: "$0.001",
       icon: "🌐",
       category: "Web",
       params: [
         { name: "url", label: "Page URL", placeholder: "https://example.com/article", required: true },
+        { name: "format", label: "Format (markdown or text)", placeholder: "markdown" },
         { name: "maxChars", label: "Max characters (optional)", placeholder: "40000" },
       ],
       handler: urlExtract,

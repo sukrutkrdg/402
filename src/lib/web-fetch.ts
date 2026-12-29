@@ -15,6 +15,7 @@
  */
 
 import "server-only";
+import { decodeEntities, htmlToMarkdown } from "./html-markdown";
 import { assertSafeUrl } from "./ssrf";
 
 const MAX_BYTES = 2_000_000; // 2 MB of HTML is a very large article
@@ -40,22 +41,6 @@ export interface FetchedPage {
 }
 
 const TEXTUAL = /^(text\/|application\/(xhtml\+xml|xml|json|rss\+xml|atom\+xml))/i;
-
-/** Minimal HTML entity decode — the handful that actually show up in prose. */
-function decodeEntities(s: string): string {
-  return s
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&mdash;/gi, "—")
-    .replace(/&ndash;/gi, "–")
-    .replace(/&hellip;/gi, "…")
-    .replace(/&#(\d+);/g, (_m, d) => String.fromCodePoint(Number(d)))
-    .replace(/&#x([0-9a-f]+);/gi, (_m, h) => String.fromCodePoint(parseInt(h, 16)));
-}
 
 function metaContent(html: string, patterns: RegExp[]): string | null {
   for (const re of patterns) {
@@ -131,7 +116,7 @@ async function readCapped(res: Response): Promise<{ body: string; truncated: boo
  * on anything we won't serve — a throw before the response means x402 never
  * settles, so the buyer isn't charged for a page we couldn't read.
  */
-export async function fetchPage(raw: string, maxChars = 40_000): Promise<FetchedPage> {
+export async function fetchPage(raw: string, maxChars = 40_000, format: "text" | "markdown" = "text"): Promise<FetchedPage> {
   let current = (raw || "").trim();
   if (!current) throw new Error("Missing 'url'");
   // Accept a bare domain the way a person would type it.
@@ -178,7 +163,7 @@ export async function fetchPage(raw: string, maxChars = 40_000): Promise<Fetched
 
   const { body, truncated: bytesTruncated } = await readCapped(res);
   const isHtml = !contentType || /html|xml/.test(contentType);
-  const text = isHtml ? htmlToText(body) : body.trim();
+  const text = !isHtml ? body.trim() : format === "markdown" ? htmlToMarkdown(body, current) : htmlToText(body);
 
   const title = isHtml
     ? metaContent(body, [
