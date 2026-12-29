@@ -51,6 +51,7 @@ import { recordExternalRevenue, isOwnPayer } from "@/lib/keepalive-economics";
 import { withPaymentTerms } from "@/lib/challenge-terms";
 import { challengeInputFor, paymentPayloadHint } from "@/lib/challenge-input";
 import { payerFromHeaders, networkFromHeaders, paymentReplayId, rawPaymentHeader } from "@/lib/payer";
+import { closePurchase, holdUnconfirmed, purchaseFromHeaders } from "@/lib/unconfirmed-purchase";
 import { getBuyerAddress } from "@/lib/x402-client";
 import { indexFreshKey, INDEX_FRESH_SECONDS, indexSeededKey, INDEX_SEEDED_SECONDS } from "@/lib/index-freshness";
 import { listingFingerprint, listingFpKey, LISTING_FP_SECONDS } from "@/lib/listing-fingerprint";
@@ -895,12 +896,22 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
     try {
       res = await guarded(req);
     } catch (err) {
+      const heldOnThrow = mint.pending ? await holdFailedPurchase(req, mint.pending) : null;
       if (mint.pending) await voidCredits(mint.pending.token).catch(() => {});
       if (couponHeld.key) await kvSet(couponHeld.key, "1", 3600).catch(() => {});
-      if (replayKey) await kvDel(replayKey).catch(() => {});
+      if (replayKey && !heldOnThrow) await kvDel(replayKey).catch(() => {});
       throw err;
     }
-    if (replayKey && res.status >= 400) await kvDel(replayKey).catch(() => {});
+    // "Settlement failed" can mean the facilitator's answer was lost after the USDC moved. Write the
+    // purchase down before its balance is deleted; /api/cron/unconfirmed-credits asks the chain. The
+    // replay lock then stays, so the same authorization cannot be delivered here and granted there.
+    const heldPurchase = mint.pending && res.status >= 400 ? await holdFailedPurchase(req, mint.pending) : null;
+    if (heldPurchase) res = await withUnconfirmedNote(res);
+    if (mint.pending && res.status < 400) {
+      const id = purchaseFromHeaders(req.headers, mint.pending.tier, mint.pending.payer || "")?.id;
+      if (id) await closePurchase(id).catch(() => false);
+    }
+    if (replayKey && res.status >= 400 && !heldPurchase) await kvDel(replayKey).catch(() => {});
     // Who bought what: the settlement header names the tx and the payer; we add the service.
     if (hasPayment && res.status < 400) {
       const settleHeader = res.headers.get("payment-response") || res.headers.get("x-payment-response");
@@ -1050,6 +1061,34 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
   } catch (err) {
     const message = err instanceof Error ? err.message : "Server misconfigured";
     return NextResponse.json({ error: message }, { status: 503 });
+  }
+}
+
+/** Keep a failed credit purchase for the chain check. Null when it could not be read or stored. */
+async function holdFailedPurchase(req: NextRequest, m: { tier: string; payer: string | null | undefined }): Promise<string | null> {
+  const p = purchaseFromHeaders(req.headers, m.tier, m.payer || "");
+  return p && (await holdUnconfirmed(p).catch(() => false)) ? p.id : null;
+}
+
+/** Tell a buyer whose settlement failed what happens if their USDC did leave the wallet. */
+async function withUnconfirmedNote(res: Response): Promise<Response> {
+  try {
+    const raw = await res.clone().text();
+    const parsed: unknown = raw.trim() ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return res;
+    const headers = new Headers(res.headers);
+    headers.delete("content-length");
+    headers.set("content-type", "application/json");
+    return NextResponse.json(
+      {
+        ...parsed,
+        ifYouWereCharged:
+          "This purchase was recorded. If the USDC left your wallet on Base, the credit is added to that wallet within about 30 minutes: get its token with POST /api/credits/recover, signed by the paying wallet. Check your balance before paying again.",
+      },
+      { status: res.status, headers },
+    );
+  } catch {
+    return res;
   }
 }
 
