@@ -1,13 +1,53 @@
 {
   "name": "402-guard",
   "version": "0.1.0",
-  "description": "A local signing guard for AI agents: it holds the key and signs only what the owner's policy allows.",
+  "description": "Holds your AI agent's wallet key on your own computer and signs only what your policy allows. 14 EVM chains, X Layer and Solana.",
   "type": "module",
-  "private": true,
   "license": "MIT",
-  "bin": { "402-guard": "bin/402-guard.mjs" },
-  "exports": { ".": "./src/index.mjs" },
-  "files": ["bin", "src", "examples", "README.md"],
-  "engines": { "node": ">=20" },
-  "dependencies": { "@solana/kit": "^8.6.0", "viem": "^2.21.0" }
+  "author": "x402 Bazaar (https://402.com.tr)",
+  "homepage": "https://github.com/sukrutkrdg/402/tree/main/guard#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sukrutkrdg/402.git",
+    "directory": "guard"
+  },
+  "bugs": {
+    "url": "https://github.com/sukrutkrdg/402/issues"
+  },
+  "keywords": [
+    "ai-agent",
+    "agent-wallet",
+    "wallet-security",
+    "signer",
+    "policy",
+    "spending-limit",
+    "x402",
+    "base",
+    "ethereum",
+    "arbitrum",
+    "solana",
+    "evm"
+  ],
+  "bin": {
+    "402-guard": "bin/402-guard.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "examples",
+    "try.mjs",
+    "README.md",
+    "LICENSE",
+    "npm-shrinkwrap.json"
+  ],
+  "engines": {
+    "node": ">=20.18"
+  },
+  "dependencies": {
+    "@solana/kit": "8.6.0",
+    "viem": "2.58.15"
+  }
 }

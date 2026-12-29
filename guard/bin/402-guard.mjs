@@ -8,6 +8,7 @@ import { openStore } from "../src/store.mjs";
 
 const HELP = `402-guard: signs for an agent, only what your policy allows.
 
+  402-guard try             a first look: an empty throwaway wallet, nothing is sent
   402-guard init <chain>    writes my-policy.json; without a name it lists the chains
   402-guard start --policy policy.json [--port 8402] [--dry-run]
   402-guard held            requests waiting for you
@@ -32,7 +33,9 @@ const now = () => Math.floor(Date.now() / 1000);
 
 try {
   const store = () => openStore(flag("dir") ?? join(homedir(), ".402-guard"));
-  if (command === "init") {
+  if (command === "try") {
+    await import("../try.mjs");
+  } else if (command === "init") {
     const examples = new URL("../examples/", import.meta.url);
     const chains = readdirSync(examples).map((f) => f.replace(".json", ""));
     if (!chains.includes(rest[0])) fail(`Pick a chain: ${chains.join(", ")}`);

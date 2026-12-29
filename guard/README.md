@@ -41,17 +41,42 @@ It never signs raw hashes, free text, contract deployments, batches (`wallet_sen
 
 You need Node.js 20 or newer. It is written for Windows, macOS and Linux.
 
-1. Run `npm install`, then `node bin/402-guard.mjs init base` (or another chain). This writes `my-policy.json`. Put in your own payees and limits.
+```
+npm install -g 402-guard
+402-guard try
+```
+
+`try` shows what the guard allows and refuses, with an empty throwaway wallet. It sends nothing.
+
+1. Run `402-guard init base` (or another chain). This writes `my-policy.json`. Put in your own payees and limits.
 2. Set these environment variables:
    - `GUARD_KEY_FILE`: a file holding the wallet's private key. For Solana, a `solana-keygen` file or a base58 key.
    - `GUARD_ACCESS_TOKEN`: a random text of at least 16 characters, which the agent sends with each request
    - `GUARD_RPC_URL`: an RPC address for your chain
    - `GUARD_PRICE_RPC_URL`: only for Solana and World Chain (an Ethereum RPC address) and Berachain (a Monad RPC address), because their price feeds are read there
    - `GUARD_CREDIT_TOKEN`: optional. A 402.com.tr credit token that pays for token checks. Without it, buying a token not marked `trusted` always waits for you.
+
+   On macOS and Linux:
+
+```
+export GUARD_KEY_FILE=/path/to/key
+export GUARD_ACCESS_TOKEN=$(node -p "crypto.randomUUID()")
+export GUARD_RPC_URL=https://mainnet.base.org
+```
+
+   On Windows (PowerShell):
+
+```
+$env:GUARD_KEY_FILE = "C:\path\to\key"
+$env:GUARD_ACCESS_TOKEN = node -p "crypto.randomUUID()"
+$env:GUARD_RPC_URL = "https://mainnet.base.org"
+```
+
+   Give the agent the same access token.
 3. Start it:
 
 ```
-node bin/402-guard.mjs start --policy my-policy.json --dry-run
+402-guard start --policy my-policy.json --dry-run
 ```
 
 A dry run sends no transactions. On chains other than Solana it still signs messages and payment signatures, and those are real, so use a test wallet.
@@ -83,9 +108,9 @@ Error `-32001` means the request waits for the owner. Tell the owner, and send t
 ## Requests that wait for you
 
 ```
-node bin/402-guard.mjs held
-node bin/402-guard.mjs approve <id>
-node bin/402-guard.mjs deny <id>
+402-guard held
+402-guard approve <id>
+402-guard deny <id>
 ```
 
 An approval covers that exact request, once, for 15 minutes. It lifts the limits only; every other rule still applies.
