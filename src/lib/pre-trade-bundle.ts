@@ -398,7 +398,8 @@ export async function preTradeBundle(params: Record<string, string>) {
   // The launch pool's hook tax gates like a token tax; only a low one is a positive.
   const launchTax = launchpad ? launchTaxGate(launchpad) : null;
   if (launchTax?.status === "ok") positives.push(launchTax.reason);
-  else if (launchTax?.status === "unread") notes.push(launchTax.reason);
+  // The tax can be the whole trap, so an unread one blocks a GO like any other unread gating check.
+  else if (launchTax?.status === "unread") unverified.push({ check: "launchpad-tax", reason: launchTax.reason, gating: true });
   if (launchpad?.context) notes.push(launchpad.context);
   const incentiveNote = incentivesR.status === "fulfilled" && incentivesR.value ? endingSoonNote(incentivesR.value) : null;
   if (incentiveNote) notes.push(incentiveNote);

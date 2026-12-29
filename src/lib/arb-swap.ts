@@ -79,14 +79,30 @@ const SELL_SWITCH: [keyof ArbSecurity, string][] = [
   ["canTakeBackOwnership", "can_take_back_ownership"],
 ];
 
+/** Holders from which a proxy whose powers GoPlus cannot read is accepted by default. */
+const WIDELY_HELD = 10_000;
+
 /** What the owner of an Arbitrum token can still do, in the shape safe-swap's sell-switch rule reads. */
 export function arbOwnerView(s: ArbSecurity | null): OwnerView | null {
   if (!s) return { status: "unverified", reason: "GoPlus could not be read for this token" };
+  // GoPlus can only see powers in source it can read, and leaves the fields out otherwise.
+  // Neither an unread field nor unverified source is evidence that there is no power.
+  if (s.isOpenSource === false) return { status: "flagged", saw: { powers: ["not_open_source"] } };
   const powers = SELL_SWITCH.filter(([k]) => s[k] === true).map(([, name]) => name);
   // A renounced owner (explicit 0x0) can no longer use the powers its code has,
   // unless it is a proxy (separate admin), can take ownership back, hides one, or blocks selling all.
   if (s.ownerRenounced && !s.isProxy && !s.hiddenOwner && !s.canTakeBackOwnership && !s.cannotSellAll) {
     return { status: "clean", reason: powers.length ? `ownership renounced, so ${powers.join(", ")} cannot be used` : "ownership renounced" };
+  }
+  // cannot_sell_all is left blank for many sound tokens (GRAIL, OP, UNI on 2026-12-29), and the verdict reads it too.
+  const unread = SELL_SWITCH.filter(([k]) => s[k] === null && k !== "cannotSellAll").map(([, name]) => name);
+  // GoPlus reports no owner powers for a proxy (LINK, ARB and most bridged tokens on Arbitrum). A widely
+  // held one passes with that said; the verdict already carries the "upgradeable proxy" caution.
+  if (!powers.length && unread.length && s.isProxy && s.isOpenSource === true && (s.holderCount ?? 0) >= WIDELY_HELD) {
+    return { status: "clean", reason: `upgradeable proxy: GoPlus does not report its owner powers, so they are not ruled out; accepted because ${s.holderCount} wallets hold it` };
+  }
+  if (!powers.length && (s.isOpenSource === null || unread.length)) {
+    return { status: "unverified", reason: `GoPlus did not report ${[...(s.isOpenSource === null ? ["is_open_source"] : []), ...unread].join(", ")}` };
   }
   if (!powers.length) return { status: "clean", reason: "no owner power that can block a sell (GoPlus)" };
   return { status: "flagged", saw: { powers } };

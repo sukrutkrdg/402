@@ -111,10 +111,13 @@ const FULL = 10n ** 24n;
 /** Total tax of one side (quote-currency part plus burned part, plus any
  *  launch-time anti-sniper surcharge — charged on top, exactly when a fresh
  *  token is checked), in percent.
- *  Null when the value is outside 0–100%, i.e. the scale is not the one above. */
+ *  Null when the base rate is outside 0–100%, i.e. the scale is not the one above.
+ *  A surcharge that takes a valid base rate past 100% is a real reading: 100. */
 export function taxPct(rate: { quoteRate: bigint; burnRate: bigint; surchargeRate?: bigint }): number | null {
-  const total = rate.quoteRate + rate.burnRate + (rate.surchargeRate ?? 0n);
-  if (total < 0n || total > FULL) return null;
+  const base = rate.quoteRate + rate.burnRate;
+  const surcharge = rate.surchargeRate ?? 0n;
+  if (base < 0n || base > FULL || surcharge < 0n || surcharge > FULL) return null;
+  const total = base + surcharge > FULL ? FULL : base + surcharge;
   return Number((total * 1_000_000n) / FULL) / 10_000;
 }
 
@@ -411,11 +414,13 @@ export const LAUNCH_TAX_RISK_PCT = 20;
 export const LAUNCH_TAX_STOP_PCT = 50;
 export function launchTaxGate(o: LaunchpadOrigin): { status: "ok" | "unread" | "risk" | "stop"; reason: string } {
   if (o.launchpad === "Zora") return { status: "ok", reason: launchTaxLine(o) };
-  if (o.buyTaxPct === null || o.sellTaxPct === null) return { status: "unread", reason: launchTaxLine(o) };
-  const worst = Math.max(o.buyTaxPct, o.sellTaxPct);
-  const where = `${o.launchpad} pool tax ${o.buyTaxPct}% buy / ${o.sellTaxPct}% sell (Uniswap v4 hook)`;
+  // One readable side is enough to refuse on; both are needed to clear.
+  const worst = Math.max(o.buyTaxPct ?? 0, o.sellTaxPct ?? 0);
+  const side = (n: number | null) => (n === null ? "unread" : `${n}%`);
+  const where = `${o.launchpad} pool tax ${side(o.buyTaxPct)} buy / ${side(o.sellTaxPct)} sell (Uniswap v4 hook)`;
   if (worst >= LAUNCH_TAX_STOP_PCT) return { status: "stop", reason: `extreme ${where}` };
   if (worst >= LAUNCH_TAX_RISK_PCT) return { status: "risk", reason: `high ${where}` };
+  if (o.buyTaxPct === null || o.sellTaxPct === null) return { status: "unread", reason: launchTaxLine(o) };
   return { status: "ok", reason: launchTaxLine(o) };
 }
 

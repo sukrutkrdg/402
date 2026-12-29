@@ -10,6 +10,9 @@
  */
 import { EVM_CHAINS } from "./evm-chains";
 
+/** safe-swap's default for maxMarketLossPct, and the most a policy-bound child may ask for. */
+export const DEFAULT_MAX_MARKET_LOSS_PCT = 10;
+
 /** Safe-swaps that enforce a bound policy (applySwapPolicy merges it into their params). */
 export const POLICY_SAFE_SWAPS: ReadonlySet<string> = new Set([
   "safe-swap",
@@ -18,9 +21,13 @@ export const POLICY_SAFE_SWAPS: ReadonlySet<string> = new Set([
   ...EVM_CHAINS.map((c) => `${c.prefix}-safe-swap`),
 ]);
 
-/** Swap services a policy-bound child is refused (they do not enforce the policy). */
-/** near-swap (a deposit address) and bridge-route (a ready-to-send tx) move funds too, so a bound child is refused them. */
-export const POLICY_REFUSED_SWAPS: ReadonlySet<string> = new Set(["base-swap", "base-swap-validity", "stock-safe-swap", "pre-trade-bundle", "near-swap", "bridge-route"]);
+/**
+ * Swap services a policy-bound child is refused (they do not enforce the policy).
+ * stable-swap runs safe-swap inside, but resolves symbols to addresses first, so an
+ * owner's symbol allowlist would not match. near-swap (a deposit address) and bridge-route (a ready-to-send tx) move funds too, so a bound child is refused them.
+ * Every service that takes a `taker` must be in one of the two lists (test/swap-services.test.ts).
+ */
+export const POLICY_REFUSED_SWAPS: ReadonlySet<string> = new Set(["base-swap", "base-swap-validity", "stock-safe-swap", "pre-trade-bundle", "stable-swap", "near-swap", "bridge-route"]);
 
 /** True when the call must read the child's swap policy first. pre-trade-bundle counts only when it quotes a swap (taker set). */
 export function isPolicySwapService(id: string, hasTaker: boolean): boolean {

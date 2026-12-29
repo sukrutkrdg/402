@@ -103,7 +103,7 @@ interface BaseQuote {
   buy: { symbol: string; amount: string | null; minAmount: string | null };
   route: { source: string; sharePct: number }[];
   fees: { integratorFeeBps: number; integratorFee: string | null; zeroExFee: string | null; networkFeeEth: string | null };
-  needsApproval: { token: string; spender: string } | null;
+  needsApproval: { token: string; spender: string; resetToZeroFirst?: boolean } | null;
   insufficientBalance: boolean;
   tokenSafety: { canSell: boolean | null; riskLevel: string } | null;
   transaction: { to: string; data: string; value: string; gas: string | null; from?: string; chainId?: number };
@@ -340,6 +340,21 @@ export default function BaseSwapClient({ net = BASE_NET }: { net?: PageNet }) {
       if (!quote?.needsApproval) return;
       assertSafe(quote);
       await ensureChain();
+      // USDT on Ethereum refuses a new allowance while an old one is set: clear it to 0 first.
+      if (quote.needsApproval.resetToZeroFirst) {
+        setBusy("Step 1 of 2: clear the old allowance in your wallet…");
+        const reset = await writeContractAsync({
+          address: quote.needsApproval.token as `0x${string}`,
+          abi: erc20Abi,
+          functionName: "approve",
+          args: [quote.needsApproval.spender as `0x${string}`, 0n],
+          chainId: net.id,
+          dataSuffix: OUR_DATA_SUFFIX,
+        });
+        const rr = await client?.waitForTransactionReceipt({ hash: reset, timeout: 600_000 });
+        if (rr && rr.status !== "success") throw new Error("Clearing the old allowance reverted (only gas was spent). Nothing was approved.");
+        setBusy("Step 2 of 2: approve in your wallet…");
+      }
       const hash = await writeContractAsync({
         address: quote.needsApproval.token as `0x${string}`,
         abi: erc20Abi,
