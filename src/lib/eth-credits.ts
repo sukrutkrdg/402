@@ -39,6 +39,8 @@ export const MIN_CONFIRMATIONS = 2;
 export const MIN_USD = 1;
 /** How long a pre-registered signature-free Ethereum credit order stays open. */
 export const ETH_ORDER_TTL_SEC = 24 * 60 * 60;
+/** Kept long enough that a payment sent just before the order expires can still be claimed. */
+export const ETH_ORDER_KEEP_SEC = ETH_ORDER_TTL_SEC + MAX_AGE_SEC;
 
 export interface EthCreditOrder {
   orderId: string;

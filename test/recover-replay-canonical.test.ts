@@ -14,7 +14,6 @@ const { kvMock, recoverMock } = vi.hoisted(() => ({
 vi.mock("@/lib/kv", () => kvMock);
 vi.mock("@/lib/credits", () => ({
   recoverCredits: recoverMock,
-  CreditRecoveryStuck: class CreditRecoveryStuck extends Error {},
 }));
 vi.mock("@/lib/rate-limit", () => ({
   rateLimitKv: vi.fn().mockResolvedValue({ ok: true, retryAfterMs: 0 }),
@@ -62,6 +61,17 @@ describe("recovery signature replay identity", () => {
 
     const replay = await POST(request(upper, issuedAt));
     expect(replay.status).toBe(409);
+    expect(recoverMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats the other recovery-byte encoding as the same request", async () => {
+    // viem accepts v = 0/1 as well as 27/28, so one signature has two valid spellings.
+    const issuedAt = new Date().toISOString();
+    const signature = await owner.signMessage({ message: recoveryMessage(owner.address, issuedAt) });
+    const v = parseInt(signature.slice(-2), 16);
+    const twin = signature.slice(0, -2) + (v - 27).toString(16).padStart(2, "0");
+    expect((await POST(request(signature, issuedAt))).status).toBe(200);
+    expect((await POST(request(twin, issuedAt))).status).toBe(409);
     expect(recoverMock).toHaveBeenCalledTimes(1);
   });
 });

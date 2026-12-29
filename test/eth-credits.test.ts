@@ -271,6 +271,14 @@ describe("POST /api/credits/ethereum", () => {
     expect(badSecretRes.status).toBe(401);
     expect(kvMock.kvSetNxResult).not.toHaveBeenCalled();
 
+    // A transfer older than the order -> 401: it proves nothing about who sent it
+    chain.receipt = { status: "success", blockNumber: 90n, to: ETH_USDC, logs: [transferLog(account.address, PAYTO, exactMicro)] };
+    chain.blockTs = BigInt(Math.floor(Date.now() / 1000) - 60);
+    const tooOld = await post({ txHash: HASH, orderId: orderJson.orderId, orderSecret: orderJson.orderSecret });
+    expect(tooOld.status).toBe(401);
+    expect((await tooOld.json()).error).toMatch(/after it was created/);
+    chain.blockTs = BigInt(Math.floor(Date.now() / 1000));
+
     // Wrong sender on-chain -> 401 and releases txHash lock
     const stranger = privateKeyToAccount(generatePrivateKey());
     chain.receipt = { status: "success", blockNumber: 90n, to: ETH_USDC, logs: [transferLog(stranger.address, PAYTO, exactMicro)] };

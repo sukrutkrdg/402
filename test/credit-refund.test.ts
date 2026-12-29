@@ -98,15 +98,30 @@ const { store, sets, lists, hashes, kvMock, chainMock, rlMock } = vi.hoisted(() 
         return [refundable, spendable, spent];
       }
       // 4. recoverCredits scripts
-      if (script === "return redis.call('GET', KEYS[1]) or '0'") {
-        return store.get(keys[0]) ?? "0";
-      }
-      if (script === "return redis.call('GET', KEYS[1]) or ''") {
-        return store.get(keys[0]) ?? "";
-      }
-      if (script.includes("DEL")) {
-        store.delete(keys[0]);
-        return 1;
+      if (script === "return redis.call('SMEMBERS', KEYS[1])") return [...(sets.get(keys[0]) ?? [])];
+      if (script === "return redis.call('GET', KEYS[1]) or '0'") return store.get(keys[0]) ?? "0";
+      if (script.startsWith("local out = {}")) return keys.map((k) => store.get(k) ?? "");
+      if (script.includes("local total, merged, principal")) {
+        // RECOVER_LUA itself runs in credit-recovery.test.ts; this keeps its result for the refund quote.
+        let [total, merged, principal] = [0, 0, 0];
+        for (let i = 0; i < (keys.length - 3) / 2; i++) {
+          const [k, meta] = [keys[3 + i * 2], keys[4 + i * 2]];
+          const bal = parseInt(store.get(k) ?? "0", 10) || 0;
+          if (bal > 0) {
+            const [paid, minted] = [Number(argv[2 + i * 2]), Number(argv[3 + i * 2])];
+            total += bal;
+            merged++;
+            if (paid > 0) principal += Math.min(bal, Math.max(0, paid - Math.max(0, minted - bal)));
+            store.delete(k);
+            store.delete(meta);
+          }
+          sets.get(keys[0])?.delete(k);
+        }
+        if (total <= 0) return [0, 0];
+        store.set(keys[1], String(total));
+        sets.get(keys[0])?.add(keys[1]);
+        if (principal > 0) store.set(keys[2], `${argv[1]},"paidCents":${principal},"mintedCents":${total}}`);
+        return [total, merged];
       }
       return null;
     }),
@@ -431,13 +446,12 @@ describe("GET & POST /api/credits/refund", () => {
     expect(quote.bonusNonCashUsd).toBe(125);
   });
 
-  it("preserves original purchase metadata if recoverCredits fails during minting", async () => {
+  it("preserves the balance and purchase metadata if recovery cannot reach storage", async () => {
     const orig = await seedPack({ paidUsd: 20, credits: 2400, network: "eip155:1" });
     const origHandle = creditHandle(orig);
-    // Simulate KV failure strictly on the new minted token's kvIncrBy while allowing restore onto origHandle
-    kvMock.kvIncrBy.mockImplementationOnce(async () => null);
+    kvMock.kvEval.mockImplementationOnce(async () => null);
 
-    await expect(recoverCredits(buyer.address)).rejects.toThrow(/put back|retry/i);
+    await expect(recoverCredits(buyer.address)).rejects.toThrow(/retry/i);
 
     // Original token still has both its balance and its refund metadata intact
     const quote = await quoteTokenRefund(orig);

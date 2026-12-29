@@ -217,9 +217,14 @@ export async function mintCredits(credits: number, paidUsd: number, sale = true)
     });
   }
 
+  return purchaseReceipt(token, set, credits, paidUsd);
+}
+
+/** What a buyer is told about a fresh token. */
+function purchaseReceipt(token: string, balanceCents: number, credits: number, paidUsd: number) {
   return {
     creditToken: token,
-    balanceUsd: +(set / 100).toFixed(2),
+    balanceUsd: +(balanceCents / 100).toFixed(2),
     paidUsd,
     creditedUsd: +(credits / 100).toFixed(2),
     bonusUsd: +((credits - paidUsd * 100) / 100).toFixed(2),
@@ -261,160 +266,112 @@ export interface RecoverResult {
 }
 
 /**
+ * Move every balance this wallet owns onto one new key, in ONE script.
+ *
+ * It used to be a read, a decrement, a mint and a compensating write per key. Two
+ * recoveries of the same wallet could interleave there and leave the balance on
+ * both the old and the new token, and a lost reply could lose it. Redis runs a
+ * script whole, so the money is now on the old keys or on the new one, never both.
+ *
+ * KEYS: [1] owner index, [2] new balance, [3] new purchase record, then pairs of
+ *       (old balance, old purchase record).
+ * ARGV: [1] TTL, [2] new record JSON without its closing brace, then per pair
+ *       (paid cents, minted cents) from a verified record, or (0, 0).
+ * Returns {cents moved, tokens merged}.
+ */
+export const RECOVER_LUA = `
+local total, merged, principal = 0, 0, 0
+local n = (#KEYS - 3) / 2
+for i = 1, n do
+  local bal = tonumber(redis.call('GET', KEYS[2 + i * 2]) or '0') or 0
+  if bal > 0 then
+    total = total + bal
+    merged = merged + 1
+    local paid, minted = tonumber(ARGV[1 + i * 2]), tonumber(ARGV[2 + i * 2])
+    if paid > 0 then
+      local left = paid - math.max(0, minted - bal)
+      if left > 0 then principal = principal + math.min(bal, left) end
+    end
+    redis.call('DEL', KEYS[2 + i * 2], KEYS[3 + i * 2])
+  end
+  redis.call('SREM', KEYS[1], KEYS[2 + i * 2])
+end
+if total <= 0 then return {0, 0} end
+redis.call('SET', KEYS[2], string.format('%d', total), 'EX', ARGV[1])
+redis.call('SADD', KEYS[1], KEYS[2])
+redis.call('EXPIRE', KEYS[1], ARGV[1])
+if principal > 0 then
+  redis.call('SET', KEYS[3], ARGV[2] .. string.format(',"paidCents":%d,"mintedCents":%d}', principal, total), 'EX', ARGV[1])
+end
+return {total, merged}
+`;
+
+/**
  * Re-issue a single fresh token carrying every remaining cent this wallet has
  * bought, and invalidate the old ones.
  *
  * Callers MUST have verified that the requester controls `owner` (a signature)
  * before calling — this function does not authenticate.
+ *
+ * Throws when storage did not answer. A retry is always safe: the new key joins
+ * the owner index in the same step, so even a balance that moved with its reply
+ * lost is found again by the next recovery.
  */
-/**
- * Thrown when recovery failed AND the money could not be put back where it was.
- * The caller must not tell the customer "nothing was changed", because something
- * was: their balance is drained and not yet re-issued.
- */
-export class CreditRecoveryStuck extends Error {
-  constructor(public readonly strandedCents: number, public readonly owner: string) {
-    super(
-      `Credit recovery failed after draining ${strandedCents} cent(s), and the ledger could not be restored. ` +
-        `The balance is neither on the old tokens nor on a new one. Do not retry — this needs to be resolved manually.`,
-    );
-    this.name = "CreditRecoveryStuck";
-  }
-}
-
 export async function recoverCredits(owner: string): Promise<RecoverResult> {
   if (!kvConfigured()) throw new Error("Credits unavailable: durable storage not configured");
-  const keys = await kvSMembers(ownerKey(owner));
-  let total = 0;
-  let merged = 0;
+  const unavailable = () => new Error("Credits unavailable: storage did not answer. No balance was lost; sign again to retry.");
 
-  // KV gives us no transaction, so recovery is a drain followed by a mint and
-  // the window between them is real money. It used to be unguarded: every cent
-  // was taken off the old tokens BEFORE `mintCredits` ran, and `mintCredits`
-  // throws by design when the ledger write fails. One unlucky call and the
-  // customer's balance existed nowhere — while the response told them nothing
-  // had changed, and the one-shot signature that authorised it was already
-  // spent, so they could not even try again.
-  //
-  // Everything taken is now recorded so it can be put back. Compensation is the
-  // only correctness tool available here; what it cannot do is fail silently,
-  // which is why an unrestorable failure gets its own error type.
-  const drained: Array<{ key: string; cents: number }> = [];
-  const metaKeysToDelete: string[] = [];
-  let mergedPrincipalCents = 0;
-  let allMetaVerified = true;
-  let mergedNetwork: string | null = null;
-  let mergedAsset: "USDC" | "USDT" = "USDC";
+  // Through EVAL so a failed read (null) cannot pass for an empty index.
+  const keys = await kvEval<string[]>("return redis.call('SMEMBERS', KEYS[1])", [ownerKey(owner)], []);
+  if (keys === null) throw unavailable();
+  if (!keys.length) return { recoveredCents: 0, tokensMerged: 0 };
 
-  const restore = async (): Promise<number> => {
-    let stranded = 0;
-    for (const d of drained) {
-      try {
-        const back = await kvIncrBy(d.key, d.cents);
-        if (back === null) { stranded += d.cents; continue; }
-        await kvSet(d.key, String(back), BALANCE_TTL);
-        await kvSAdd(ownerKey(owner), d.key);
-      } catch {
-        stranded += d.cents;
+  const metas = await kvEval<string[]>(
+    "local out = {} for i = 1, #KEYS do out[i] = redis.call('GET', KEYS[i]) or '' end return out",
+    keys.map((k) => `${k}:meta`),
+    [],
+  );
+  if (metas === null) throw unavailable();
+
+  // Only verified purchases stay cash-refundable. Credit without a record (bought
+  // before refunds existed) is carried over as spendable credit, not as principal.
+  const verified = metas.map((raw) => {
+    try {
+      const m = JSON.parse(raw || "null") as { verified?: boolean; paidCents?: number; mintedCents?: number; network?: string; asset?: string } | null;
+      if (m?.verified === true && typeof m.paidCents === "number" && typeof m.mintedCents === "number" && typeof m.network === "string") {
+        return { paid: Math.max(0, Math.floor(m.paidCents)), minted: Math.max(0, Math.floor(m.mintedCents)), network: m.network, asset: m.asset };
       }
+    } catch {
+      /* unreadable record: spendable, not refundable */
     }
-    if (drained.length) await kvExpire(ownerKey(owner), BALANCE_TTL);
-    return stranded;
-  };
+    return null;
+  });
+  const known = verified.filter((m) => m !== null);
+  const networks = new Set(known.map((m) => m.network));
+  const network = networks.size === 1 ? [...networks][0] : "eip155:8453";
+  const asset = network === "eip155:1" && known.every((m) => m.asset === "USDT") ? "USDT" : "USDC";
+  const refundable = /^0x[0-9a-fA-F]{40}$/.test(owner);
+  const record = JSON.stringify({ payer: owner.toLowerCase(), network, asset, verified: true, updatedAt: new Date().toISOString() }).slice(0, -1);
 
-  try {
-    for (const key of keys) {
-      // Read the balance through a script that returns '0' for a missing key,
-      // so null can only mean the REQUEST failed. kvGetNumber conflates the
-      // two, and during an Upstash rate-limit that read a live, funded balance
-      // as 0 — and the kvSRem below then removed it from the only index that
-      // makes it recoverable. An outage must abort recovery, never prune it.
-      const read = await kvEval<string>("return redis.call('GET', KEYS[1]) or '0'", [key], []);
-      if (read === null) throw new Error("Credits unavailable: balance read failed mid-recovery");
-      const balance = parseInt(read, 10) || 0;
-      if (balance <= 0) {
-        await kvSRem(ownerKey(owner), key); // genuinely spent or expired — stop tracking it
-        continue;
-      }
-      // Drain the old key so the previous token can't keep spending what we're
-      // about to re-issue. A concurrent call may have taken some of it between the
-      // read and the decrement, which shows up as a negative remainder — put that
-      // part back and only move what was actually ours to move.
-      const after = await kvDecrBy(key, balance);
-      if (after === null) throw new Error("Credits unavailable: ledger write failed mid-recovery");
-      let moved = balance;
-      if (after < 0) {
-        await kvIncrBy(key, -after);
-        moved = balance + after;
-      }
-      if (moved <= 0) continue;
-      drained.push({ key, cents: moved });
-      total += moved;
-      merged++;
-      // Carry forward verified refundable principal so recovering a bonus-tier pack
-      // neither loses refund eligibility nor inflates paidCents with bonus cents.
-      const metaRaw = await kvEval<string>("return redis.call('GET', KEYS[1]) or ''", [`${key}:meta`], []).catch(() => "");
-      if (typeof metaRaw === "string" && metaRaw.startsWith("{")) {
-        try {
-          const pm = JSON.parse(metaRaw) as { verified?: boolean; paidCents?: number; mintedCents?: number; network?: string; asset?: string };
-          if (pm.verified === true && typeof pm.paidCents === "number" && typeof pm.mintedCents === "number" && typeof pm.network === "string") {
-            const spentOnKey = Math.max(0, Math.floor(pm.mintedCents) - moved);
-            const remPrincipal = Math.min(moved, Math.max(0, Math.floor(pm.paidCents) - spentOnKey));
-            mergedPrincipalCents += remPrincipal;
-            mergedNetwork = mergedNetwork === null || mergedNetwork === pm.network ? pm.network : "eip155:8453";
-            if (pm.asset === "USDT" && mergedNetwork === "eip155:1") mergedAsset = "USDT";
-          } else {
-            allMetaVerified = false;
-          }
-        } catch {
-          allMetaVerified = false;
-        }
-        metaKeysToDelete.push(`${key}:meta`);
-      } else {
-        allMetaVerified = false;
-      }
-      // Delete only if still empty, atomically: the old read-then-DEL raced a
-      // concurrent refund landing after the drain (destroyed), and a FAILED
-      // read counted as 0 (destroyed). A null here just leaves the empty key
-      // to its TTL — nothing to lose.
-      await kvEval("local v = tonumber(redis.call('GET', KEYS[1]) or '0') if v <= 0 then redis.call('DEL', KEYS[1]) return 1 end return 0", [key], []);
-      await kvSRem(ownerKey(owner), key);
-    }
-
-    if (total <= 0) return { recoveredCents: 0, tokensMerged: 0 };
-
-    // sale=false: this balance was bought and booked once already.
-    const minted = await mintCredits(total, total / 100, false);
-    await linkCreditOwner(owner, minted.creditToken);
-    for (const mk of metaKeysToDelete) {
-      await kvEval("redis.call('DEL', KEYS[1]) return 1", [mk], []).catch(() => null);
-    }
-    if (allMetaVerified && mergedNetwork && /^0x[0-9a-fA-F]{40}$/.test(owner)) {
-      await kvSet(
-        `${keyFor(minted.creditToken)}:meta`,
-        JSON.stringify({
-          paidCents: mergedPrincipalCents,
-          mintedCents: total,
-          payer: owner.toLowerCase(),
-          network: mergedNetwork,
-          asset: mergedAsset,
-          verified: true,
-          updatedAt: new Date().toISOString(),
-        }),
-        BALANCE_TTL,
-      ).catch(() => {});
-    }
-    return { recoveredCents: total, tokensMerged: merged, minted };
-  } catch (err) {
-    const stranded = await restore();
-    if (stranded > 0) throw new CreditRecoveryStuck(stranded, owner);
-    // Everything went back. Now "nothing was changed" is a true statement, and a
-    // retry is worth offering.
-    throw new Error(
-      `Credit recovery could not complete: ${err instanceof Error ? err.message : "ledger unavailable"}. ` +
-        `Your balance was put back on the original tokens — nothing was lost, retry shortly.`,
-    );
+  const token = `ck_${randomBytes(18).toString("hex")}`;
+  const newKey = keyFor(token);
+  const moved = await kvEval<number[]>(
+    RECOVER_LUA,
+    [ownerKey(owner), newKey, `${newKey}:meta`, ...keys.flatMap((k) => [k, `${k}:meta`])],
+    [BALANCE_TTL, record, ...verified.flatMap((m) => (m && refundable ? [m.paid, m.minted] : [0, 0]))],
+  );
+  let total = Number(moved?.[0] ?? 0);
+  let merged = Number(moved?.[1] ?? 0);
+  if (moved === null) {
+    // No reply is not "did not run". The new key is ours alone, so it tells.
+    const landed = await kvEval<string>("return redis.call('GET', KEYS[1]) or '0'", [newKey], []);
+    if (landed === null || !(Number(landed) > 0)) throw unavailable();
+    total = Number(landed);
+    merged = keys.length;
   }
+  if (total <= 0) return { recoveredCents: 0, tokensMerged: 0 };
+  // Not a sale: this balance was bought and booked once already.
+  return { recoveredCents: total, tokensMerged: merged, minted: purchaseReceipt(token, total, total, total / 100) };
 }
 
 export interface DebitResult {

@@ -46,7 +46,7 @@ import { exampleInputFor, staticOutputExample } from "@/lib/discovery-examples";
 import { discoveryOutputFor } from "@/lib/morpho-health-output-contract";
 import { priceMills } from "@/lib/price";
 import { runCreditHandler, CREDIT_HANDLER_DEADLINE_MS, X402_HANDLER_DEADLINE_MS } from "@/lib/credit-deadline";
-import { paramsFrom, effectivePriceFor, COUPON_PRICE } from "@/lib/effective-price";
+import { claimCoupon, paramsFrom, effectivePriceFor, COUPON_PRICE } from "@/lib/effective-price";
 import { recordExternalRevenue, isOwnPayer } from "@/lib/keepalive-economics";
 import { withPaymentTerms } from "@/lib/challenge-terms";
 import { challengeInputFor, paymentPayloadHint } from "@/lib/challenge-input";
@@ -102,23 +102,6 @@ export const maxDuration = 60;
 // paramsFrom and effectivePriceFor live in src/lib/effective-price.ts so the
 // workflow quote reads the very same price rules this route charges by.
 
-
-/**
- * Take the AI-report coupon for this caller and token, once. Reading it only at
- * pricing time let several concurrent calls all see it and all pay the discount;
- * the atomic DEL means exactly one of them gets it.
- */
-async function claimCoupon(req: NextRequest, service: NonNullable<ReturnType<typeof getService>>): Promise<{ claimed: boolean; key: string }> {
-  const addr = String(paramsFrom(req, service).address ?? "").toLowerCase();
-  const key = `coupon:${srcHash(clientIp(req))}:${addr}`;
-  if (!kvConfigured()) {
-    const had = Boolean(await kvGet(key));
-    if (had) await kvDel(key);
-    return { claimed: had, key };
-  }
-  const n = await kvEval<number>("return redis.call('DEL', KEYS[1])", [key], []);
-  return { claimed: n === 1, key };
-}
 
 /**
  * Post-payment funnel bookkeeping, shared by the x402 and credit pay paths so
