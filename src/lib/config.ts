@@ -5,6 +5,7 @@
  * seller, the buyer and the attribution dashboard. See `.env.example`.
  */
 
+import { OKX_SELLER_WALLET } from "./okx-wallet";
 import type { Network } from "@x402/core/types";
 
 /** Base mainnet. x402 networks are CAIP-2 ids: `eip155:<chainId>`. */
@@ -182,6 +183,7 @@ export function getConfig(): AppConfig {
       ...(process.env.OWN_WALLETS || "").split(","),
       ...(process.env.OWN_WALLETS_EXTRA || "").split(","),
       process.env.PAY_TO_ADDRESS || "",
+      OKX_SELLER_WALLET,
     ]
       .map((s) => s.trim().toLowerCase())
       .filter((s) => /^0x[0-9a-f]{40}$/.test(s)),

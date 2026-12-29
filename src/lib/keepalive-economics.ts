@@ -53,6 +53,7 @@
  */
 
 import "server-only";
+import { OKX_SELLER_WALLET } from "./okx-wallet";
 import { createHash } from "node:crypto";
 import { kvGet, kvSet, kvIncrBy, kvConfigured, kvHIncrBy, kvHGetAll, kvSAdd, kvSMembers, kvSoftBudgetExceeded } from "./kv";
 import { recordPaidCall } from "./live-events";
@@ -95,11 +96,12 @@ const KEY = {
 
 /**
  * Wallets that are ours besides the server buyer: the owner's test wallet (it
- * bought the whole catalog once on 2026-10-11) plus any listed in
+ * bought the whole catalog once on 2026-10-11), the OKX.AI seller wallet that
+ * tests the X Layer rail, plus any listed in
  * OWN_PAYER_ADDRESSES (comma-separated). Their purchases are not demand.
  */
 const OWN_PAYERS = new Set(
-  ["0xfe21a68f21d556a3c4274a44c2fb5410c50cda1c", ...(process.env.OWN_PAYER_ADDRESSES ?? "").split(",")]
+  ["0xfe21a68f21d556a3c4274a44c2fb5410c50cda1c", OKX_SELLER_WALLET, ...(process.env.OWN_PAYER_ADDRESSES ?? "").split(",")]
     .map((a) => a.trim().toLowerCase())
     .filter(Boolean),
 );

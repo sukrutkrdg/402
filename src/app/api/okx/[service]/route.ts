@@ -126,9 +126,9 @@ async function handle(req: NextRequest, ctx: Ctx): Promise<Response> {
       return res;
     }
     await usage(false, true);
-    // The helper writes our main address; this rail has its own.
+    // The helper describes our main address; this rail has its own, and takes GET only.
     const input = challengeInputFor(service, getSiteUrl(), exampleInputFor(service));
-    return withTerms(res, JSON.parse(JSON.stringify(input).replaceAll("/api/x402/", "/api/okx/")));
+    return withTerms(res, JSON.parse(JSON.stringify(input).replaceAll("/api/x402/", "/api/okx/").replace(" POST with the same names in a JSON body also works.", "")));
   } catch (err) {
     if (replayKey) await kvDel(replayKey).catch(() => {});
     console.error(`[okx rail-fail] ${id}: ${err instanceof Error ? err.message : err}`);
