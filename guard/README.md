@@ -19,33 +19,64 @@ Anything the policy does not mention is refused.
 | Payments | Only to payees you list, with a limit per payment and per 24 hours. An address that merely looks like one of yours is refused. |
 | x402 payments | Small payments to services you did not list, with their own limits. |
 | Approvals | Only to spenders you list, up to a dollar cap. Unlimited approvals are refused. Removing one is always allowed. |
-| Swaps | Uniswap SwapRouter02 only. Listed tokens, a fair minimum price, and the output must come back to this wallet. |
+| Swaps | Through 0x, LCX Liberty DEX, Uniswap SwapRouter02 or, on Solana, Jupiter. Listed tokens, a fair minimum price against a price feed, and the output must come back to this wallet. |
 | Token check | Before buying a token not marked `trusted`, it asks 402.com.tr for a signed verdict. AVOID is refused. CAUTION, or no answer, is held for you. |
 | Signatures | Standard Permit, Permit2 and x402 payment signatures, short-lived only. Sign-in messages for sites you list. |
+
+## Networks
+
+| Network | Swaps |
+| --- | --- |
+| Base, Ethereum, Arbitrum, Optimism | 0x, LCX Liberty DEX, Uniswap |
+| Polygon, BNB Chain, Avalanche | 0x, Uniswap |
+| Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood Chain | 0x |
+| Solana | Jupiter |
+| X Layer | payments only |
 
 It never signs raw hashes, free text, contract deployments, batches (`wallet_sendCalls`) or EIP-7702 delegations.
 
 ## Start
 
-You need Node.js 20 or newer. It runs on Windows, macOS and Linux.
+You need Node.js 20 or newer. It is written for Windows, macOS and Linux.
 
-1. Copy the policy for your chain from `examples/` and put in your own payees and limits. There is one for Base, Ethereum, Arbitrum, Optimism, Polygon, BNB Chain and Avalanche.
-2. Set three environment variables:
-   - `GUARD_KEY_FILE`: a file holding the wallet's private key
+1. Run `npm install`, then `node bin/402-guard.mjs init base` (or another chain). This writes `my-policy.json`. Put in your own payees and limits.
+2. Set these environment variables:
+   - `GUARD_KEY_FILE`: a file holding the wallet's private key. For Solana, a `solana-keygen` file or a base58 key.
    - `GUARD_ACCESS_TOKEN`: a random text of at least 16 characters, which the agent sends with each request
    - `GUARD_RPC_URL`: an RPC address for your chain
+   - `GUARD_PRICE_RPC_URL`: only for Solana and World Chain (an Ethereum RPC address) and Berachain (a Monad RPC address), because their price feeds are read there
+   - `GUARD_CREDIT_TOKEN`: optional. A 402.com.tr credit token that pays for token checks. Without it, buying a token not marked `trusted` always waits for you.
 3. Start it:
 
 ```
-npm install
 node bin/402-guard.mjs start --policy my-policy.json --dry-run
 ```
 
-A dry run sends no transactions, but it does sign messages and payment signatures, and those are real. Use a test wallet for it.
-
-4. Point the agent at `http://127.0.0.1:8402` as its wallet RPC, with the header `Authorization: Bearer <access token>`.
+A dry run sends no transactions. On chains other than Solana it still signs messages and payment signatures, and those are real, so use a test wallet.
 
 One guard serves one wallet on one chain. For more, start more, each with its own `--port` and `--dir`.
+
+## For the agent
+
+Send JSON-RPC to `http://127.0.0.1:8402` with the header `Authorization: Bearer <access token>`.
+
+On Ethereum-like chains, use it like any wallet: `eth_accounts`, `eth_sendTransaction`, `eth_signTypedData_v4`.
+
+On Solana:
+
+| Method | Params |
+| --- | --- |
+| `guard_accounts` | `[]` |
+| `guard_swap` | `[{ "sell": "USDC", "buy": "SOL", "amount": "10" }]`. The guard asks Jupiter, checks the answer and sends it. |
+| `signAndSendTransaction` | `[base64 transaction]`, one payment |
+| `signTransaction` | the same, but returns it signed, for x402 payments |
+
+```
+curl http://127.0.0.1:8402 -H "Authorization: Bearer $GUARD_ACCESS_TOKEN" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"guard_swap","params":[{"sell":"USDC","buy":"SOL","amount":"10"}]}'
+```
+
+Error `-32001` means the request waits for the owner. Tell the owner, and send the same request again after the approval. Error `-32000` means refused. The reason is in the message; do not look for a way around it.
 
 ## Requests that wait for you
 
@@ -55,7 +86,7 @@ node bin/402-guard.mjs approve <id>
 node bin/402-guard.mjs deny <id>
 ```
 
-An approval covers that exact request, once, for 15 minutes. The agent then sends it again. It lifts the limits only; every other rule still applies.
+An approval covers that exact request, once, for 15 minutes. It lifts the limits only; every other rule still applies.
 
 ## Keep the agent away from the key
 
@@ -63,9 +94,12 @@ Run the guard as a different user of the computer, or on another machine or cont
 
 ## Known limits
 
-- Other swap routers (0x, LCX Liberty, Jupiter) are refused, because this version cannot read them.
-- Smart contract wallets and Solana are not supported.
+- `maxSlippageBps` compares the worst result of a swap with the price feed. Ask your swap service for about half of it, because feeds can lag a little.
+- LCX's `makerSwap` call is refused: the code that runs it has not been published. LCX swaps through 402.com.tr use the fee contract, which works.
+- LCX's router can be upgraded by its owner, and 0x names its own contracts in a registry. The guard trusts both.
+- On Solana, the swap itself comes from Jupiter's API. The guard checks accounts, amounts and price, but trusts Jupiter to build the route honestly.
+- Smart contract wallets are not supported.
 - It does not simulate transactions.
 - On layer-2 chains the gas limit does not count the layer-1 data fee.
-- USDC is counted as $1. Other prices come from Chainlink; if a price is older than 26 hours, nothing is signed.
+- Stablecoins in the example policies are counted as $1. Other prices come from Chainlink; if a price is older than 26 hours, nothing is signed.
 - A listed payee or spender that turns bad can still take what the policy allows it.

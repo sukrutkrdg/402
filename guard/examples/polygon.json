@@ -30,13 +30,15 @@
   },
   "approvals": {
     "spenders": [
-      "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45"
+      "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
+      "0x0000000000001fF3684f28c67538d4D072C22734"
     ],
     "maxUsd": 100
   },
   "swaps": {
     "router": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
-    "maxSlippageBps": 100,
+    "zeroEx": true,
+    "maxSlippageBps": 200,
     "maxUsd": 100,
     "dailyUsd": 500
   },

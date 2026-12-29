@@ -3,8 +3,6 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 
 const MAX_BODY = 1_000_000;
-const SIGNING = new Set(["eth_sendTransaction", "eth_signTypedData_v4", "personal_sign", "eth_sign", "eth_signTransaction", "eth_sendRawTransaction", "wallet_sendCalls"]);
-const READS = new Set(["eth_blockNumber", "eth_call", "eth_estimateGas", "eth_feeHistory", "eth_gasPrice", "eth_getBalance", "eth_getBlockByNumber", "eth_getCode", "eth_getLogs", "eth_getTransactionByHash", "eth_getTransactionCount", "eth_getTransactionReceipt", "eth_maxPriorityFeePerGas"]);
 const digest = (s) => createHash("sha256").update(s).digest();
 
 export function startServer({ guard, token, rpcUrl, port = 8402, log = () => {} }) {
@@ -16,16 +14,16 @@ export function startServer({ guard, token, rpcUrl, port = 8402, log = () => {} 
     const ok = (result) => ({ jsonrpc: "2.0", id, result });
     if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.method !== "string") return error(-32600, "send one JSON-RPC request");
     const { method, params = [] } = body;
-    if (method === "eth_accounts" || method === "eth_requestAccounts") return ok([guard.address]);
-    if (method === "eth_chainId") return ok(`0x${guard.chainId.toString(16)}`);
-    if (SIGNING.has(method)) {
+    if (method === "guard_accounts" || method === "eth_accounts" || method === "eth_requestAccounts") return ok([guard.address]);
+    if (method === "eth_chainId" && typeof guard.chainId === "number") return ok(`0x${guard.chainId.toString(16)}`);
+    if (guard.signing.has(method)) {
       const r = await guard.request({ method, params });
       log(`${r.action.toUpperCase()} ${method}: ${r.reason}${r.approvalId ? ` [${r.approvalId}]` : ""}`);
       if (r.action === "allow") return ok(r.result);
       if (r.action === "hold") return error(-32001, `held for the owner: ${r.reason}`, { approvalId: r.approvalId, reason: r.reason });
       return error(-32000, `refused: ${r.reason}`, { reason: r.reason });
     }
-    if (!READS.has(method) || !rpcUrl) return error(-32601, `${method} is not available`);
+    if (!guard.reads.has(method) || !rpcUrl) return error(-32601, `${method} is not available`);
     const res = await fetch(rpcUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id, method, params }), signal: AbortSignal.timeout(20_000) });
     return res.json();
   }

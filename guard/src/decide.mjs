@@ -16,7 +16,7 @@ const ERC20 = parseAbi([
 ]);
 const WETH = parseAbi(["function deposit()", "function withdraw(uint256 amount)"]);
 const PERMIT2 = parseAbi(["function approve(address token, address spender, uint160 amount, uint48 expiration)"]);
-// Uniswap SwapRouter02, the only router this version can read.
+// Uniswap SwapRouter02.
 const ROUTER = parseAbi([
   "struct Single { address tokenIn; address tokenOut; uint24 fee; address recipient; uint256 amountIn; uint256 amountOutMinimum; uint160 sqrtPriceLimitX96; }",
   "struct Path { bytes path; address recipient; uint256 amountIn; uint256 amountOutMinimum; }",
@@ -28,17 +28,43 @@ const ROUTER = parseAbi([
   "function multicall(bytes[] data)",
   "function multicall(uint256 deadline, bytes[] data)",
 ]);
+// LCX Liberty DEX, the same addresses on Base, Ethereum, Arbitrum and Optimism. Both contracts
+// measure what the recipient got and revert below minAmountOut (source read on 2026-12-29).
+// makerSwap is left out on purpose: the module that runs it has no published source.
+export const LCX_ROUTER = "0x0000000000b1ae06c96ab73ff4360d7aeaab56f0";
+export const LCX_FEE_ROUTER = "0xa21cc8129ac9ed88435c67b889f66c0279bf63ce";
+const LCX_TYPES = [
+  "struct Hop { uint8 family; address pool; address tokenIn; address tokenOut; uint256 aux; }",
+  "struct Leg { uint256 amountIn; Hop[] hops; }",
+];
+const LCX = parseAbi([...LCX_TYPES, "function swapSplit(address tokenIn, address tokenOut, uint256 totalIn, uint256 minAmountOut, address recipient, uint256 deadline, Leg[] legs) payable"]);
+const LCX_FEE = parseAbi([
+  ...LCX_TYPES,
+  "struct Args { address tokenIn; address tokenOut; uint256 totalIn; uint256 minAmountOut; address recipient; uint256 deadline; address integrator; }",
+  "struct Split { address venue; uint256 venueIn; uint256 venueMinOut; }",
+  "function swapSplitWithFee(Args a, Leg[] legs) payable",
+  "function swapSplitViaPropAMM(Args a, Leg[] legs, address venue, uint256 coreNetOut) payable",
+  "function swapSplitWithPropAMMSplit(Args a, Leg[] splitLegs, Leg[] fullLegs, Split s) payable",
+]);
+// 0x: AllowanceHolder lends `amount` of `token` to one call of a Settler, which reverts unless
+// `recipient` got `minAmountOut`. The genuine Settlers come from 0x's on-chain registry (ctx.settlers).
+export const ZEROEX = "0x0000000000001ff3684f28c67538d4d072c22734";
+const HOLDER = parseAbi(["function exec(address operator, address token, uint256 amount, address target, bytes data) payable"]);
+const SETTLER = parseAbi(["struct Slippage { address recipient; address buyToken; uint256 minAmountOut; }", "function execute(Slippage slippage, bytes[] actions, bytes32 zid) payable"]);
+const ZERO = "0x0000000000000000000000000000000000000000";
+const EEEE = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+const COIN = { address: "native", symbol: "the chain's own coin", decimals: 18, trusted: true };
 const TO_SENDER = "0x0000000000000000000000000000000000000001";
 const TO_ROUTER = "0x0000000000000000000000000000000000000002";
 
-class Stop extends Error {
+export class Stop extends Error {
   constructor(action, reason) {
     super(reason);
     this.action = action;
   }
 }
-const refuse = (reason) => { throw new Stop("refuse", reason); };
-const hold = (reason) => { throw new Stop("hold", reason); };
+export const refuse = (reason) => { throw new Stop("refuse", reason); };
+export const hold = (reason) => { throw new Stop("hold", reason); };
 
 const addr = (value, what) => {
   if (typeof value !== "string" || !isAddress(value, { strict: false })) refuse(`${what} is not an address`);
@@ -54,12 +80,16 @@ const uint = (value, what, bits = 256) => {
   return n;
 };
 
-/** Decode, then encode again: extra or malformed bytes never reach a signature. */
-function read(abi, data) {
+// Apps add a short label after a swap's calldata. Contracts read arguments by offset and never see it.
+const LABEL = 128;
+
+/** Decode, then encode again: malformed bytes never reach a signature, nor more than `tail` extra ones. */
+function read(abi, data, tail = 0) {
   let call;
   try {
     call = decodeFunctionData({ abi, data });
-    if (encodeFunctionData({ abi, functionName: call.functionName, args: call.args }) !== data.toLowerCase()) return null;
+    const exact = encodeFunctionData({ abi, functionName: call.functionName, args: call.args });
+    if (!data.toLowerCase().startsWith(exact) || data.length - exact.length > tail * 2) return null;
   } catch {
     return null;
   }
@@ -71,7 +101,7 @@ export function valueUsd(amount, decimals, price) {
   const unit = 10n ** BigInt(decimals);
   return (amount * price + unit - 1n) / unit;
 }
-const show = (v) => `$${(Number(v / (PRICE_SCALE / 10_000n)) / 10_000).toFixed(2)}`;
+export const show = (v) => `$${(Number(v / (PRICE_SCALE / 10_000n)) / 10_000).toFixed(2)}`;
 
 export function decide(request, ctx) {
   try {
@@ -147,7 +177,9 @@ function call(to, data, value, ctx) {
     if (value === 0n) refuse("an empty transaction does nothing");
     return { reason: "payment to a listed payee", spend: pay(to, valueUsd(value, 18, ctx.nativePrice), ctx) };
   }
-  if (policy.swaps && to === policy.swaps.router) return swapCall(data, value, ctx);
+  if (policy.swaps && to === policy.swaps.router) return uniswapCall(data, value, ctx);
+  if (policy.swaps?.lcx && (to === LCX_ROUTER || to === LCX_FEE_ROUTER)) return lcxCall(to, data, value, ctx);
+  if (policy.swaps?.zeroEx && to === ZEROEX) return zeroExCall(data, value, ctx);
 
   if (to === policy.wrappedNative) {
     const wrap = read(WETH, data);
@@ -178,9 +210,45 @@ function call(to, data, value, ctx) {
 
 // ── swaps ──────────────────────────────────────────────────────────────────────
 
-function swapCall(data, value, ctx) {
-  const { policy, agent, spent } = ctx;
-  const top = read(ROUTER, data) ?? refuse("this router call cannot be read");
+const priceOf = (token, ctx) => (token === COIN ? ctx.nativePrice : ctx.prices.get(token.address));
+
+function withinLimits(usd, buys, ctx) {
+  const { policy, spent } = ctx;
+  if (usd > policy.swaps.maxUsd) hold(`${show(usd)} is over the ${show(policy.swaps.maxUsd)} limit for one swap`);
+  if (spent.swaps + usd > policy.swaps.dailyUsd) hold(`this would pass the ${show(policy.swaps.dailyUsd)} swap limit for 24 hours`);
+  return { reason: "swap back to this wallet", spend: { bucket: "swaps", usd }, buys };
+}
+
+/** One swap whose contract enforces recipient and minimum itself. */
+function guardedSwap({ tokenIn, tokenOut, amountIn, minOut, recipient }, value, ctx) {
+  if (recipient.toLowerCase() !== ctx.agent) refuse("the output goes to another address");
+  if (tokenIn === tokenOut) refuse("the swap ends in the token it starts with");
+  if (amountIn === 0n) refuse("the swap has no input amount");
+  if (value !== (tokenIn === COIN ? amountIn : 0n)) refuse("the coins sent do not match the swap");
+  checkPrice({ tokenIn, tokenOut, maxIn: amountIn, minOut }, ctx);
+  return withinLimits(valueUsd(amountIn, tokenIn.decimals, priceOf(tokenIn, ctx)), tokenOut.trusted ? [] : [tokenOut.address], ctx);
+}
+
+function lcxCall(to, data, value, ctx) {
+  const c = read(to === LCX_ROUTER ? LCX : LCX_FEE, data, LABEL) ?? refuse("this LCX call cannot be read");
+  const [tokenIn, tokenOut, amountIn, minOut, recipient] = to === LCX_ROUTER ? c.args : [c.args[0].tokenIn, c.args[0].tokenOut, c.args[0].totalIn, c.args[0].minAmountOut, c.args[0].recipient];
+  const token = (a) => (a === ZERO ? COIN : listed(a.toLowerCase(), ctx));
+  return guardedSwap({ tokenIn: token(tokenIn), tokenOut: token(tokenOut), amountIn, minOut, recipient }, value, ctx);
+}
+
+function zeroExCall(data, value, ctx) {
+  const c = read(HOLDER, data, LABEL) ?? refuse("this 0x call cannot be read");
+  const [operator, sold, amount, target, inner] = c.args;
+  if (operator !== target || !ctx.settlers?.has(target.toLowerCase())) refuse("the call does not go to a current 0x Settler");
+  const s = read(SETTLER, inner) ?? refuse("the 0x Settler call cannot be read");
+  const { recipient, buyToken, minAmountOut } = s.args[0];
+  const token = (a, coin) => (coin.includes(a.toLowerCase()) ? COIN : listed(a.toLowerCase(), ctx));
+  return guardedSwap({ tokenIn: token(sold, [ZERO, EEEE]), tokenOut: token(buyToken, [EEEE]), amountIn: amount, minOut: minAmountOut, recipient }, value, ctx);
+}
+
+function uniswapCall(data, value, ctx) {
+  const { policy, agent } = ctx;
+  const top = read(ROUTER, data, LABEL) ?? refuse("this router call cannot be read");
   let steps = [top];
   if (top.functionName === "multicall") {
     const inner = top.args.length === 2 ? top.args[1] : top.args[0];
@@ -211,9 +279,7 @@ function swapCall(data, value, ctx) {
     if (!s.tokenOut.trusted) buys.add(s.tokenOut.address);
   }
   if (nativeUsed !== value) refuse("ETH sent with this swap could stay in the router");
-  if (usd > policy.swaps.maxUsd) hold(`${show(usd)} is over the ${show(policy.swaps.maxUsd)} limit for one swap`);
-  if (spent.swaps + usd > policy.swaps.dailyUsd) hold(`this would pass the ${show(policy.swaps.dailyUsd)} swap limit for 24 hours`);
-  return { reason: "swap back to this wallet", spend: { bucket: "swaps", usd }, buys: [...buys] };
+  return withinLimits(usd, [...buys], ctx);
 }
 
 function trade(step, ctx) {
@@ -244,8 +310,8 @@ function finish(tokenIn, tokenOut, recipient, maxIn, minOut, exactIn, limited, c
 }
 
 function checkPrice(s, ctx) {
-  const inUsd = s.maxIn * ctx.prices.get(s.tokenIn.address) * 10n ** BigInt(s.tokenOut.decimals);
-  const outUsd = s.minOut * ctx.prices.get(s.tokenOut.address) * 10n ** BigInt(s.tokenIn.decimals);
+  const inUsd = s.maxIn * priceOf(s.tokenIn, ctx) * 10n ** BigInt(s.tokenOut.decimals);
+  const outUsd = s.minOut * priceOf(s.tokenOut, ctx) * 10n ** BigInt(s.tokenIn.decimals);
   if (outUsd * 10_000n < inUsd * (10_000n - ctx.policy.swaps.slippageBps)) refuse(`the swap may return more than ${Number(ctx.policy.swaps.slippageBps) / 100}% below the market price`);
 }
 

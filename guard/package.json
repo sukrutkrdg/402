@@ -9,5 +9,5 @@
   "exports": { ".": "./src/index.mjs" },
   "files": ["bin", "src", "examples", "README.md"],
   "engines": { "node": ">=20" },
-  "dependencies": { "viem": "^2.21.0" }
+  "dependencies": { "@solana/kit": "^8.6.0", "viem": "^2.21.0" }
 }

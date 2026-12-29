@@ -18,15 +18,17 @@ export function verifySigned(body, headers, { url, key = PINNED_KEY, now = Date.
 }
 
 /** @returns {Promise<"SAFE" | "CAUTION" | "AVOID" | "unknown">} */
-export async function tokenVerdict(address, { url, creditToken, fetcher = fetch, key, now }) {
+export async function tokenVerdict(address, { url, param = "address", creditToken, fetcher = fetch, key, now }) {
   try {
-    const target = `${url}?address=${address}`;
+    const target = `${url}?${param}=${address}`;
     const res = await fetcher(target, { headers: creditToken ? { "x-credit-token": creditToken } : {}, redirect: "error", signal: AbortSignal.timeout(20_000) });
     if (res.status !== 200) return "unknown";
     const body = await res.text();
     if (!verifySigned(body, res.headers, { url: target, key, now })) return "unknown";
     const data = JSON.parse(body).data;
-    if (String(data?.address).toLowerCase() !== address) return "unknown";
+    // Solana addresses are case-sensitive; on other chains the policy keeps them in lower case.
+    const named = String(data?.[param]);
+    if ((param === "mint" ? named : named.toLowerCase()) !== address) return "unknown";
     return ["SAFE", "CAUTION", "AVOID"].includes(data.verdict) ? data.verdict : "unknown";
   } catch {
     return "unknown";

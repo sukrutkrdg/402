@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { privateKeyToAccount } from "viem/accounts";
-import { createGuard, loadPolicy, startServer } from "../src/index.mjs";
+import { createGuard, loadPolicy, solanaChain, solanaKey, startServer } from "../src/index.mjs";
 import { openStore } from "../src/store.mjs";
 
 const HELP = `402-guard: signs for an agent, only what your policy allows.
 
+  402-guard init <chain>    writes my-policy.json; without a name it lists the chains
   402-guard start --policy policy.json [--port 8402] [--dry-run]
   402-guard held            requests waiting for you
   402-guard approve <id>    allow one, once, for 15 minutes
@@ -19,6 +20,8 @@ Environment (start):
   GUARD_KEY_FILE       file with the wallet's private key
   GUARD_ACCESS_TOKEN   the agent sends it as "Authorization: Bearer ..."
   GUARD_RPC_URL        RPC address of your chain
+  GUARD_PRICE_RPC_URL  only for Solana, Berachain and World Chain: RPC address of the
+                       chain the price feeds are on ("priceChainId" in the policy)
   GUARD_CREDIT_TOKEN   optional 402.com.tr credit token for token checks
 `;
 
@@ -29,21 +32,32 @@ const now = () => Math.floor(Date.now() / 1000);
 
 try {
   const store = () => openStore(flag("dir") ?? join(homedir(), ".402-guard"));
-  if (command === "start") {
+  if (command === "init") {
+    const examples = new URL("../examples/", import.meta.url);
+    const chains = readdirSync(examples).map((f) => f.replace(".json", ""));
+    if (!chains.includes(rest[0])) fail(`Pick a chain: ${chains.join(", ")}`);
+    if (existsSync("my-policy.json")) fail("my-policy.json is already here. Rename it first.");
+    writeFileSync("my-policy.json", readFileSync(new URL(`${rest[0]}.json`, examples)));
+    console.log("Wrote my-policy.json. Put in your own payees and limits.");
+  } else if (command === "start") {
     const env = process.env;
     const dryRun = rest.includes("--dry-run");
     if (!flag("policy")) fail("--policy is missing");
     if (!env.GUARD_KEY_FILE) fail("GUARD_KEY_FILE is not set");
     if (!env.GUARD_ACCESS_TOKEN) fail("GUARD_ACCESS_TOKEN is not set");
     if (!env.GUARD_RPC_URL && !dryRun) fail("GUARD_RPC_URL is not set");
-    const key = readFileSync(env.GUARD_KEY_FILE, "utf8").trim();
-    if (!/^(0x)?[0-9a-fA-F]{64}$/.test(key)) fail("GUARD_KEY_FILE does not hold a private key");
-    const account = privateKeyToAccount(key.startsWith("0x") ? key : `0x${key}`);
     const policy = loadPolicy(JSON.parse(readFileSync(flag("policy"), "utf8")));
-    const guard = createGuard({ policy, account, store: store(), rpcUrl: env.GUARD_RPC_URL, dryRun, creditToken: env.GUARD_CREDIT_TOKEN });
+    const key = readFileSync(env.GUARD_KEY_FILE, "utf8").trim();
+    const common = { policy, rpcUrl: env.GUARD_RPC_URL, dryRun };
+    let wallet;
+    if (policy.solana) wallet = { chain: await solanaChain({ ...common, keyBytes: solanaKey(key) }) };
+    else if (/^(0x)?[0-9a-fA-F]{64}$/.test(key)) wallet = { account: privateKeyToAccount(key.startsWith("0x") ? key : `0x${key}`) };
+    else fail("GUARD_KEY_FILE does not hold a private key");
+    const guard = createGuard({ ...common, ...wallet, store: store(), priceRpcUrl: env.GUARD_PRICE_RPC_URL, creditToken: env.GUARD_CREDIT_TOKEN });
+    await guard.check();
     const port = Number(flag("port") ?? 8402);
     await startServer({ guard, token: env.GUARD_ACCESS_TOKEN, rpcUrl: env.GUARD_RPC_URL, port, log: (line) => console.log(new Date().toISOString(), line) });
-    console.log(`Guarding ${account.address} on chain ${policy.chainId} at http://127.0.0.1:${port}${dryRun ? " (dry run: no transaction is sent)" : ""}`);
+    console.log(`Guarding ${guard.address} on ${policy.solana ? "Solana" : `chain ${policy.chainId}`} at http://127.0.0.1:${port}${dryRun ? " (dry run: no transaction is sent)" : ""}`);
   } else if (command === "held") {
     const list = store().held();
     if (!list.length) console.log("Nothing is waiting.");
