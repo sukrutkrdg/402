@@ -7,15 +7,18 @@ interface Payment {
   from: string;
   amountUsdc: string;
   txHash: string;
-  block: string;
+  at: string | null;
   /** How the money moved: "x402" for a real settlement, otherwise the ERC-20
    *  call that did it ("transfer", "transferFrom") — see revenue.ts. */
   method?: string;
   isSettlement?: boolean;
+  /** Paid by one of our own wallets: never revenue. */
+  ours?: boolean;
 }
 interface Revenue {
   payTo: string | null;
-  windowBlocks: number;
+  /** The time the numbers cover, e.g. "24 hours". */
+  window: string;
   count: number;
   totalUsdc: string;
   /** What customers settled over x402 — the revenue number. Everything else that
@@ -24,6 +27,8 @@ interface Revenue {
    *  something other than the business. */
   settledUsdc?: string;
   settledCount?: number;
+  ownUsdc?: string;
+  ownCount?: number;
   nonSettlementUsdc?: string;
   nonSettlementCount?: number;
   keepalive?: KeepaliveLedger | null;
@@ -243,6 +248,7 @@ const chainName = (n: string) =>
 
 /** Proof rows shown before "show more": the log holds up to 1000 payments. */
 const PROOF_PAGE = 10;
+const RECENT_ROWS = 5;
 
 export default function Stats() {
   const [data, setData] = useState<Revenue | null>(null);
@@ -263,6 +269,7 @@ export default function Stats() {
   const [settled, setSettled] = useState<SettlementRow[] | null>(null);
   const [settledOursHidden, setSettledOursHidden] = useState(true);
   const [proofLimit, setProofLimit] = useState(PROOF_PAGE);
+  const [allRecent, setAllRecent] = useState(false);
 
   // The onchain payment lists only know the USDC transfer; the settlement log
   // knows which service it bought. Join them on the tx hash.
@@ -310,7 +317,7 @@ export default function Stats() {
     setLoading(true);
     setError(null);
     try {
-      const r = await fetch(`/api/revenue?blocks=4000`, { headers: { "x-stats-token": tok } });
+      const r = await fetch(`/api/revenue`, { headers: { "x-stats-token": tok } });
       const j = await r.json();
       if (r.status === 401) {
         try {
@@ -444,19 +451,24 @@ export default function Stats() {
             EIP-3009 and says so in the transaction; anything else that arrives
             is a balance change. */}
         <div className="card p-5">
-          <div className="label">Settled by customers (recent window)</div>
+          <div className="label">Settled by customers</div>
           <div className="mt-1 font-mono text-2xl font-bold text-emerald-300">
             {!data ? "—" : data.rpcLimited ? "—" : `$${data.settledUsdc ?? data.totalUsdc}`}
           </div>
           <div className="text-[11px] text-gray-500">
             {data?.rpcLimited
               ? "RPC rate-limited — see BaseScan"
-              : `x402 · ${data?.settledCount ?? 0} payment${(data?.settledCount ?? 0) === 1 ? "" : "s"} · last ~${data?.windowBlocks ?? 0} blocks`}
+              : `x402 · ${data?.settledCount ?? 0} payment${(data?.settledCount ?? 0) === 1 ? "" : "s"} · last ${data?.window ?? "24 hours"} · Base`}
           </div>
+          {!data?.rpcLimited && (data?.ownCount ?? 0) > 0 && (
+            <div className="mt-1 text-[11px] text-gray-500">
+              Not counted: ${data?.ownUsdc} from our own wallets ({data?.ownCount} payment{data?.ownCount === 1 ? "" : "s"})
+            </div>
+          )}
           {!data?.rpcLimited && (data?.nonSettlementCount ?? 0) > 0 && (
             <div className="mt-2 border-t border-base-line pt-2 text-[11px] text-amber-300/80">
               + ${data?.nonSettlementUsdc} arrived without a sale ({data?.nonSettlementCount} transfer
-              {(data?.nonSettlementCount ?? 0) === 1 ? "" : "s"}) — bridges, refunds or your own wallets. Not revenue.
+              {(data?.nonSettlementCount ?? 0) === 1 ? "" : "s"}) — bridges, refunds or dust. Not revenue.
             </div>
           )}
         </div>
@@ -514,7 +526,7 @@ export default function Stats() {
           <div className="label">Payments</div>
           <div className="mt-1 font-mono text-2xl font-bold">{!data ? "—" : data.rpcLimited ? "—" : data.count}</div>
           <div className="text-[11px] text-gray-500">
-            {data?.rpcLimited ? "couldn't read chain this refresh" : "incoming USDC transfers"}
+            {data?.rpcLimited ? "couldn't read chain this refresh" : `incoming USDC transfers · last ${data?.window ?? "24 hours"}`}
           </div>
         </div>
         <div className="card p-5">
@@ -566,11 +578,13 @@ export default function Stats() {
 
         {data && data.payments.length > 0 && (
           <div className="card divide-y divide-base-line/60">
-            {data.payments.map((p) => (
-              <div key={p.txHash} className="flex items-center justify-between gap-3 px-4 py-3">
+            {(allRecent ? data.payments : data.payments.slice(0, RECENT_ROWS)).map((p, i) => (
+              <div key={p.txHash + i} className="flex items-center justify-between gap-3 px-4 py-3">
                 <div className="min-w-0">
                   <div className="text-sm">
                     from <span className="font-mono">{short(p.from)}</span>
+                    {p.ours && <span className="ml-1 text-[10px] text-amber-300/70">ours</span>}
+                    {p.at && <span className="ml-2 text-[11px] text-gray-500">{timeAgo(Date.parse(p.at))}</span>}
                     {serviceFor(p.txHash) && (
                       <span className="ml-2 rounded bg-sky-500/10 px-1.5 py-0.5 text-[11px] text-sky-300">
                         {serviceFor(p.txHash)}
@@ -589,7 +603,7 @@ export default function Stats() {
                 <div className="shrink-0 text-right">
                   <div
                     className={`font-mono text-sm font-bold ${
-                      p.isSettlement === false ? "text-gray-400" : "text-emerald-300"
+                      p.isSettlement === false || p.ours ? "text-gray-400" : "text-emerald-300"
                     }`}
                   >
                     ${p.amountUsdc}
@@ -602,6 +616,13 @@ export default function Stats() {
                 </div>
               </div>
             ))}
+            {data.payments.length > RECENT_ROWS && (
+              <div className="px-4 py-2 text-right">
+                <button className="btn-ghost !px-3 !py-1.5 !text-xs" onClick={() => setAllRecent((v) => !v)}>
+                  {allRecent ? "Show less" : `Show all ${data.payments.length}`}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </section>
