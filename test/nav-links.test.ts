@@ -14,6 +14,7 @@ describe("redesigned navigation", () => {
       "/services",
       "/app",
       "/wallet-check",
+      "/guard",
       "/stocks",
       "/near",
       "/swap",

@@ -29,6 +29,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Agents",
     links: [
       { href: "/agents", label: "MCP & integrations" },
+      { href: "/guard", label: "402 Guard" },
       { href: "/credits", label: "Prepaid credits" },
       { href: "/fleet", label: "Fleet spend limits" },
       { href: "/workflows", label: "Workflows" },
@@ -74,6 +75,7 @@ export const FOOTER_LINKS = [
     title: "Agents & developers",
     links: [
       { href: "/agents", label: "MCP & integrations" },
+      { href: "/guard", label: "402 Guard" },
       { href: "/partners", label: "Wallet & DEX partners" },
       { href: "/playground", label: "Playground" },
       { href: "/terminal", label: "Terminal" },
