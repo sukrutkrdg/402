@@ -23,10 +23,14 @@ vi.mock("@/lib/kv", () => ({
   kvSoftBudgetExceeded: vi.fn(() => false),
 }));
 
+const mode = vi.hoisted(() => ({ value: "normal" }));
+vi.mock("@/lib/kv-budget", () => ({ kvMode: () => mode.value }));
+
 const { recordExternalRevenue, externalLeaderboard, isOwnPayer } = await import("@/lib/keepalive-economics");
 
 describe("external demand leaderboard", () => {
   beforeEach(() => {
+    mode.value = "normal";
     store.clear();
     hashes.clear();
     sets.clear();
@@ -49,6 +53,13 @@ describe("external demand leaderboard", () => {
     expect(lb.distinctPayers).toBe(2);
     expect(lb.since).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(JSON.stringify([...sets.values()].map((s) => [...s]))).not.toMatch(/aaaa|bbbb/i);
+  });
+
+  it("pauses near the KV quota and says so instead of reporting zero", async () => {
+    mode.value = "shed";
+    await recordExternalRevenue(30, "token-risk", "0x1111111111111111111111111111111111111111");
+    expect(hashes.size).toBe(0);
+    expect((await externalLeaderboard()).counting).toBe(false);
   });
 
   it("treats the owner's test wallet as ours", () => {

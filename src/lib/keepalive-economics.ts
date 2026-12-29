@@ -55,7 +55,8 @@
 import "server-only";
 import { OKX_SELLER_WALLET } from "./okx-wallet";
 import { createHash } from "node:crypto";
-import { kvGet, kvSet, kvIncrBy, kvConfigured, kvHIncrBy, kvHGetAll, kvSAdd, kvSMembers, kvSoftBudgetExceeded } from "./kv";
+import { kvGet, kvSet, kvIncrBy, kvConfigured, kvHIncrBy, kvHGetAll, kvSAdd, kvSMembers } from "./kv";
+import { kvMode } from "./kv-budget";
 import { recordPaidCall } from "./live-events";
 
 const KEY = {
@@ -109,6 +110,13 @@ export const isOwnPayer = (addr: string) => OWN_PAYERS.has(addr.toLowerCase());
 /** The same list, published in the agent card so outside counters can exclude it. */
 export const ownPayerWallets = () => [...OWN_PAYERS];
 
+/**
+ * The demand counters cost about ten commands per outside payment, so they stay
+ * on when KV_ANALYTICS=off stops the per-request analytics. They pause only when
+ * the shared KV budget runs low (kv-budget.ts).
+ */
+const demandCountersOn = () => kvConfigured() && kvMode() === "normal";
+
 const payerHash = (addr: string) => createHash("sha256").update(addr.toLowerCase()).digest("hex").slice(0, 16);
 
 /**
@@ -117,12 +125,14 @@ const payerHash = (addr: string) => createHash("sha256").update(addr.toLowerCase
  * (the x402 path filters it before calling recordExternalRevenue).
  */
 export async function externalLeaderboard(): Promise<{
+  /** False when the counters could not be read: the zeros then mean "unknown". */
+  counting: boolean;
   since: string | null;
   externalCalls: number;
   distinctPayers: number;
   services: { id: string; calls: number }[];
 }> {
-  if (!kvConfigured() || kvSoftBudgetExceeded?.()) return { since: null, externalCalls: 0, distinctPayers: 0, services: [] };
+  if (!demandCountersOn()) return { counting: false, since: null, externalCalls: 0, distinctPayers: 0, services: [] };
   const [perServiceSince, bySvc, payers] = await Promise.all([
     kvGet(KEY.externalByServiceSince),
     kvHGetAll(KEY.externalByService),
@@ -135,7 +145,7 @@ export async function externalLeaderboard(): Promise<{
   // Totals come from the per-service counters only. The older all-time
   // `external:calls` may include the owner's test wallet (excluded only from
   // 2026-10-14), so it is not shown publicly.
-  return { since: perServiceSince, externalCalls: services.reduce((n, x) => n + x.calls, 0), distinctPayers: payers.length, services };
+  return { counting: true, since: perServiceSince, externalCalls: services.reduce((n, x) => n + x.calls, 0), distinctPayers: payers.length, services };
 }
 
 /**
@@ -146,7 +156,7 @@ export async function externalLeaderboard(): Promise<{
  * that books revenue elsewhere (NEAR_LEDGER) is not double-counted.
  */
 export async function recordChainSettlement(chain: string, mills: number): Promise<void> {
-  if (!kvConfigured() || !Number.isFinite(mills) || mills <= 0 || kvSoftBudgetExceeded?.()) return;
+  if (!demandCountersOn() || !Number.isFinite(mills) || mills <= 0) return;
   try {
     await Promise.all([
       kvHIncrBy(KEY.externalByChain, chain, 1),
@@ -162,7 +172,7 @@ export async function recordChainSettlement(chain: string, mills: number): Promi
  * dashboard can show which chain agents actually pay on.
  */
 export async function externalByChain(): Promise<{ chain: string; calls: number; usd: number }[]> {
-  if (!kvConfigured() || kvSoftBudgetExceeded?.()) return [];
+  if (!demandCountersOn()) return [];
   const [calls, mills] = await Promise.all([kvHGetAll(KEY.externalByChain), kvHGetAll(KEY.externalChainMills)]);
   return Object.entries(calls)
     .map(([chain, c]) => ({ chain, calls: Number(c) || 0, usd: (Number(mills[chain]) || 0) / 1000 }))
@@ -178,11 +188,10 @@ export async function externalByChain(): Promise<{ chain: string; calls: number;
  */
 export async function recordExternalRevenue(mills: number, serviceId?: string, payer?: string, network?: "base" | "solana" | "xlayer"): Promise<void> {
   if (!kvConfigured() || !Number.isFinite(mills) || mills <= 0) return;
-  const analyticsOff = kvSoftBudgetExceeded?.();
   try {
     if (!(await kvGet(KEY.since))) await kvSet(KEY.since, new Date().toISOString());
     await Promise.all([kvIncrBy(KEY.externalMills, Math.round(mills)), kvIncrBy(KEY.externalCalls, 1)]);
-    if (analyticsOff) return;
+    if (!demandCountersOn()) return;
     if (serviceId) {
       if (!(await kvGet(KEY.externalByServiceSince))) await kvSet(KEY.externalByServiceSince, new Date().toISOString());
       await kvHIncrBy(KEY.externalByService, serviceId, 1);
@@ -245,7 +254,7 @@ export interface KeepaliveEconomics {
  * date, so no caller has to supply a figure and no two periods can be mixed.
  */
 export async function keepaliveEconomics(): Promise<KeepaliveEconomics | null> {
-  if (!kvConfigured() || kvSoftBudgetExceeded?.()) return null;
+  if (!demandCountersOn()) return null;
   const [since, spentRaw, callsRaw, extRaw, extCallsRaw, extMillsRaw] = await Promise.all([
     kvGet(KEY.since),
     kvGet(KEY.spent),

@@ -28,12 +28,13 @@ export const dynamic = "force-dynamic";
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : "—");
 
 export default async function LeaderboardPage() {
-  // One KV read per instance per 5 minutes, whoever asks (mostly crawlers) —
+  // One KV read per instance per 30 minutes, whoever asks (mostly crawlers) —
   // and the last good snapshot when KV is down, instead of a 500.
-  const { value: data } = await snapshot("page:leaderboard", 300_000, async () =>
-    Promise.all([externalLeaderboard(), readHealth(7).catch(() => null)]),
-  );
-  const [lb, health] = data;
+  const [{ value: lb }, { value: health }] = await Promise.all([
+    snapshot("leaderboard", 1_800_000, externalLeaderboard),
+    snapshot("page:leaderboard:health", 1_800_000, () => readHealth(7).catch(() => null)),
+  ]);
+  const count = (n: number) => (lb.counting ? n : "—");
   const byId = new Map(SERVICES.map((s) => [s.id, s]));
   const success = new Map((health?.services ?? []).map((h) => [h.service, h.successPct]));
   const rows = lb.services.slice(0, 25);
@@ -49,7 +50,7 @@ export default async function LeaderboardPage() {
           <>
             Every number here is a paid x402 call whose signer was <em>not</em> us, counted when it settled. Our own
             keepalive and indexing purchases are excluded, and so is any payer we can&apos;t read. No revenue figures,
-            no wallet addresses. Refreshed every 5 minutes; JSON at <a className="page-link" href="/api/leaderboard">/api/leaderboard</a>.
+            no wallet addresses. Refreshed every 30 minutes; JSON at <a className="page-link" href="/api/leaderboard">/api/leaderboard</a>.
           </>
         }
       />
@@ -57,18 +58,18 @@ export default async function LeaderboardPage() {
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="page-panel">
           <div className="label">Outside paid calls</div>
-          <div className="mt-1 font-mono text-2xl font-bold">{lb.externalCalls}</div>
+          <div className="mt-1 font-mono text-2xl font-bold">{count(lb.externalCalls)}</div>
           <div className="mt-1 page-small page-muted">since {day(lb.since)}</div>
         </div>
         <div className="page-panel">
           <div className="label">Distinct outside buyers</div>
-          <div className="mt-1 font-mono text-2xl font-bold">{lb.distinctPayers}</div>
+          <div className="mt-1 font-mono text-2xl font-bold">{count(lb.distinctPayers)}</div>
           <div className="mt-1 page-small page-muted">since {day(lb.since)}</div>
         </div>
         <div className="page-panel">
           <div className="label">Services bought</div>
           <div className="mt-1 font-mono text-2xl font-bold">
-            {lb.services.length}<span className="text-sm page-muted"> / {listedCount}</span>
+            {count(lb.services.length)}<span className="text-sm page-muted"> / {listedCount}</span>
           </div>
         </div>
         <div className="page-panel">
@@ -80,7 +81,9 @@ export default async function LeaderboardPage() {
       <section className="page-panel">
         {rows.length === 0 ? (
           <p className="p-6 page-small page-muted">
-            No outside purchases yet since counting started ({day(lb.since)}). This table fills in as agents buy.
+            {lb.counting
+              ? "No outside purchase has been counted yet. This table fills in as agents buy."
+              : "The counters are paused right now, so these figures are unknown, not zero."}
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -117,7 +120,7 @@ export default async function LeaderboardPage() {
       </section>
 
       <p className="page-small page-muted">
-        Counting started {day(lb.since)}. Calls paid from prepaid credits are not counted here yet.
+        {lb.since ? `Counting started ${day(lb.since)}. ` : ""}Calls paid from prepaid credits are not counted here yet.
       </p>
     </div>
   );
