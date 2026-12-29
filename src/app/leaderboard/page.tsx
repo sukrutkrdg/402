@@ -1,12 +1,12 @@
 /**
- * Public leaderboard: what outside agents actually paid for, from the ledger the
- * x402 path writes at settlement (src/lib/keepalive-economics.ts). Our own
+ * Public leaderboard: what outside agents actually paid for, from the log
+ * written at settlement (src/lib/settlement-log.ts). Our own
  * buyer's purchases — keepalive and indexing — never enter it. Small numbers
  * are shown as they are. JSON at /api/leaderboard.
  */
 
 import { Trophy } from "lucide-react";
-import { externalLeaderboard } from "@/lib/keepalive-economics";
+import { externalLeaderboard } from "@/lib/settlement-log";
 import { readHealth } from "@/lib/health";
 import { snapshot } from "@/lib/snapshot";
 import { SERVICES } from "@/lib/services";

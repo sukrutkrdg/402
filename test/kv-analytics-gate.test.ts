@@ -70,8 +70,7 @@ describe("analytics budget gate", () => {
     await recordExternalRevenue(30, "token-risk", "0xabc", "base");
     expect(kvMock.kvIncrBy).toHaveBeenCalledWith("external:revenue:mills", 30);
     expect(kvMock.kvIncrBy).toHaveBeenCalledWith("external:calls", 1);
-    expect(kvMock.kvHIncrBy).toHaveBeenCalledWith("external:calls:svc", "token-risk", 1);
-    expect(kvMock.kvSAdd).toHaveBeenCalledTimes(1);
+    expect(kvMock.kvHIncrBy).toHaveBeenCalledWith("external:calls:chain", "base", 1);
     expect(kvMock.kvLPush).not.toHaveBeenCalled();
   });
 

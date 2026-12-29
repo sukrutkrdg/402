@@ -1,69 +1,53 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const store = new Map<string, string>();
-const hashes = new Map<string, Record<string, number>>();
-const sets = new Map<string, Set<string>>();
-vi.mock("@/lib/kv", () => ({
-  kvConfigured: () => true,
-  kvGet: vi.fn(async (k: string) => store.get(k) ?? null),
-  kvSet: vi.fn(async (k: string, v: string) => void store.set(k, v)),
-  kvIncrBy: vi.fn(async (k: string, by: number) => {
-    const n = Number(store.get(k) ?? 0) + by;
-    store.set(k, String(n));
-    return n;
+const log = vi.hoisted(() => ({ rows: [] as string[], fail: false }));
+vi.mock("@/lib/kv", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  kvLRange: vi.fn(async () => {
+    if (log.fail) throw new Error("ERR max requests limit exceeded");
+    return log.rows;
   }),
-  kvHIncrBy: vi.fn(async (k: string, f: string, by = 1) => {
-    const h = hashes.get(k) ?? {};
-    h[f] = (h[f] ?? 0) + by;
-    hashes.set(k, h);
-  }),
-  kvHGetAll: vi.fn(async (k: string) => hashes.get(k) ?? {}),
-  kvSAdd: vi.fn(async (k: string, m: string) => void (sets.get(k) ?? sets.set(k, new Set()).get(k)!).add(m)),
-  kvSMembers: vi.fn(async (k: string) => [...(sets.get(k) ?? [])]),
-  kvSoftBudgetExceeded: vi.fn(() => false),
 }));
 
-const mode = vi.hoisted(() => ({ value: "normal" }));
-vi.mock("@/lib/kv-budget", () => ({ kvMode: () => mode.value }));
+const { externalLeaderboard } = await import("@/lib/settlement-log");
+const { isOwnPayer } = await import("@/lib/keepalive-economics");
 
-const { recordExternalRevenue, externalLeaderboard, isOwnPayer } = await import("@/lib/keepalive-economics");
+const A = "0xAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAa";
+const SOL = "4au4N67H9KpfqgPC5yEu15Ac6weHJVNnkRQnW7sucgHX";
+const OURS = "0xFe21a68f21d556A3C4274a44c2Fb5410c50cDa1C";
+const row = (service: string, payer: string, at: string, network = "eip155:8453") =>
+  JSON.stringify({ at, service, serviceName: service, price: "$0.03", payer, tx: "0x1", network, rail: "x402" });
 
 describe("external demand leaderboard", () => {
   beforeEach(() => {
-    mode.value = "normal";
-    store.clear();
-    hashes.clear();
-    sets.clear();
+    log.rows = [];
+    log.fail = false;
   });
 
-  it("ranks services by outside paid calls and counts distinct payers without storing addresses", async () => {
-    const a = "0xAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAa";
-    const b = "0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB";
-    await recordExternalRevenue(30, "token-risk", a);
-    await recordExternalRevenue(30, "token-risk", b);
-    await recordExternalRevenue(30, "token-risk", a);
-    await recordExternalRevenue(50, "pre-trade-gate", a);
-
+  it("ranks services by outside payments on every chain, without our own wallets or any address", async () => {
+    log.rows = [
+      row("token-risk", A, "2026-12-29T10:00:00Z"),
+      row("token-risk", A.toLowerCase(), "2026-12-28T10:00:00Z"),
+      row("pre-trade-gate", SOL, "2026-12-27T10:00:00Z", "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"),
+      row("token-risk", OURS, "2026-12-26T10:00:00Z"),
+    ];
     const lb = await externalLeaderboard();
-    expect(lb.services).toEqual([
-      { id: "token-risk", calls: 3 },
-      { id: "pre-trade-gate", calls: 1 },
-    ]);
-    expect(lb.externalCalls).toBe(4);
-    expect(lb.distinctPayers).toBe(2);
-    expect(lb.since).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(JSON.stringify([...sets.values()].map((s) => [...s]))).not.toMatch(/aaaa|bbbb/i);
+    expect(lb).toEqual({
+      counting: true,
+      since: "2026-12-26T10:00:00Z",
+      externalCalls: 3,
+      distinctPayers: 2,
+      services: [{ id: "token-risk", calls: 2 }, { id: "pre-trade-gate", calls: 1 }],
+    });
   });
 
-  it("pauses near the KV quota and says so instead of reporting zero", async () => {
-    mode.value = "shed";
-    await recordExternalRevenue(30, "token-risk", "0x1111111111111111111111111111111111111111");
-    expect(hashes.size).toBe(0);
+  it("says unknown instead of zero when the log cannot be read", async () => {
+    log.fail = true;
     expect((await externalLeaderboard()).counting).toBe(false);
   });
 
   it("treats the owner's test wallet as ours", () => {
-    expect(isOwnPayer("0xFe21a68f21d556A3C4274a44c2Fb5410c50cDa1C")).toBe(true);
+    expect(isOwnPayer(OURS)).toBe(true);
     expect(isOwnPayer("0x1111111111111111111111111111111111111111")).toBe(false);
   });
 });

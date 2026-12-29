@@ -54,8 +54,7 @@
 
 import "server-only";
 import { OKX_SELLER_WALLET } from "./okx-wallet";
-import { createHash } from "node:crypto";
-import { kvGet, kvSet, kvIncrBy, kvConfigured, kvHIncrBy, kvHGetAll, kvSAdd, kvSMembers } from "./kv";
+import { kvGet, kvSet, kvIncrBy, kvConfigured, kvHIncrBy, kvHGetAll } from "./kv";
 import { kvMode } from "./kv-budget";
 import { recordPaidCall } from "./live-events";
 
@@ -83,16 +82,10 @@ const KEY = {
   /** From then on, in mills: a $0.002 sale is 2. */
   externalMills: "external:revenue:mills",
   externalCalls: "external:calls",
-  /** Per-service external paid calls (hash serviceId → count), for the public leaderboard. */
-  externalByService: "external:calls:svc",
-  /** When per-service counting began — later than `since`. */
-  externalByServiceSince: "external:calls:svc:since",
   /** Per-chain external paid calls (hash "base"|"solana" → count) — which rail agents pay on. */
   externalByChain: "external:calls:chain",
   /** Per-chain external revenue in mills (hash "base"|"solana" → mills). */
   externalChainMills: "external:mills:chain",
-  /** Distinct external payers, as truncated sha256 hashes — never addresses. */
-  externalPayers: "external:payers",
 } as const;
 
 /**
@@ -116,37 +109,6 @@ export const ownPayerWallets = () => [...OWN_PAYERS];
  * the shared KV budget runs low (kv-budget.ts).
  */
 const demandCountersOn = () => kvConfigured() && kvMode() === "normal";
-
-const payerHash = (addr: string) => createHash("sha256").update(addr.toLowerCase()).digest("hex").slice(0, 16);
-
-/**
- * Public, demand-only view for the leaderboard: what outside payers bought.
- * Counts only — no revenue, no addresses. Our own buyer never enters these keys
- * (the x402 path filters it before calling recordExternalRevenue).
- */
-export async function externalLeaderboard(): Promise<{
-  /** False when the counters could not be read: the zeros then mean "unknown". */
-  counting: boolean;
-  since: string | null;
-  externalCalls: number;
-  distinctPayers: number;
-  services: { id: string; calls: number }[];
-}> {
-  if (!demandCountersOn()) return { counting: false, since: null, externalCalls: 0, distinctPayers: 0, services: [] };
-  const [perServiceSince, bySvc, payers] = await Promise.all([
-    kvGet(KEY.externalByServiceSince),
-    kvHGetAll(KEY.externalByService),
-    kvSMembers(KEY.externalPayers),
-  ]);
-  const services = Object.entries(bySvc)
-    .map(([id, calls]) => ({ id, calls: Number(calls) || 0 }))
-    .filter((s) => s.calls > 0)
-    .sort((a, b) => b.calls - a.calls);
-  // Totals come from the per-service counters only. The older all-time
-  // `external:calls` may include the owner's test wallet (excluded only from
-  // 2026-10-14), so it is not shown publicly.
-  return { counting: true, since: perServiceSince, externalCalls: services.reduce((n, x) => n + x.calls, 0), distinctPayers: payers.length, services };
-}
 
 /**
  * Tally one external settlement onto the per-chain counters (base | solana | near).
@@ -192,14 +154,9 @@ export async function recordExternalRevenue(mills: number, serviceId?: string, p
     if (!(await kvGet(KEY.since))) await kvSet(KEY.since, new Date().toISOString());
     await Promise.all([kvIncrBy(KEY.externalMills, Math.round(mills)), kvIncrBy(KEY.externalCalls, 1)]);
     if (!demandCountersOn()) return;
-    if (serviceId) {
-      if (!(await kvGet(KEY.externalByServiceSince))) await kvSet(KEY.externalByServiceSince, new Date().toISOString());
-      await kvHIncrBy(KEY.externalByService, serviceId, 1);
-    }
     // Which rail the payment settled on. A Solana payer can't be read (base58,
     // not EVM), so network comes from the payment payload; default "base".
     await recordChainSettlement(network ?? "base", mills);
-    if (payer) await kvSAdd(KEY.externalPayers, payerHash(payer));
   } catch {
     /* the settlement is the point; this is only the books */
   }
