@@ -46,7 +46,7 @@ export function RulesBuilder() {
         <legend className="mb-2 font-semibold">Payments</legend>
         <label className="flex flex-col gap-1 text-sm">
           Who may be paid (one address per line)
-          <textarea className="page-input p-3 font-mono" rows={3} spellCheck={false} autoComplete="off" value={c.payees} onChange={(e) => set({ payees: e.target.value })} aria-describedby="payees-hint" />
+          <textarea className="page-input font-mono" style={{ padding: ".7rem .8rem" }} rows={3} spellCheck={false} autoComplete="off" value={c.payees} onChange={(e) => set({ payees: e.target.value })} aria-describedby="payees-hint" />
         </label>
         <p id="payees-hint" className="page-small page-muted">
           Public addresses only, never a private key. {policy && policy.payees.length === 0 ? "With no address here, ordinary payments are refused." : ""}

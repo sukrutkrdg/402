@@ -143,6 +143,13 @@ export default function GuardPage() {
         </p>
       </section>
 
+      <section className="page-panel flex flex-col gap-3">
+        <h2 className="text-xl font-semibold">See it in a minute</h2>
+        <video className="w-full rounded-xl" controls muted playsInline preload="none" poster="/guard/demo.jpg" width={1280} height={720} aria-label="Walkthrough of 402 Guard: making the rules, then trying it in a terminal. No sound; captions are in the picture.">
+          <source src="/guard/demo.mp4" type="video/mp4" />
+        </video>
+      </section>
+
       <section id="rules" className="page-panel flex scroll-mt-24 flex-col gap-4">
         <h2 className="text-xl font-semibold">Make your rules</h2>
         <p className="text-sm">
