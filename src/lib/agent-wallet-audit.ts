@@ -64,6 +64,8 @@ export async function agentWalletAudit(params: Record<string, string>) {
 
   const approvalRisk = {
     available: !approvalsUnavailable,
+    /** False when the approval list may be missing grants. */
+    complete: appr !== null && appr.partial !== true && !appr.omittedTokens,
     count: (appr?.revokeQueue?.length ?? 0),
     highPriorityCount: appr?.highPriorityCount ?? 0,
     usdAtRisk: appr?.totalUsdAtRisk ?? 0,

@@ -22,6 +22,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${site}/partners`, lastModified: now, priority: 0.8 },
     { url: `${site}/dashboard`, lastModified: now, priority: 0.5 },
     { url: `${site}/app`, lastModified: now, priority: 0.8 },
+    { url: `${site}/wallet-check`, lastModified: now, priority: 0.8 },
     { url: `${site}/scout`, lastModified: now, priority: 0.6 },
     { url: `${site}/playground`, lastModified: now, priority: 0.6 },
     { url: `${site}/workflows`, lastModified: now, priority: 0.7 },

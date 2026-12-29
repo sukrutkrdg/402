@@ -13,6 +13,7 @@ describe("redesigned navigation", () => {
       "/",
       "/services",
       "/app",
+      "/wallet-check",
       "/stocks",
       "/near",
       "/swap",

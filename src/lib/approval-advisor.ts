@@ -68,6 +68,7 @@ export async function approvalAdvisor(params: Record<string, string>) {
         spender: s.spender ?? null,
         spenderLabel: s.label ?? null,
         unlimited,
+        allowance: s.allowance ?? null,
         usdAtRisk: +Number(usd).toFixed(2),
         priority: flagged || (unlimited && unlabelled && usd > 0) ? "high" : usd > 100 || unlimited ? "medium" : "low",
         reasons,
