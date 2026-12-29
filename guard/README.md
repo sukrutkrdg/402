@@ -98,6 +98,8 @@ Run the guard as a different user of the computer, or on another machine or cont
 - LCX's `makerSwap` call is refused, because we found no published source for the code that runs it. `swapSplitWithFee` on LCX's router has no published source either; there we tested by simulation that a swap paying too little reverts.
 - LCX's router can be upgraded by its owner, and 0x names its own contracts in a registry. The guard trusts both.
 - On Solana, the swap itself comes from Jupiter's API. The guard checks accounts, amounts and price, but trusts Jupiter to build the route honestly.
+- A small x402 payment may go to anyone, within the `x402` limits, because services are not listed. Leave `x402` out of the policy if the agent does not need it.
+- On Solana a payment over the limit can hardly be approved in time: the approval is for that exact transaction, and Solana lets it expire after about a minute. Raise the limit in the policy instead. Swaps do not have this problem.
 - Smart contract wallets are not supported.
 - It does not simulate transactions.
 - On layer-2 chains the gas limit does not count the layer-1 data fee.

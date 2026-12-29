@@ -127,7 +127,8 @@ export async function solanaChain({ policy, keyBytes, rpcUrl, dryRun, fetcher = 
         const to = accounts.get(destination);
         const usd = valueUsd(u64(d, 1), token.decimals, ctx.prices.get(mint));
         if (to && to.mint === mint && policy.payees.has(to.owner)) spend = within("payments", usd, ctx, "payment");
-        else if (policy.x402?.token === mint) spend = within("x402", usd, ctx, "x402 payment");
+        // In an x402 payment the service's side pays the network fee. A plain transfer to a stranger is not one.
+        else if (policy.x402?.token === mint && t.payer !== agent) spend = within("x402", usd, ctx, "x402 payment");
         else refuse("the tokens do not go to a listed payee");
       } else refuse("the transaction has a step that is not allowed");
     }

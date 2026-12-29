@@ -63,6 +63,7 @@ describe("402 Guard on Solana: payments", () => {
     const mine = await ataOf(AGENT, USDC);
     const bad: Ix[][] = [
       [sol(thief.address, 1000)],
+      [await usdc(thief.address, 10_000)],
       [sol(shop.address, 1000), sol(thief.address, 1000)],
       [sol(shop.address, 1000), sol(shop.address, 1000)],
       [{ program: TOKEN, accounts: [mine, thief.address, AGENT], data: Buffer.concat([Buffer.from([4]), n(1, 8)]) }],
