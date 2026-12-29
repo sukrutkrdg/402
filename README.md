@@ -43,6 +43,19 @@ One Next.js app plays all three roles in the x402 flow:
 | **Buyer** (client) | `s` (service) | `src/app/api/buy/route.ts` |
 | **Facilitator** (Coinbase CDP) | `w` = `cdp_facil` | settles + writes the calldata suffix |
 
+## 402 Guard: a local signer for AI agents
+
+[`402-guard`](guard/README.md) runs on your own computer, holds the agent's wallet key and signs only what your policy
+allows. Requests over a limit wait for you; anything else is refused. 14 EVM chains, X Layer (payments only) and Solana.
+Version 0.1, no outside audit yet.
+
+```
+npm install -g 402-guard
+402-guard try
+```
+
+Guide: [402.com.tr/guard](https://402.com.tr/guard)
+
 ## What it does
 
 - **Marketplace** (`/`): every service is a real x402-protected, pay-per-call endpoint — pay from your own
