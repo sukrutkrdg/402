@@ -12,8 +12,8 @@
  * Scanning and recording run whether or not Telegram is configured; posting and
  * the EAS attestation (which always accompanied a public post) need Telegram.
  *
- * Schedule (vercel.json): every 4h at :15 — "15 0,4,8,12,16,20 * * *", 6 runs/day (was
- * once a day). Cost per run, upper bound: 3 feed calls (GeckoTerminal + 2
+ * Schedule: NOT in vercel.json (the crons were trimmed), so it runs only when called.
+ * Intended: every 4h at :15 — "15 0,4,8,12,16,20 * * *", 6 runs/day. Cost per run, upper bound: 3 feed calls (GeckoTerminal + 2
  * DexScreener) + up to 20 tokens × ~11 upstream calls (2 GoPlus — our direct
  * sell-side check plus the 90s-cached one shared by token-risk/holders — ~8 Base
  * RPC reads, 1 DexScreener) ≈ 225 calls, and ~9 KV commands per token (seen
@@ -154,10 +154,10 @@ export async function GET(req: NextRequest) {
 
   const tg = telegram();
 
-  let tokens: Array<{ tokenAddress?: string | null; description?: string | null }> = [];
+  let tokens: Array<{ address?: string | null; description?: string | null }> = [];
   try {
-    const data = (await newTokens({})) as { tokens?: typeof tokens };
-    tokens = data.tokens ?? [];
+    const data = (await newTokens({})) as { pairs?: typeof tokens };
+    tokens = data.pairs ?? [];
   } catch {
     return NextResponse.json({ error: "new-tokens unavailable", posted: 0, recorded: 0 });
   }
@@ -174,7 +174,7 @@ export async function GET(req: NextRequest) {
   };
 
   for (const t of tokens.slice(0, SCOUT_MAX_SCANS)) {
-    const addr = t.tokenAddress;
+    const addr = t.address;
     if (!addr || !/^0x[0-9a-fA-F]{40}$/.test(addr)) continue;
 
     // Dedup — don't repost the same token (7-day memory).

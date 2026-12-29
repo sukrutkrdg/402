@@ -93,7 +93,7 @@ afterEach(() => {
 
 describe("token-scout records what it computed", () => {
   it("a scored token is recorded with its level, score, signals and sources verbatim", async () => {
-    newTokens.mockResolvedValue({ tokens: [{ tokenAddress: A }] });
+    newTokens.mockResolvedValue({ pairs: [{ address: A }] });
     mockFetch({ [A]: { token_symbol: "FOO", is_mintable: "1", sell_tax: "0.05" } });
     rugScore.mockResolvedValue({
       rugScore: 82,
@@ -127,7 +127,7 @@ describe("token-scout records what it computed", () => {
   });
 
   it("a sell-side hit records the GoPlus flags and the real attestation tx, with no invented level", async () => {
-    newTokens.mockResolvedValue({ tokens: [{ tokenAddress: A }] });
+    newTokens.mockResolvedValue({ pairs: [{ address: A }] });
     mockFetch({ [A]: { token_symbol: "HP", is_honeypot: "1", sell_tax: "0.99" } });
     attestScam.mockResolvedValue({ uid: TX, txHash: TX, scanUrl: `https://base.easscan.org/attestation/tx/${TX}` });
 
@@ -148,7 +148,7 @@ describe("token-scout records what it computed", () => {
 
   it("without Telegram it still scans and records, but posts and attests nothing", async () => {
     vi.stubEnv("TELEGRAM_SCOUT_CHAT", "");
-    newTokens.mockResolvedValue({ tokens: [{ tokenAddress: A }] });
+    newTokens.mockResolvedValue({ pairs: [{ address: A }] });
     const calls = mockFetch({ [A]: { is_honeypot: "1" } });
     const body = await (await scout(cronReq())).json();
     expect(body.posted).toBe(0);
@@ -158,7 +158,7 @@ describe("token-scout records what it computed", () => {
   });
 
   it("degraded scans are marked, with what did not answer", async () => {
-    newTokens.mockResolvedValue({ tokens: [{ tokenAddress: A }, { tokenAddress: B }] });
+    newTokens.mockResolvedValue({ pairs: [{ address: A }, { address: B }] });
     mockFetch({ [A]: "down", [B]: "down" });
     rugScore
       .mockResolvedValueOnce({
@@ -194,7 +194,7 @@ describe("token-scout records what it computed", () => {
   });
 
   it("a token seen in the last 7 days is not rescanned or re-recorded", async () => {
-    newTokens.mockResolvedValue({ tokens: [{ tokenAddress: A }] });
+    newTokens.mockResolvedValue({ pairs: [{ address: A }] });
     mockFetch({ [A]: "down" });
     rugScore.mockRejectedValue(new Error("x"));
     await scout(cronReq());
@@ -204,7 +204,7 @@ describe("token-scout records what it computed", () => {
 
   it("a KV write failure does not break the cron — scanning and posting carry on", async () => {
     failPush.on = true;
-    newTokens.mockResolvedValue({ tokens: [{ tokenAddress: A }, { tokenAddress: B }] });
+    newTokens.mockResolvedValue({ pairs: [{ address: A }, { address: B }] });
     const calls = mockFetch({ [A]: { is_honeypot: "1" }, [B]: "down" });
     rugScore.mockResolvedValue({ rugScore: 75, level: "high", degraded: false, signals: [], sources: [], sourcesMissing: [] });
     const res = await scout(cronReq());
