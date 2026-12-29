@@ -138,6 +138,23 @@ x-credit-token: ck_PARENT_TREASURY_TOKEN
           .
         </p>
       </section>
+
+      <section className="page-panel flex flex-col gap-4">
+        <h2 className="text-lg font-semibold">Swap routing sources</h2>
+        <ul className="flex list-disc flex-col gap-2 pl-5 text-sm text-gray-400">
+          <li>
+            <strong className="text-gray-200">Base, Arbitrum, Ethereum and Optimism:</strong> swaps routed through{" "}
+            <a className="page-link" href="https://dex.lcx.com/business" target="_blank" rel="noopener noreferrer">
+              LCX Liberty DEX
+            </a>{" "}
+            or{" "}
+            <a className="page-link" href="https://0x.org" target="_blank" rel="noopener noreferrer">
+              0x
+            </a>
+            , whichever gives the better price.
+          </li>
+        </ul>
+      </section>
     </div>
   );
 }
