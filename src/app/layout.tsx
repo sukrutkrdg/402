@@ -3,6 +3,7 @@ import "./globals.css";
 import { Geist, Geist_Mono } from "next/font/google";
 import { getBaseAppId, getSiteUrl } from "@/lib/config";
 import FarcasterReady from "@/components/FarcasterReady";
+import NewYear from "@/components/NewYear";
 import { SiteHeader } from "@/components/ui/Header";
 import { SiteFooter } from "@/components/ui/Footer";
 
@@ -113,6 +114,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <FarcasterReady />
         <SiteHeader />
         <main className="mx-auto max-w-6xl px-5 py-8">{children}</main>
+        <NewYear />
         <SiteFooter />
       </body>
     </html>
