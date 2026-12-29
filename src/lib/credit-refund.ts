@@ -15,31 +15,31 @@
  *        - Spent $21 → refundable $0.00 (buyer already consumed >$20 of calls).
  *   3. Atomic Lua burn: reading live balance + sub-cent mills remainder,
  *      computing refundable principal, deleting `credit:<handle>` (which also
- *      immediately stops all Fleet child tokens under it), and adjusting the
- *      liability ledger run in ONE Redis EVAL on the primary — concurrent calls
+ *      immediately stops all Fleet child tokens under it), adjusting the
+ *      liability ledger and writing the refund record run in ONE Redis EVAL on
+ *      the primary — concurrent calls
  *      can never double-refund or spend-and-refund the same cent.
- *   4. Two payout execution modes:
- *      - Automatic on-chain ERC-20 transfer when `REFUND_WALLET_PRIVATE_KEY` is
- *        configured and funded (separate capped float wallet — never `payTo`).
- *      - Durable `queued` record (`credit:refund:<id>` + `credits:refunds:pending`)
- *        when no hot key is kept on the server.
+ *   4. Payout: refund-payout.ts sends the transfer from the refund wallet
+ *      (REFUND_WALLET_PRIVATE_KEY, a small separate float — never `payTo`) and
+ *      retries until it is confirmed. Without a key the refund stays queued and
+ *      the owner is alerted.
  */
 
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { createPublicClient, createWalletClient, erc20Abi, type Address } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
-import { base, mainnet } from "viem/chains";
-import { baseTransport } from "./base-transport";
-import { USDC_BASE } from "./config";
 import { creditHandle, isCreditTokenShape } from "./credits";
-import { ETH_USDC, ETH_USDT, formatMicroUsdc } from "./eth-credits";
-import { ethTransport } from "./eth-transport";
-import { kvConfigured, kvEval, kvGet, kvLPush, kvLRange, kvSMembers, kvSet, kvSetChecked } from "./kv";
-import { explorerTx } from "./settlement-log";
+import { kvConfigured, kvEval, kvGet, kvSMembers, kvSet } from "./kv";
+import {
+  PENDING_REFUNDS_SET,
+  REFUND_RECORD_TTL,
+  REFUND_RECORD_VERSION,
+  processRefund,
+  readRefund,
+  refundKey,
+  type CreditRefundRecord,
+} from "./refund-payout";
 
 const BALANCE_TTL = 60 * 60 * 24 * 180;
-const REFUND_RECORD_TTL = 60 * 60 * 24 * 180;
 
 export const MIN_REFUND_CENTS_BASE = 10; // $0.10 on Base (~$0.001 gas)
 export const MIN_REFUND_CENTS_ETH = 100; // $1.00 on Ethereum L1
@@ -55,25 +55,6 @@ export interface CreditPurchaseMeta {
   updatedAt: string;
 }
 
-export interface CreditRefundRecord {
-  refundId: string;
-  status: "queued" | "sent";
-  recipient: string;
-  originNetwork: string;
-  payoutNetwork: "eip155:8453" | "eip155:1";
-  asset: "USDC" | "USDT";
-  paidCents: number;
-  mintedCents: number;
-  spentCreditCents: number;
-  burnedCreditCents: number;
-  refundedCents: number;
-  refundedUsd: number;
-  txHash: string | null;
-  explorerUrl: string | null;
-  createdAt: string;
-  sentAt: string | null;
-}
-
 export class CreditRefundError extends Error {
   constructor(
     message: string,
@@ -85,8 +66,6 @@ export class CreditRefundError extends Error {
 }
 
 export const metaKeyByHandle = (handle: string) => `credit:${handle}:meta`;
-export const refundKey = (refundId: string) => `credit:refund:${refundId}`;
-export const PENDING_REFUNDS_KEY = "credits:refunds:pending";
 
 /** Message signed by the paying wallet when requesting a refund without presenting the token. */
 export function creditRefundMessage(address: string, issuedAt: string): string {
@@ -208,8 +187,11 @@ async function assertNotChildToken(handle: string): Promise<void> {
 
 /**
  * KEYS: [1] credit:<handle>, [2] credit:<handle>:mills, [3] credit:<handle>:meta,
- *       [4] credit:owner:<payer>, [5] credits:paid:cents, [6] credits:minted:cents
- * ARGV: [1] paidCents, [2] mintedCents, [3] minRefundCents
+ *       [4] credit:owner:<payer>, [5] credits:paid:cents, [6] credits:minted:cents,
+ *       [7] credit:refund:<id>, [8] unpaid refund ids
+ * ARGV: [1] paidCents, [2] mintedCents, [3] minRefundCents, [4] refund record JSON
+ *       without its closing brace (the amounts are only known here), [5] record TTL,
+ *       [6] refund id
  * -> [refundableCents | -1 below_min | -2 empty, spendableCents, spentCreditCents]
  */
 export const BURN_FOR_REFUND_LUA = `
@@ -229,6 +211,9 @@ redis.call('DEL', KEYS[1], KEYS[2], KEYS[3])
 redis.call('SREM', KEYS[4], KEYS[1])
 redis.call('DECRBY', KEYS[5], refundable)
 redis.call('DECRBY', KEYS[6], spendable)
+local amounts = string.format(',"refundedCents":%d,"burnedCreditCents":%d,"spentCreditCents":%d}', refundable, spendable, spent)
+redis.call('SET', KEYS[7], ARGV[4] .. amounts, 'EX', ARGV[5])
+redis.call('SADD', KEYS[8], ARGV[6])
 return {refundable, spendable, spent}
 `;
 
@@ -286,46 +271,11 @@ export async function quoteTokenRefund(token: string, requestedNetwork?: string 
   };
 }
 
-async function trySendOnchainRefund(rec: CreditRefundRecord): Promise<string | null> {
-  const pk = (process.env.REFUND_WALLET_PRIVATE_KEY || "").trim();
-  if (!/^0x[0-9a-fA-F]{64}$/.test(pk)) return null;
-  try {
-    const account = privateKeyToAccount(pk as `0x${string}`);
-    const isEth = rec.payoutNetwork === "eip155:1";
-    const chain = isEth ? mainnet : base;
-    const transport = isEth ? ethTransport(10_000) : baseTransport(10_000);
-    const tokenAddr = (isEth ? (rec.asset === "USDT" ? ETH_USDT : ETH_USDC) : USDC_BASE) as Address;
-    const micro = BigInt(rec.refundedCents) * 10_000n;
-
-    const pub = createPublicClient({ chain, transport });
-    const held = await pub.readContract({
-      address: tokenAddr,
-      abi: erc20Abi,
-      functionName: "balanceOf",
-      args: [account.address],
-    });
-    if (held < micro) {
-      console.warn(`[credit-refund] ${rec.refundId}: float wallet holds ${formatMicroUsdc(held)} < ${formatMicroUsdc(micro)} ${rec.asset}; queued`);
-      return null;
-    }
-
-    const wallet = createWalletClient({ account, chain, transport });
-    const hash = await wallet.writeContract({
-      address: tokenAddr,
-      abi: erc20Abi,
-      functionName: "transfer",
-      args: [rec.recipient as Address, micro],
-    });
-    return hash;
-  } catch (err) {
-    console.error(`[credit-refund] ${rec.refundId}: auto-payout failed, keeping queued: ${(err as Error).message}`);
-    return null;
-  }
-}
-
 export async function burnHandleForRefund(
   handle: string,
   requestedNetwork?: string | null,
+  /** How long to wait for the transfer to confirm; null leaves the payout to the cron. */
+  confirmMs: number | null = 15_000,
 ): Promise<CreditRefundRecord> {
   await assertNotChildToken(handle);
   const metaRaw = await kvGet(metaKeyByHandle(handle));
@@ -341,6 +291,22 @@ export async function burnHandleForRefund(
     );
   }
   const target = resolvePayoutTarget(meta, requestedNetwork);
+  const refundId = `crf_${randomBytes(12).toString("hex")}`;
+  const draft = {
+    refundId,
+    status: "queued",
+    recipient: meta.payer,
+    originNetwork: meta.network,
+    payoutNetwork: target.payoutNetwork,
+    asset: target.asset,
+    paidCents: meta.paidCents,
+    mintedCents: meta.mintedCents,
+    txHash: null,
+    explorerUrl: null,
+    createdAt: new Date().toISOString(),
+    sentAt: null,
+    v: REFUND_RECORD_VERSION,
+  };
   const res = await kvEval<number[]>(
     BURN_FOR_REFUND_LUA,
     [
@@ -350,13 +316,14 @@ export async function burnHandleForRefund(
       `credit:owner:${meta.payer}`,
       "credits:paid:cents",
       "credits:minted:cents",
+      refundKey(refundId),
+      PENDING_REFUNDS_SET,
     ],
-    [meta.paidCents, meta.mintedCents, target.minRefundCents],
+    [meta.paidCents, meta.mintedCents, target.minRefundCents, JSON.stringify(draft).slice(0, -1), REFUND_RECORD_TTL, refundId],
   );
-  if (!Array.isArray(res)) {
-    throw new CreditRefundError("Refund unavailable (storage error) — balance was NOT touched, retry shortly.", 503);
-  }
-  const [code, spendable, second] = res.map(Number);
+  // No answer is not "nothing happened": the script may have run and only the
+  // reply was lost. The record it writes tells the two apart.
+  const [code, spendable, second] = Array.isArray(res) ? res.map(Number) : [NaN, 0, 0];
   if (code === -2) {
     throw new CreditRefundError("Credit balance is empty or already refunded.", 404);
   }
@@ -371,44 +338,17 @@ export async function burnHandleForRefund(
     );
   }
 
-  const refundId = `crf_${randomBytes(12).toString("hex")}`;
-  const createdAt = new Date().toISOString();
-  const rec: CreditRefundRecord = {
-    refundId,
-    status: "queued",
-    recipient: meta.payer,
-    originNetwork: meta.network,
-    payoutNetwork: target.payoutNetwork,
-    asset: target.asset,
-    paidCents: meta.paidCents,
-    mintedCents: meta.mintedCents,
-    spentCreditCents: second,
-    burnedCreditCents: spendable,
-    refundedCents: code,
-    refundedUsd: +(code / 100).toFixed(2),
-    txHash: null,
-    explorerUrl: null,
-    createdAt,
-    sentAt: null,
-  };
-
-  // Persist the refund record BEFORE attempting any network transfer so a crash never loses it.
-  const saved = await kvSetChecked(refundKey(refundId), JSON.stringify(rec), REFUND_RECORD_TTL);
-  if (!saved.ok) {
-    console.error(`[credit-refund] CRITICAL ${refundId}: burned ${code}c for ${meta.payer} (${target.payoutNetwork}) but record write failed: ${saved.detail}`);
+  const stored = await readRefund(refundId);
+  if (!stored.ok || !stored.rec) {
+    throw new CreditRefundError(
+      Array.isArray(res)
+        ? `Your refund ${refundId} is recorded and will be paid to ${meta.payer}, but its status could not be read just now. Check GET /api/credits/refund?refundId=${refundId}.`
+        : `Refund storage did not answer. Check GET /api/credits/refund?refundId=${refundId} in a minute: if it is unknown, your balance was not touched and you can retry.`,
+      503,
+    );
   }
-  await kvLPush(PENDING_REFUNDS_KEY, refundId, 500).catch(() => {});
-
-  const txHash = await trySendOnchainRefund(rec);
-  if (txHash) {
-    rec.status = "sent";
-    rec.txHash = txHash;
-    rec.explorerUrl = explorerTx(rec.payoutNetwork, txHash);
-    rec.sentAt = new Date().toISOString();
-    await kvSet(refundKey(refundId), JSON.stringify(rec), REFUND_RECORD_TTL).catch(() => {});
-  }
-
-  return rec;
+  if (confirmMs === null) return stored.rec;
+  return (await processRefund(refundId, confirmMs).catch(() => null)) ?? stored.rec;
 }
 
 /** Refund by presenting the parent x-credit-token directly (no signature required; recipient is locked to meta.payer). */
@@ -431,10 +371,11 @@ export async function refundByOwnerWallet(owner: string, requestedNetwork?: stri
     throw new CreditRefundError("No refundable credit balance found for this wallet.", 404);
   }
   const results: CreditRefundRecord[] = [];
+  const started = Date.now();
   let lastErr: CreditRefundError | null = null;
   for (const h of handles) {
     try {
-      results.push(await burnHandleForRefund(h, requestedNetwork));
+      results.push(await burnHandleForRefund(h, requestedNetwork, Date.now() - started < 25_000 ? 4000 : null));
     } catch (e) {
       if (e instanceof CreditRefundError) lastErr = e;
       else throw e;
@@ -448,19 +389,7 @@ export async function refundByOwnerWallet(owner: string, requestedNetwork?: stri
 
 export async function getRefundStatus(refundId: string): Promise<CreditRefundRecord | null> {
   if (!kvConfigured() || !/^crf_[0-9a-f]{24}$/.test(refundId)) return null;
-  const raw = await kvGet(refundKey(refundId));
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as CreditRefundRecord;
-  } catch {
-    return null;
-  }
-}
-
-export async function listPendingRefunds(limit = 50): Promise<CreditRefundRecord[]> {
-  if (!kvConfigured()) return [];
-  const ids = await kvLRange(PENDING_REFUNDS_KEY, 0, Math.min(limit, 200) - 1);
-  const uniq = [...new Set(ids)];
-  const records = await Promise.all(uniq.map((id) => getRefundStatus(id)));
-  return records.filter((r): r is CreditRefundRecord => Boolean(r && r.status === "queued"));
+  const r = await readRefund(refundId);
+  if (!r.ok) throw new CreditRefundError("Could not read that refund right now: retry shortly.", 503);
+  return r.rec;
 }

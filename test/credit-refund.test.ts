@@ -16,6 +16,7 @@ const { store, sets, lists, hashes, kvMock, chainMock, rlMock } = vi.hoisted(() 
   const kvMock = {
     kvConfigured: vi.fn(() => true),
     kvGet: vi.fn(async (k: string) => store.get(k) ?? null),
+    kvGetResult: vi.fn(async (k: string) => ({ ok: true as const, value: store.get(k) ?? null })),
     kvGetNumber: vi.fn(async (k: string) => parseInt(store.get(k) ?? "0", 10) || 0),
     kvSet: vi.fn(async (k: string, v: string) => {
       store.set(k, v);
@@ -95,6 +96,8 @@ const { store, sets, lists, hashes, kvMock, chainMock, rlMock } = vi.hoisted(() 
         sets.get(keys[3])?.delete(keys[0]);
         store.set(keys[4], String((parseInt(store.get(keys[4]) ?? "0", 10) || 0) - refundable));
         store.set(keys[5], String((parseInt(store.get(keys[5]) ?? "0", 10) || 0) - spendable));
+        store.set(keys[6], `${argv[3]},"refundedCents":${refundable},"burnedCreditCents":${spendable},"spentCreditCents":${spent}}`);
+        sets.set(keys[7], (sets.get(keys[7]) ?? new Set<string>()).add(String(argv[5])));
         return [refundable, spendable, spent];
       }
       // 4. recoverCredits scripts
@@ -104,6 +107,7 @@ const { store, sets, lists, hashes, kvMock, chainMock, rlMock } = vi.hoisted(() 
       if (script === "return redis.call('GET', KEYS[1]) or ''") {
         return store.get(keys[0]) ?? "";
       }
+      if (script.includes("SMEMBERS")) return [...(sets.get(keys[0]) ?? [])];
       if (script.includes("DEL")) {
         store.delete(keys[0]);
         return 1;
@@ -112,11 +116,7 @@ const { store, sets, lists, hashes, kvMock, chainMock, rlMock } = vi.hoisted(() 
     }),
   };
 
-  const chainMock = {
-    floatBalance: 100_000_000n,
-    txHash: ("0x" + "ef".repeat(32)) as `0x${string}`,
-    transfers: [] as Array<{ token: string; to: string; amount: bigint }>,
-  };
+  const chainMock = { chain: null as unknown as import("./helpers/fake-refund-chain").FakeRefundChain };
   const rlMock = vi.fn(async () => ({ ok: true, retryAfterMs: 0 }));
 
   return { store, sets, lists, hashes, kvMock, chainMock, rlMock };
@@ -134,24 +134,19 @@ vi.mock("viem", async (orig) => {
   return {
     ...real,
     createPublicClient: () => ({
-      readContract: async () => chainMock.floatBalance,
+      ...chainMock.chain.client(),
       verifyMessage: (a: Parameters<typeof real.verifyMessage>[0]) => real.verifyMessage(a),
-    }),
-    createWalletClient: () => ({
-      writeContract: async (a: { address: string; args: [string, bigint] }) => {
-        chainMock.transfers.push({ token: a.address, to: a.args[0], amount: a.args[1] });
-        return chainMock.txHash;
-      },
     }),
   };
 });
 
+import { FakeRefundChain } from "./helpers/fake-refund-chain";
+import { listPendingRefunds } from "@/lib/refund-payout";
 import {
   computeRefundQuote,
   creditRefundMessage,
   recordCreditPurchaseMeta,
   quoteTokenRefund,
-  listPendingRefunds,
 } from "@/lib/credit-refund";
 import { creditHandle, debitCredit, linkCreditOwner, mintCredits, recoverCredits } from "@/lib/credits";
 
@@ -202,8 +197,7 @@ describe("GET & POST /api/credits/refund", () => {
     sets.clear();
     lists.clear();
     hashes.clear();
-    chainMock.transfers = [];
-    chainMock.floatBalance = 100_000_000n;
+    chainMock.chain = new FakeRefundChain();
     delete process.env.REFUND_WALLET_PRIVATE_KEY;
     vi.clearAllMocks();
     kvMock.kvConfigured.mockReturnValue(true);
@@ -319,10 +313,11 @@ describe("GET & POST /api/credits/refund", () => {
     expect(res.status).toBe(200);
     const j = await res.json();
     expect(j.status).toBe("sent");
-    expect(j.txHash).toBe(chainMock.txHash);
-    expect(chainMock.transfers).toEqual([
+    expect(j.txHash).toBe(chainMock.chain.mined[0].hash);
+    expect(j).not.toHaveProperty("attempt");
+    expect(chainMock.chain.paid).toEqual([
       {
-        token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        token: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
         to: buyer.address.toLowerCase(),
         amount: 800_000n,
       },
