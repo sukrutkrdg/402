@@ -11,6 +11,8 @@ The agent never sees the key. It sends its transactions to the guard, and the gu
 Anything the policy does not mention is refused.
 
 > **Version 0.1. No outside audit yet.** Start with a wallet that holds little money, and try `--dry-run` first.
+>
+> Tried with real money on 29 December 2026: payments, refusals and limits on Base and Solana, an owner approval on Base, a swap through LCX on Base and one through Jupiter on Solana. The other networks, and swaps through 0x and Uniswap, have only been tested without sending anything.
 
 ## What it checks
 
