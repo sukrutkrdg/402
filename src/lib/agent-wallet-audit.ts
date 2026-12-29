@@ -25,6 +25,8 @@ interface ApprovalResult {
   highPriorityCount?: number;
   revokeQueue?: unknown[];
   recommendation?: string;
+  partial?: boolean;
+  omittedTokens?: number;
 }
 interface SpendResult {
   activeCount?: number;
@@ -55,7 +57,7 @@ export async function agentWalletAudit(params: Record<string, string>) {
   const approvalsUnavailable = appr === null;
   const spendUnavailable = spend === null;
   const delegationUnavailable = deleg === null || deleg.state === "unknown";
-  const degraded = approvalsUnavailable || spendUnavailable || delegationUnavailable || spend?.degraded === true;
+  const degraded = approvalsUnavailable || spendUnavailable || delegationUnavailable || spend?.degraded === true || appr?.partial === true || (appr?.omittedTokens ?? 0) > 0;
   // A 7702 delegation to an unrecognized contract outranks everything else:
   // the delegate's code runs AS the wallet — total takeover, not a mere grant.
   const rogueDelegate = deleg?.state === "delegated" && !deleg.delegateKnown;
@@ -98,7 +100,7 @@ export async function agentWalletAudit(params: Record<string, string>) {
       : verdict === "review"
         ? `${totalGrants} active grant(s) can move funds without a new signature (${approvalRisk.count} ERC-20 approval(s), ${spendRisk.activeCount} spend permission(s)). Confirm each is one you intend to keep.`
         : verdict === "unknown"
-          ? "One or both authority sources could not be read this call — do NOT treat this wallet as clean. Re-check shortly."
+          ? "One or more authority sources could not be read in full this call — do NOT treat this wallet as clean. Re-check shortly."
           : "No standing ERC-20 approvals or Base Account spend permissions can move funds from this wallet without a fresh signature.";
 
   return finish({
