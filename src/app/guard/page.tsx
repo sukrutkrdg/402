@@ -2,6 +2,7 @@ import { ArrowUpRight, ShieldCheck } from "lucide-react";
 import { CodeBlock } from "@/components/ui/CodeBlock";
 import { PageHero } from "@/components/ui/PageHero";
 import { pageMetadata } from "@/lib/page-metadata";
+import { RulesBuilder } from "./RulesBuilder";
 
 export const metadata = pageMetadata({
   path: "/guard",
@@ -98,7 +99,8 @@ export default function GuardPage() {
         description="402 Guard runs on your own computer and holds the wallet key. Your agent asks, and the guard signs only what your policy allows. The agent never gets the key."
       >
         <div className="flex flex-wrap gap-3 py-4">
-          <a className="btn btn-primary" href="#install">Install</a>
+          <a className="btn btn-primary" href="#rules">Make your rules</a>
+          <a className="btn btn-secondary" href="#install">Install</a>
           <a className="btn btn-secondary" href={GUIDE} target="_blank" rel="noopener noreferrer">
             Full guide on GitHub <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
           </a>
@@ -141,6 +143,15 @@ export default function GuardPage() {
         </p>
       </section>
 
+      <section id="rules" className="page-panel flex scroll-mt-24 flex-col gap-4">
+        <h2 className="text-xl font-semibold">Make your rules</h2>
+        <p className="text-sm">
+          Choose what your agent may do and download the rules file. Your agent brings the strategy; the guard keeps it
+          inside these limits. Anything over a limit waits for you, and everything else is refused.
+        </p>
+        <RulesBuilder />
+      </section>
+
       <section id="install" className="page-panel flex scroll-mt-24 flex-col gap-4">
         <h2 className="text-xl font-semibold">For you: set it up</h2>
         <p className="text-sm">
@@ -149,10 +160,11 @@ export default function GuardPage() {
         </p>
         <CodeBlock label="1. Install and look around" code={INSTALL} />
         <p className="text-sm">
-          Then write your policy. This creates <code className="codechip">my-policy.json</code>; put in your own payees and
-          limits. For another network, replace <code className="codechip">base</code>.
+          Then <a className="page-link" href="#rules">make your rules file above</a> and move it to the folder you work in. Or
+          start from an example: this writes <code className="codechip">my-policy.json</code> for Base, and you put in your
+          own payees and limits.
         </p>
-        <CodeBlock label="2. Create the policy" code="402-guard init base" />
+        <CodeBlock label="2. Or start from an example" code="402-guard init base" />
         <p className="text-sm">
           Start with <code className="codechip">--dry-run</code>, which sends no transactions, and use a test wallet.
           When the answers look right, start it without <code className="codechip">--dry-run</code>. Give the agent the same access token. Solana, World Chain and Berachain
