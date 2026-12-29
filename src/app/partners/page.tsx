@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ShieldCheck } from "lucide-react";
+import { ArrowUpRight, ShieldCheck } from "lucide-react";
 import { PageHero } from "@/components/ui/PageHero";
 import { getSiteUrl } from "@/lib/config";
 import { EVM_CHAINS } from "@/lib/evm-chains";
@@ -32,6 +32,38 @@ export default function PartnersPage() {
           </>
         }
       />
+
+      <section aria-labelledby="lcx-heading" className="page-panel flex flex-col gap-6 sm:flex-row sm:items-center sm:gap-8">
+        <a
+          href="https://dex.lcx.com/business"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="LCX Liberty DEX (opens in a new tab)"
+          className="flex h-40 w-full shrink-0 items-center justify-center rounded-2xl border border-base-line bg-white sm:h-44 sm:w-52"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- a small local SVG, nothing to optimize */}
+          <img src="/partners/lcx-logo.svg" alt="" width={112} height={112} className="h-28 w-28" />
+        </a>
+        <div className="flex flex-col items-start gap-3">
+          <p className="text-xs font-semibold uppercase tracking-widest text-gray-400">Swap routing partner</p>
+          <h2 id="lcx-heading" className="text-2xl font-semibold sm:text-3xl">
+            LCX Liberty DEX
+          </h2>
+          <p className="text-sm text-gray-300">
+            Our guarded swaps on Base, Arbitrum, Ethereum and Optimism get a live quote from LCX Liberty DEX and from
+            0x, and use whichever gives the better price. x402 Bazaar is listed among the ecosystem partners on the LCX
+            Liberty DEX business page.
+          </p>
+          <div className="flex flex-wrap gap-3 pt-1">
+            <a className="btn btn-primary" href="https://dex.lcx.com/business" target="_blank" rel="noopener noreferrer">
+              Visit LCX Liberty DEX <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+            </a>
+            <Link className="btn btn-secondary" href="/swap">
+              Try a guarded swap
+            </Link>
+          </div>
+        </div>
+      </section>
 
       <section className="page-panel flex flex-col gap-4">
         <h2 className="text-lg font-semibold">1 · Pre-Signature Wallet Guard (Honeypot + Calldata + L1 Protections)</h2>
