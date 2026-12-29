@@ -38,6 +38,9 @@ const PAIRS: Record<string, string[]> = {
   "rug-score": ["pre-trade-gate", "token-risk"],
   "sellability": ["pre-trade-gate", "rug-score"],
   "b20-safety": ["b20-gate", "b20-policy-watch"],
+  "yield-scout": ["safe-earn", "morpho-health", "stablecoin-peg"],
+  "safe-earn": ["yield-scout", "morpho-health", "spend-audit"],
+  "spend-audit": ["agent-wallet-audit", "approval-advisor", "revoke-builder"],
   // NEAR: a caller asking about a NEAR token or account wants the next NEAR
   // step, not the Base toolkit that shares its category.
   "base-swap": ["safe-swap", "pre-trade-gate", "swap-route", "sellability"],

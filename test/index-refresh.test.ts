@@ -145,8 +145,9 @@ describe("index refresh spends inside a ceiling", () => {
     // .86 since 2026-12-24 with sol-stablecoin-accept-check ($0.03); stablecoin-peg cut to $0.003.
     // $9.90 since 2026-12-24 with stable-swap ($0.04).
     // $9.93 since 2026-12-25 with honeypot-check ($0.03, token-verdict under the searched name).
+    // $9.96 since 2026-12-29 with safe-earn ($0.03).
     // Raise it only for a listed service, never to absorb drift.
-    expect(total / 100, `worst-case cycle is ${(total / 100).toFixed(2)}`).toBeLessThan(9.96);
+    expect(total / 100, `worst-case cycle is ${(total / 100).toFixed(2)}`).toBeLessThan(9.99);
     // And the daily cap must be able to clear that inside one 21-day cycle, or
     // the refresh silently falls behind the window it exists to stay inside.
     const capCents = Number(cron.match(/MAX_SPEND_CENTS = (\d+)/)?.[1]);

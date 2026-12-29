@@ -145,16 +145,23 @@ describe("launchTaxGate", () => {
     expect(at(25, 3)).toBe("risk");
     expect(at(3, 60)).toBe("stop");
     expect(at(null, null)).toBe("unread");
+    // One readable side is enough to refuse, never enough to clear.
+    expect(at(60, null)).toBe("stop");
+    expect(at(null, 25)).toBe("risk");
+    expect(at(3, null)).toBe("unread");
   });
 
   it("counts the anti-sniper surcharge in the tax", () => {
     const pct = taxPct({ quoteRate: 3n * 10n ** 22n, burnRate: 0n, surchargeRate: 5n * 10n ** 23n });
     expect(pct).toBe(53);
+    // 3% + 99% is a real reading (all of it), not a wrong scale.
+    expect(taxPct({ quoteRate: 3n * 10n ** 22n, burnRate: 0n, surchargeRate: 99n * 10n ** 22n })).toBe(100);
   });
 
   it("the bundle gates on it and no longer lists the tax as a positive unconditionally", () => {
     const src = readFileSync("src/lib/pre-trade-bundle.ts", "utf8");
     expect(src).toContain('launchTax?.status === "stop" ? [taxView("stop")]');
     expect(src).not.toContain("positives.push(launchTaxLine(launchpad))");
+    expect(src).toMatch(/launchTax\?\.status === "unread"\) unverified\.push\(\{ check: "launchpad-tax".*gating: true/);
   });
 });

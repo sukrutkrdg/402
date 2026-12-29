@@ -25,6 +25,7 @@ import { tokenVerdict } from "./token-verdict";
 import { dexUsdPrices, priceImpactCheck } from "./market-price-check";
 import { assertNoStockToken } from "./stock-token-guard";
 import { buildErc5792Batch, simulateSwapBundle } from "./evm-bundle-sim";
+import { DEFAULT_MAX_MARKET_LOSS_PCT } from "./swap-services";
 
 /** Private-mempool RPCs on Ethereum L1 so agent swaps are not sandwiched in the public mempool. */
 export const ETH_PRIVATE_BROADCAST_RPCS = [
@@ -225,7 +226,9 @@ export const BASE_SAFE: SafeSwapChain = {
 
 function parseVerdict(v: string | undefined, fallback: Verdict): Verdict {
   const u = (v || "").trim().toUpperCase();
-  return u === "SAFE" || u === "CAUTION" || u === "UNKNOWN" || u === "AVOID" ? (u as Verdict) : fallback;
+  // Every verdict satisfies AVOID, so accepting it would switch the check off.
+  if (u === "AVOID") throw new Error("minVerdict is SAFE, CAUTION or UNKNOWN — not charged");
+  return u === "SAFE" || u === "CAUTION" || u === "UNKNOWN" ? (u as Verdict) : fallback;
 }
 
 function positive(v: string | undefined, what: string): number | null {
@@ -359,6 +362,7 @@ export function sellSwitchCheck(o: OwnerView | null): Check {
   // Upstream reports an established token's issuer controls as clean context.
   if (o.status === "clean") return { rule, ok: true, detail: o.reason || "no mutable sell controls" };
   const all = o.saw?.powers || [];
+  if (all.some((p) => p.split(" ")[0] === "not_open_source")) return { rule, ok: false, detail: `the contract's source is not verified, so its owner powers cannot be ruled out ${OPT_OUT}` };
   const flags = all.map((p) => p.split(" ")[0]).filter((f) => (SELL_SWITCH_FLAGS as readonly string[]).includes(f));
   if (!flags.length) return { rule, ok: true, detail: `owner controls remain, none can block a sell: ${all.join(", ") || "ownership not renounced"}` };
   return { rule, ok: false, detail: `owner can still: ${flags.join(", ")} ${OPT_OUT}` };
@@ -413,6 +417,23 @@ export async function guardedBaseSwap(params: Record<string, string>) {
   return guardedSwapOn(BASE_CHAIN, params);
 }
 
+/** Network fee in the native coin from the transaction's own gas and the chain's gas price, when the router gave none (LCX often does not). */
+async function networkFeeFromTx(chain: SwapChain, quote: Quote): Promise<number | null> {
+  const t = quote.transaction;
+  try {
+    const client = chain.client();
+    const [gas, price] = await Promise.all([
+      t.gas && /^\d+$/.test(t.gas) && t.gas !== "0"
+        ? BigInt(t.gas)
+        : client.estimateGas({ account: t.from as `0x${string}`, to: t.to as `0x${string}`, data: t.data as `0x${string}`, value: BigInt(t.value || "0") }),
+      client.getGasPrice(),
+    ]);
+    return Number(gas * price) / 1e18;
+  } catch {
+    return null;
+  }
+}
+
 export async function safeSwap(params: Record<string, string>) {
   return safeSwapOn(BASE_SAFE, params);
 }
@@ -441,7 +462,7 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
   if (maxGasPct !== null && maxGasPct > 100) throw new Error("maxGasPct is a percent of trade value: >0 and <=100 (e.g. 15)");
   // How much the swap may lose against independent market prices (DexScreener).
   // Default 10%: well above fees + normal impact, well below a drained-pool route.
-  const maxMarketLossPct = params.maxMarketLossPct ? Number(params.maxMarketLossPct) : 10;
+  const maxMarketLossPct = params.maxMarketLossPct ? Number(params.maxMarketLossPct) : DEFAULT_MAX_MARKET_LOSS_PCT;
   if (!Number.isFinite(maxMarketLossPct) || maxMarketLossPct < 0.5 || maxMarketLossPct > 90) throw new Error("maxMarketLossPct is a percent: 0.5–90 (default 10)");
   const slippage = params.slippage ? Number(params.slippage) : 100;
   const allow = (params.allowTokens || "")
@@ -522,6 +543,7 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
       maxTradeUsd,
       maxSlippageBps,
       maxGasPct,
+      maxMarketLossPct,
       allowTokens: allow.length ? allow.filter((t) => t !== "__none__") : null,
       boundBy: params.policyBoundBy === "fleet" ? "fleet" : "caller",
     },
@@ -592,36 +614,39 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
 
   // Optional gas-to-trade economic guard (critical on Ethereum L1 where a $5 swap can pay $4 in gas).
   if (maxGasPct !== null) {
-    const gasEth = Number(quote.fees?.networkFeeEth ?? "");
+    const gasEth = Number(quote.fees?.networkFeeEth ?? "") || (await networkFeeFromTx(chain, quote)) || 0;
     const weth = wrappedNativeAddress(chain);
     const gasRule = `network gas at most ${maxGasPct}% of trade`;
-    if (!(gasEth > 0) || !weth || !(tradeUsd && tradeUsd > 0)) {
-      checks.push({ rule: gasRule, ok: true, detail: "not checked: router gas estimate or USD trade value unavailable" });
-    } else {
-      const nativePrices = await dexUsdPrices(chain.key, [weth]);
-      const nativeUsd = nativePrices.get(weth.toLowerCase());
-      if (!nativeUsd) {
-        checks.push({ rule: gasRule, ok: true, detail: "not checked: native gas token USD price unavailable" });
-      } else {
-        const gasUsd = gasEth * nativeUsd;
-        const gasPct = (gasUsd / tradeUsd) * 100;
-        const ok = gasPct <= maxGasPct;
-        checks.push({
-          rule: gasRule,
-          ok,
-          detail: `~$${gasUsd.toFixed(2)} gas (${gasPct.toFixed(1)}% of $${tradeUsd.toFixed(2)} trade)`,
-        });
-        if (!ok) {
-          return {
-            decision: "STOP" as const,
-            reason: `${gasRule}: ~$${gasUsd.toFixed(2)} gas (${gasPct.toFixed(1)}% of $${tradeUsd.toFixed(2)} trade)`,
-            ...base,
-            checks,
-            transaction: null,
-            checkedAt: new Date().toISOString(),
-          };
-        }
-      }
+    const nativeUsd = gasEth > 0 && weth && tradeUsd ? (await dexUsdPrices(chain.key, [weth])).get(weth.toLowerCase()) : undefined;
+    if (!nativeUsd || !tradeUsd) {
+      // You set a limit we cannot check right now: that is a STOP (like maxTradeUsd), and our gap, so not billed.
+      const missing = !tradeUsd ? "the trade could not be priced in USD" : !(gasEth > 0) ? "the route gave no gas estimate" : "the gas token could not be priced in USD";
+      checks.push({ rule: gasRule, ok: false, detail: `${missing} right now; retry, or leave maxGasPct out` });
+      return {
+        decision: "STOP" as const,
+        reason: `${gasRule}: ${missing} right now; retry, or leave maxGasPct out`,
+        ...base,
+        checks,
+        transaction: null,
+        checkedAt: new Date().toISOString(),
+        charged: false,
+        receipt: { refundable: true },
+      };
+    }
+    const gasUsd = gasEth * nativeUsd;
+    const gasPct = (gasUsd / tradeUsd) * 100;
+    const ok = gasPct <= maxGasPct;
+    const detail = `~$${gasUsd.toFixed(2)} gas (${gasPct.toFixed(1)}% of $${tradeUsd.toFixed(2)} trade)${quote.needsApproval ? ", the separate approval transaction not included" : ""}`;
+    checks.push({ rule: gasRule, ok, detail });
+    if (!ok) {
+      return {
+        decision: "STOP" as const,
+        reason: `${gasRule}: ${detail}`,
+        ...base,
+        checks,
+        transaction: null,
+        checkedAt: new Date().toISOString(),
+      };
     }
   }
   if (quote.insufficientBalance) {
@@ -679,13 +704,14 @@ export async function safeSwapOn(cfg: SafeSwapChain, params: Record<string, stri
 
   return {
     decision: "GO" as const,
-    reason: "every check passed",
+    reason: bundleSim.ran ? "every check passed" : "every check that ran passed; the live bundle simulation did not run (see bundleSimulation)",
     ...base,
     checks,
     quote,
     transaction: quote.transaction,
     erc5792Batch,
-    ...(bundleSim.ran ? { bundleSimulation: bundleSim } : {}),
+    // Always present: ran=false says plainly that the approve → swap → transfer simulation is missing from this GO.
+    bundleSimulation: bundleSim,
     ...(mevProtection ? { mevProtection } : {}),
     next: quote.needsApproval
       ? "Smart wallets (ERC-5792 wallet_sendCalls): send `erc5792Batch` to execute approval + swap atomically in one step. EOAs: send `quote.needsApproval.approveTransaction` first, then call safe-swap again for a fresh transaction."
