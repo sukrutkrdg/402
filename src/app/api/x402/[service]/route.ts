@@ -46,11 +46,12 @@ import { exampleInputFor, staticOutputExample } from "@/lib/discovery-examples";
 import { discoveryOutputFor } from "@/lib/morpho-health-output-contract";
 import { priceMills } from "@/lib/price";
 import { runCreditHandler, CREDIT_HANDLER_DEADLINE_MS, X402_HANDLER_DEADLINE_MS } from "@/lib/credit-deadline";
-import { paramsFrom, effectivePriceFor, COUPON_PRICE } from "@/lib/effective-price";
+import { claimCoupon, paramsFrom, effectivePriceFor, COUPON_PRICE } from "@/lib/effective-price";
 import { recordExternalRevenue, isOwnPayer } from "@/lib/keepalive-economics";
 import { withPaymentTerms } from "@/lib/challenge-terms";
 import { challengeInputFor, paymentPayloadHint } from "@/lib/challenge-input";
 import { payerFromHeaders, networkFromHeaders, paymentReplayId, rawPaymentHeader } from "@/lib/payer";
+import { closePurchase, holdUnconfirmed, purchaseFromHeaders } from "@/lib/unconfirmed-purchase";
 import { getBuyerAddress } from "@/lib/x402-client";
 import { indexFreshKey, INDEX_FRESH_SECONDS, indexSeededKey, INDEX_SEEDED_SECONDS } from "@/lib/index-freshness";
 import { listingFingerprint, listingFpKey, LISTING_FP_SECONDS } from "@/lib/listing-fingerprint";
@@ -102,23 +103,6 @@ export const maxDuration = 60;
 // paramsFrom and effectivePriceFor live in src/lib/effective-price.ts so the
 // workflow quote reads the very same price rules this route charges by.
 
-
-/**
- * Take the AI-report coupon for this caller and token, once. Reading it only at
- * pricing time let several concurrent calls all see it and all pay the discount;
- * the atomic DEL means exactly one of them gets it.
- */
-async function claimCoupon(req: NextRequest, service: NonNullable<ReturnType<typeof getService>>): Promise<{ claimed: boolean; key: string }> {
-  const addr = String(paramsFrom(req, service).address ?? "").toLowerCase();
-  const key = `coupon:${srcHash(clientIp(req))}:${addr}`;
-  if (!kvConfigured()) {
-    const had = Boolean(await kvGet(key));
-    if (had) await kvDel(key);
-    return { claimed: had, key };
-  }
-  const n = await kvEval<number>("return redis.call('DEL', KEYS[1])", [key], []);
-  return { claimed: n === 1, key };
-}
 
 /**
  * Post-payment funnel bookkeeping, shared by the x402 and credit pay paths so
@@ -913,12 +897,22 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
     try {
       res = await guarded(req);
     } catch (err) {
+      const heldOnThrow = mint.pending ? await holdFailedPurchase(req, mint.pending) : null;
       if (mint.pending) await voidCredits(mint.pending.token).catch(() => {});
       if (couponHeld.key) await kvSet(couponHeld.key, "1", 3600).catch(() => {});
-      if (replayKey) await kvDel(replayKey).catch(() => {});
+      if (replayKey && !heldOnThrow) await kvDel(replayKey).catch(() => {});
       throw err;
     }
-    if (replayKey && res.status >= 400) await kvDel(replayKey).catch(() => {});
+    // "Settlement failed" can mean the facilitator's answer was lost after the USDC moved. Write the
+    // purchase down before its balance is deleted; /api/cron/unconfirmed-credits asks the chain. The
+    // replay lock then stays, so the same authorization cannot be delivered here and granted there.
+    const heldPurchase = mint.pending && res.status >= 400 ? await holdFailedPurchase(req, mint.pending) : null;
+    if (heldPurchase) res = await withUnconfirmedNote(res);
+    if (mint.pending && res.status < 400) {
+      const id = purchaseFromHeaders(req.headers, mint.pending.tier, mint.pending.payer || "")?.id;
+      if (id) await closePurchase(id).catch(() => false);
+    }
+    if (replayKey && res.status >= 400 && !heldPurchase) await kvDel(replayKey).catch(() => {});
     // Who bought what: the settlement header names the tx and the payer; we add the service.
     if (hasPayment && res.status < 400) {
       const settleHeader = res.headers.get("payment-response") || res.headers.get("x-payment-response");
@@ -1062,6 +1056,34 @@ function trackVerdict(serviceId: string, body: unknown, req: NextRequest): void 
   const v = chain ? verdictFromBody(body) : null;
   if (!chain || !v) return;
   after(() => recordVerdict({ at: new Date().toISOString(), service: serviceId, chain, address: v.address, verdict: v.verdict, confidence: v.confidence }));
+}
+
+/** Keep a failed credit purchase for the chain check. Null when it could not be read or stored. */
+async function holdFailedPurchase(req: NextRequest, m: { tier: string; payer: string | null | undefined }): Promise<string | null> {
+  const p = purchaseFromHeaders(req.headers, m.tier, m.payer || "");
+  return p && (await holdUnconfirmed(p).catch(() => false)) ? p.id : null;
+}
+
+/** Tell a buyer whose settlement failed what happens if their USDC did leave the wallet. */
+async function withUnconfirmedNote(res: Response): Promise<Response> {
+  try {
+    const raw = await res.clone().text();
+    const parsed: unknown = raw.trim() ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return res;
+    const headers = new Headers(res.headers);
+    headers.delete("content-length");
+    headers.set("content-type", "application/json");
+    return NextResponse.json(
+      {
+        ...parsed,
+        ifYouWereCharged:
+          "This purchase was recorded. If the USDC left your wallet on Base, the credit is added to that wallet within about 30 minutes: get its token with POST /api/credits/recover, signed by the paying wallet. Check your balance before paying again.",
+      },
+      { status: res.status, headers },
+    );
+  } catch {
+    return res;
+  }
 }
 
 /** Unknown credit tokens an IP may present per minute before it is blocked for the rest of the window. */

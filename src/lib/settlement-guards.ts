@@ -16,6 +16,31 @@ export const PERMIT2_SETTLEMENT_CONTRACTS: ReadonlySet<string> = new Set([
   "0x4020a4f3b7b90cca423b9fabcc0ce57c6c240002",
 ]);
 
+/** Allowed difference between our clock and a block's timestamp. */
+const ORDER_CLOCK_SKEW_SEC = 15;
+
+/**
+ * A signature-free order proves ownership only because it existed BEFORE the
+ * transfer. Without this check anyone could register an order for a payment they
+ * saw on chain and claim it.
+ */
+export function paidBeforeOrder(blockTimestampSec: number, orderCreatedAtSec: number): boolean {
+  return blockTimestampSec + ORDER_CLOCK_SKEW_SEC < orderCreatedAtSec;
+}
+
+/**
+ * Swap contracts whose transactions can carry our own swap fee to payTo. That
+ * fee is a transfer to the seller like any other, but it is not a purchase.
+ */
+export const SWAP_CONTRACTS: ReadonlySet<string> = new Set([
+  "0x0000000000001ff3684f28c67538d4d072c22734", // 0x AllowanceHolder
+  "0x0000000000b1ae06c96ab73ff4360d7aeaab56f0", // LCX Liberty DEX router
+  "0xa21cc8129ac9ed88435c67b889f66c0279bf63ce", // LCX fee contract
+]);
+export function isSwapFeePayment(receiptTo: string | null | undefined, payer: string): boolean {
+  return SWAP_CONTRACTS.has((receiptTo ?? "").toLowerCase()) || SWAP_CONTRACTS.has(payer.toLowerCase());
+}
+
 export function hasAuthorizationUsed(
   logs: readonly { address: string; topics: readonly string[] }[],
   tokenAddresses: ReadonlySet<string>,

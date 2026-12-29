@@ -44,6 +44,12 @@ const REPEAT_AFTER_SECONDS = 60 * 60 * 20;
  * has never happened before.
  */
 export const ALERT_KINDS = [
+  // A buyer closed their credit balance and has not been paid back. Their credit
+  // is already burned, so this is money we owe (src/lib/refund-payout.ts).
+  "credit-refund",
+  // A buyer may have paid for a credit pack they never received, and the chain
+  // could not settle it automatically (src/lib/unconfirmed-purchase.ts).
+  "credit-unconfirmed",
   "ai-credits",
   "index-gap",
   "buyer-funds",

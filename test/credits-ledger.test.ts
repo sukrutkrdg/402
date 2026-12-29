@@ -35,7 +35,7 @@ const { kvMock } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/kv", () => kvMock);
 
-import { buyCredits, bookCreditSale, voidCredits, debitCredit, creditsLedger, recoverCredits } from "@/lib/credits";
+import { buyCredits, bookCreditSale, voidCredits, debitCredit, creditsLedger, recoverCredits, RECOVER_LUA } from "@/lib/credits";
 
 const incrementsTo = (key: string) =>
   kvMock.kvIncrBy.mock.calls.filter((c: unknown[]) => String(c[0]) === key).map((c: unknown[]) => Number(c[1]));
@@ -94,12 +94,10 @@ describe("credits ledger", () => {
    * having bought the same pack twice — inventing revenue out of a support event.
    */
   it("does not count a recovery as a sale", async () => {
-    kvMock.kvSMembers.mockResolvedValue(["credit:" + "b".repeat(24)]);
-    // Balance read is an EVAL (returns '0' for a missing key, null only on a
-    // failed request); the delete-if-empty EVAL succeeds.
-    kvMock.kvEval.mockImplementation(async (script: string) => (script.includes("DEL") ? 1 : "40"));
-    kvMock.kvDecrBy.mockResolvedValue(0);
-    await recoverCredits("0x" + "1".repeat(40));
+    kvMock.kvEval.mockImplementation(async (script: string) =>
+      script === RECOVER_LUA ? [40, 1] : script.includes("SMEMBERS") ? ["credit:" + "b".repeat(24)] : [""],
+    );
+    expect((await recoverCredits("0x" + "1".repeat(40))).recoveredCents).toBe(40);
     expect(incrementsTo("credits:packs"), "re-issuing is not selling").toEqual([]);
     expect(incrementsTo("credits:paid:cents")).toEqual([]);
   });

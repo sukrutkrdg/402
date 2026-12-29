@@ -27,13 +27,13 @@ import { logUsage, srcHash } from "@/lib/usage";
 import { kvSetNxResult, kvDel, kvSetChecked } from "@/lib/kv";
 import { saveSample } from "@/lib/sample-cache";
 import { priceMills } from "@/lib/price";
-import { effectivePriceFor, paramsFrom } from "@/lib/effective-price";
+import { claimCoupon, effectivePriceFor, paramsFrom } from "@/lib/effective-price";
 import { isRefundable, withBaseReceipt } from "@/lib/envelope";
 import { refusalView } from "@/lib/preview";
 import { recordSettlement } from "@/lib/settlement-log";
 import { onchainRedeemMessage } from "@/lib/onchain-proof";
-import { consumeOnchainOrder, lookupAndVerifyOnchainOrder, type OnchainServiceOrder } from "@/lib/onchain-order";
-import { hasAuthorizationUsed, touchesPermit2Settlement } from "@/lib/settlement-guards";
+import { ONCHAIN_MAX_PAYMENT_AGE_SEC, consumeOnchainOrder, lookupAndVerifyOnchainOrder, type OnchainServiceOrder } from "@/lib/onchain-order";
+import { hasAuthorizationUsed, isSwapFeePayment, paidBeforeOrder, touchesPermit2Settlement } from "@/lib/settlement-guards";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -142,10 +142,12 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
     // Recency guard: only a freshly-broadcast payment can be redeemed, so an old
     // unrelated transfer to the seller (e.g. a prior x402 settlement) can't be reused.
     // Fail closed if the block timestamp cannot be read.
+    let paidAtSec: number;
     try {
       const block = await client.getBlock({ blockNumber: receipt.blockNumber });
+      paidAtSec = Number(block.timestamp);
       const ageSec = Math.floor(Date.now() / 1000) - Number(block.timestamp);
-      if (ageSec > 7200) {
+      if (ageSec > ONCHAIN_MAX_PAYMENT_AGE_SEC) {
         await kvDel(usedKey);
         return NextResponse.json({ error: "Payment is too old to redeem — make a fresh payment and retry." }, { status: 400 });
       }
@@ -230,6 +232,13 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
     }
 
     if (viaOrder) {
+      if (paidBeforeOrder(paidAtSec, viaOrder.createdAtSec) || isSwapFeePayment(receipt.to, payer)) {
+        await kvDel(usedKey);
+        return NextResponse.json(
+          { error: "An order only covers a plain transfer sent after it was created. Redeem this one with x-payer-signature instead (not consumed)." },
+          { status: 401 },
+        );
+      }
       if (payer.toLowerCase() !== viaOrder.sender.toLowerCase()) {
         await kvDel(usedKey);
         return NextResponse.json(
@@ -281,16 +290,35 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
       }
     }
 
+    // The AI report's coupon price is for one report. The other rails take the coupon; so does this one.
+    let couponKey = "";
+    if (service.id === "ai-token-report" && paidMicro < BigInt(priceMills(service.price)) * 1_000n) {
+      const coupon = await claimCoupon(req, service);
+      if (!coupon.claimed) {
+        await kvDel(usedKey);
+        return NextResponse.json(
+          { error: `The ${requiredPrice} coupon price for this report was already used or has expired. The full price is ${service.price} (this payment was NOT consumed).` },
+          { status: 402 },
+        );
+      }
+      couponKey = coupon.key;
+    }
+    const giveCouponBack = async () => {
+      if (couponKey) await kvSetChecked(couponKey, "1", 3600).catch(() => {});
+    };
+
     // Payment verified → run the same handler the x402/credit paths run.
     const callParams = paramsFrom(req, service);
     let data: unknown;
     try {
       data = await service.handler(callParams);
     } catch (err) {
+      await giveCouponBack();
       await kvDel(usedKey); // paid but couldn't deliver → let them retry the redemption
       return handlerErrorResponse(err);
     }
     if (isRefundable(data)) {
+      await giveCouponBack();
       await kvDel(usedKey);
       return NextResponse.json(
         {

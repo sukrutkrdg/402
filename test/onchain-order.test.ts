@@ -17,6 +17,8 @@ const { PAY_TO, USDC, PAYER, STRANGER, TX, state } = vi.hoisted(() => {
       store: new Map<string, string>(),
       paidMicro: 30_000n,
       sender: PAYER,
+      to: USDC,
+      blockAgeSec: 0,
       handler: vi.fn(async () => ({ verdict: "SAFE", address: PAYER })),
       txLockSpy: vi.fn(),
     },
@@ -32,7 +34,7 @@ vi.mock("viem", async () => {
       waitForTransactionReceipt: async () => ({
         status: "success",
         blockNumber: 10n,
-        to: USDC,
+        to: state.to,
         logs: [
           {
             address: USDC,
@@ -45,7 +47,7 @@ vi.mock("viem", async () => {
           },
         ],
       }),
-      getBlock: async () => ({ timestamp: BigInt(Math.floor(Date.now() / 1000)) }),
+      getBlock: async () => ({ timestamp: BigInt(Math.floor(Date.now() / 1000) - state.blockAgeSec) }),
       verifyMessage: vi.fn(async () => false),
     }),
   };
@@ -89,10 +91,38 @@ import { POST as createOrder } from "@/app/api/onchain/order/route";
 import { POST as redeemOnchain } from "@/app/api/onchain/[service]/route";
 
 describe("Base signature-free onchain pre-order & redemption", () => {
+  it("an order cannot claim a transfer older than itself, or a swap's fee transfer", async () => {
+    const order = await (
+      await createOrder(new NextRequest("https://402.com.tr/api/onchain/order", { method: "POST", body: JSON.stringify({ service: "token-verdict", sender: PAYER }) }))
+    ).json();
+    state.paidMicro = BigInt(order.exactAmountBaseUnits);
+    const redeem = () =>
+      redeemOnchain(
+        new NextRequest(`https://402.com.tr/api/onchain/token-verdict?txHash=${TX}`, { method: "POST", headers: { "x-order-id": order.orderId, "x-order-secret": order.orderSecret } }),
+        { params: Promise.resolve({ service: "token-verdict" }) },
+      );
+    state.blockAgeSec = 60;
+    expect((await redeem()).status).toBe(401);
+    state.blockAgeSec = 0;
+    state.to = "0x0000000000001fF3684f28c67538d4D072C22734";
+    expect((await redeem()).status).toBe(401);
+    expect(state.handler).not.toHaveBeenCalled();
+    state.to = USDC;
+    expect((await redeem()).status).toBe(200); // neither refusal consumed the payment
+  });
+
+  it("knows every contract our swaps go through", { timeout: 30_000 }, async () => {
+    const { SWAP_CONTRACTS } = await import("@/lib/settlement-guards");
+    const { SWAP_TARGETS } = await import("@/lib/safe-swap");
+    expect([...SWAP_CONTRACTS].sort()).toEqual([...SWAP_TARGETS].sort());
+  });
+
   beforeEach(() => {
     state.store.clear();
     state.sender = PAYER;
     state.paidMicro = 30_000n;
+    state.to = USDC;
+    state.blockAgeSec = 0;
     state.handler.mockClear();
     state.txLockSpy.mockClear();
   });

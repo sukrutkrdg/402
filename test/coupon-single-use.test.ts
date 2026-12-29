@@ -13,7 +13,17 @@ const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
 describe("the report coupon is single-use", () => {
   it("claims with an atomic DEL", () => {
-    expect(code).toMatch(/kvEval<number>\("return redis\.call\('DEL', KEYS\[1\]\)", \[key\], \[\]\)/);
+    const price = readFileSync(new URL("../src/lib/effective-price.ts", import.meta.url), "utf8");
+    expect(price).toMatch(/kvEval<number>\("return redis\.call\('DEL', KEYS\[1\]\)", \[key\], \[\]\)/);
+  });
+
+  it("every payment rail claims it through the same function", () => {
+    const onchain = readFileSync(new URL("../src/app/api/onchain/[service]/route.ts", import.meta.url), "utf8");
+    const claim = onchain.indexOf("await claimCoupon(req, service)");
+    expect(claim).toBeGreaterThan(0);
+    expect(claim).toBeLessThan(onchain.indexOf("await service.handler(callParams)"));
+    expect(onchain.match(/await giveCouponBack\(\)/g)).toHaveLength(2); // handler threw, or a refundable answer
+    expect(code).not.toMatch(/async function claimCoupon/);
   });
 
   it("x402: a second concurrent call at the coupon price is refused before settlement", () => {
