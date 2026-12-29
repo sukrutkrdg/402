@@ -6,6 +6,10 @@
       "schedule": "*/30 * * * *"
     },
     {
+      "path": "/api/cron/refunds",
+      "schedule": "10,40 * * * *"
+    },
+    {
       "path": "/api/cron/index-all",
       "schedule": "0 3 * * *"
     },
