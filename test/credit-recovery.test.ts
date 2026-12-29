@@ -2,159 +2,134 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 /**
  * Credit recovery moves real balance between keys, so the invariant that matters
- * is conservation: whatever leaves the old token must land on the new one, and a
- * concurrent spend must not let the buyer re-issue money they already spent.
+ * is conservation. These tests run the real scripts (fengari): whatever leaves the
+ * old tokens lands on exactly one new one, whoever else is recovering or spending.
  */
-const { kvMock } = vi.hoisted(() => ({
-  kvMock: {
-    kvConfigured: vi.fn(),
-    kvGetNumber: vi.fn(),
-    kvSet: vi.fn(),
-    kvDecrBy: vi.fn(),
-    kvIncrBy: vi.fn(),
-    kvDel: vi.fn(),
-    kvSAdd: vi.fn(),
-    kvSRem: vi.fn(),
-    kvSMembers: vi.fn(),
-    kvExpire: vi.fn(),
-    kvEval: vi.fn(),
-  },
-}));
-vi.mock("@/lib/kv", () => kvMock);
+const h = vi.hoisted(() => ({ redis: null as any, failNext: 0, loseReply: "" as string }));
+vi.mock("@/lib/kv", async () => {
+  const { LuaRedis, kvBackedBy } = await import("./helpers/lua-redis");
+  h.redis = new LuaRedis();
+  const kv = kvBackedBy(h.redis);
+  return {
+    ...kv,
+    kvEval: async (script: string, keys: string[], args: (string | number)[]) => {
+      await Promise.resolve(); // let concurrent callers interleave between scripts
+      if (h.failNext > 0 && h.failNext-- === 1) return null;
+      const r = await kv.kvEval(script, keys, args);
+      return h.loseReply && script.includes(h.loseReply) ? null : r;
+    },
+  };
+});
 
-/** The two scripts recovery runs: a balance read that returns '0' for a missing
- *  key (so null is always a failed request), and an atomic delete-if-empty. */
-const isDelScript = (script: string) => script.includes("DEL");
-/** Answer the balance-read eval from a balances map; the del script succeeds. */
-function evalFrom(balances: Record<string, number>) {
-  return async (script: string, [key]: string[]) =>
-    isDelScript(script) ? 1 : String(balances[key] ?? 0);
-}
-
-import { recoverCredits, linkCreditOwner, CreditRecoveryStuck } from "@/lib/credits";
+import { recoverCredits, linkCreditOwner, mintCredits, debitCredit, creditHandle } from "@/lib/credits";
 
 const OWNER = "0x973a31858f4d2125f48c880542da11a2796f12d6";
+const keyOf = (t: string) => `credit:${creditHandle(t)}`;
+const balance = (t: string) => h.redis.getNum(keyOf(t)) as number;
+const metaOf = (t: string) => JSON.parse(h.redis.command(["GET", `${keyOf(t)}:meta`]) ?? "null");
+/** Every cent spendable by anyone. */
+const allCredit = () => (h.redis.keys("credit:") as string[]).filter((k) => /^credit:[0-9a-f]{24}$/.test(k)).reduce((n, k) => n + h.redis.getNum(k), 0);
+
+async function pack(cents: number, meta?: Record<string, unknown>) {
+  const { creditToken } = await mintCredits(cents, cents / 100, false);
+  await linkCreditOwner(OWNER, creditToken);
+  if (meta) h.redis.command(["SET", `${keyOf(creditToken)}:meta`, JSON.stringify({ payer: OWNER, network: "eip155:8453", asset: "USDC", verified: true, ...meta })]);
+  return creditToken;
+}
+
+beforeEach(() => {
+  h.redis.reset();
+  h.failNext = 0;
+  h.loseReply = "";
+});
 
 describe("recoverCredits", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    kvMock.kvConfigured.mockReturnValue(true);
-    kvMock.kvSet.mockResolvedValue(undefined);
-    kvMock.kvSAdd.mockResolvedValue(undefined);
-    kvMock.kvSRem.mockResolvedValue(undefined);
-    kvMock.kvExpire.mockResolvedValue(undefined);
-    kvMock.kvDel.mockResolvedValue(undefined);
-  });
-
-  it("moves the whole balance onto a fresh token", async () => {
-    kvMock.kvSMembers.mockResolvedValue(["credit:old"]);
-    kvMock.kvEval.mockImplementation(evalFrom({ "credit:old": 100 }));
-    kvMock.kvDecrBy.mockResolvedValue(0); // drained cleanly
-    kvMock.kvIncrBy.mockResolvedValue(100); // mint credits the new key
-
+  it("merges every balance onto one fresh token and kills the old ones", async () => {
+    const [a, b] = [await pack(100), await pack(25)];
     const r = await recoverCredits(OWNER);
-    expect(r.recoveredCents).toBe(100);
-    expect(r.tokensMerged).toBe(1);
-    expect(r.minted?.creditToken).toMatch(/^ck_[0-9a-f]{36}$/);
-    expect(r.minted?.balanceUsd).toBe(1);
-    // Old key drained by exactly its balance, then deleted (atomically, if empty).
-    expect(kvMock.kvDecrBy).toHaveBeenCalledWith("credit:old", 100);
-    expect(kvMock.kvEval).toHaveBeenCalledWith(expect.stringContaining("DEL"), ["credit:old"], []);
+    expect(r).toMatchObject({ recoveredCents: 125, tokensMerged: 2 });
+    expect(r.minted!.creditToken).toMatch(/^ck_[0-9a-f]{36}$/);
+    expect(r.minted!.balanceUsd).toBe(1.25);
+    expect([balance(a), balance(b), balance(r.minted!.creditToken)]).toEqual([0, 0, 125]);
+    expect((await debitCredit(a, 5)).ok).toBe(false);
+    expect((await debitCredit(r.minted!.creditToken, 5)).remaining).toBe(120);
   });
 
-  it("merges several tokens into one", async () => {
-    kvMock.kvSMembers.mockResolvedValue(["credit:a", "credit:b"]);
-    kvMock.kvEval.mockImplementation(evalFrom({ "credit:a": 100, "credit:b": 25 }));
-    kvMock.kvDecrBy.mockResolvedValue(0);
-    kvMock.kvIncrBy.mockResolvedValue(125);
+  it("concurrent recoveries never double the balance", async () => {
+    await pack(100);
+    await pack(40);
+    const all = await Promise.allSettled([recoverCredits(OWNER), recoverCredits(OWNER), recoverCredits(OWNER)]);
+    expect(all.every((x) => x.status === "fulfilled")).toBe(true);
+    expect(allCredit()).toBe(140);
+    const last = await recoverCredits(OWNER);
+    expect(last.recoveredCents).toBe(140);
+    expect(allCredit()).toBe(140);
+  });
 
+  it("does not re-issue cents a concurrent call spends", async () => {
+    const t = await pack(100);
+    const [rec, spend] = await Promise.all([recoverCredits(OWNER), debitCredit(t, 30)]);
+    expect(rec.recoveredCents + (spend.ok ? 30 : 0)).toBe(100);
+  });
+
+  it("returns the new token when the move ran but its reply was lost", async () => {
+    await pack(250);
+    h.loseReply = "local total, merged, principal";
     const r = await recoverCredits(OWNER);
-    expect(r.recoveredCents).toBe(125);
-    expect(r.tokensMerged).toBe(2);
+    expect(r.recoveredCents).toBe(250);
+    expect(balance(r.minted!.creditToken)).toBe(250);
   });
 
-  it("does not re-issue cents a concurrent call already spent", async () => {
-    kvMock.kvSMembers.mockResolvedValue(["credit:old"]);
-    kvMock.kvEval.mockImplementation(evalFrom({ "credit:old": 100 }));
-    // Someone spent 30¢ between the read and the decrement → overdrawn by 30.
-    kvMock.kvDecrBy.mockResolvedValue(-30);
-    kvMock.kvIncrBy.mockResolvedValue(70);
+  it("changes nothing when storage does not answer, and a retry succeeds", async () => {
+    const t = await pack(80);
+    for (const step of [1, 2, 3]) {
+      h.failNext = step;
+      await recoverCredits(OWNER).then(
+        () => expect.unreachable("must report the outage"),
+        (e) => expect(e.message).toMatch(/retry/i),
+      );
+      expect(balance(t)).toBe(80);
+    }
+    expect((await recoverCredits(OWNER)).recoveredCents).toBe(80);
+  });
 
+  it("reports nothing to recover for an empty or unknown wallet, and stops tracking spent tokens", async () => {
+    expect((await recoverCredits(OWNER)).recoveredCents).toBe(0);
+    const t = await pack(10);
+    await debitCredit(t, 10);
     const r = await recoverCredits(OWNER);
-    expect(r.recoveredCents).toBe(70); // not 100
-    // The over-decremented part is put back before anything is minted.
-    expect(kvMock.kvIncrBy).toHaveBeenCalledWith("credit:old", 30);
+    expect(r).toEqual({ recoveredCents: 0, tokensMerged: 0 });
+    expect(h.redis.command(["SMEMBERS", `credit:owner:${OWNER}`])).toEqual([]);
   });
 
-  it("reports nothing to recover for a wallet with no balance", async () => {
-    kvMock.kvSMembers.mockResolvedValue(["credit:spent"]);
-    kvMock.kvEval.mockImplementation(evalFrom({})); // script ran, key missing → '0'
-
+  it("keeps verified principal refundable even when another token has no record", async () => {
+    await pack(100); // bought before purchase records existed
+    const big = await pack(14_000, { paidCents: 10_000, mintedCents: 14_000 });
+    await debitCredit(big, 1_000);
     const r = await recoverCredits(OWNER);
-    expect(r.recoveredCents).toBe(0);
-    expect(r.minted).toBeUndefined();
-    // A spent key stops being tracked so the index doesn't grow forever.
-    expect(kvMock.kvSRem).toHaveBeenCalledWith(`credit:owner:${OWNER}`, "credit:spent");
+    // $100 paid, $10 of credit spent: $90 principal, never the whole balance.
+    expect(metaOf(r.minted!.creditToken)).toMatchObject({ paidCents: 9_000, mintedCents: 13_100, payer: OWNER, verified: true });
   });
 
-  it("a failed balance read aborts — it must never read as 0 and de-index a live balance", async () => {
-    // THE regression this file exists to pin now: during an Upstash rate-limit
-    // the old kvGetNumber read returned 0 for a funded key, and recovery then
-    // kvSRem'd it out of the only index that makes it recoverable — permanently.
-    kvMock.kvSMembers.mockResolvedValue(["credit:live"]);
-    kvMock.kvEval.mockResolvedValue(null); // transport failure, NOT an empty key
-
-    await expect(recoverCredits(OWNER)).rejects.toThrow(/retry|unavailable/i);
-    expect(kvMock.kvSRem).not.toHaveBeenCalled();
-    expect(kvMock.kvDecrBy).not.toHaveBeenCalled();
-    expect(kvMock.kvDel).not.toHaveBeenCalled();
-  });
-
-  it("reports nothing for a wallet that never bought", async () => {
-    kvMock.kvSMembers.mockResolvedValue([]);
+  it("writes no refund record when nothing was verified", async () => {
+    await pack(100);
+    await pack(50, { paidCents: 50, mintedCents: 50, verified: false });
     const r = await recoverCredits(OWNER);
-    expect(r.recoveredCents).toBe(0);
-    expect(kvMock.kvIncrBy).not.toHaveBeenCalled();
-  });
-
-  it("changes nothing when the ledger write fails", async () => {
-    kvMock.kvSMembers.mockResolvedValue(["credit:old"]);
-    kvMock.kvEval.mockImplementation(evalFrom({ "credit:old": 100 }));
-    kvMock.kvDecrBy.mockResolvedValue(null); // KV outage on the drain write
-
-    await expect(recoverCredits(OWNER)).rejects.toThrow(/ledger/i);
-    expect(kvMock.kvDel).not.toHaveBeenCalled();
-    expect(kvMock.kvEval).not.toHaveBeenCalledWith(expect.stringContaining("DEL"), expect.anything(), expect.anything());
-  });
-
-  it("fails closed with no durable store", async () => {
-    kvMock.kvConfigured.mockReturnValue(false);
-    await expect(recoverCredits(OWNER)).rejects.toThrow(/storage/i);
+    expect(metaOf(r.minted!.creditToken)).toBeNull();
   });
 });
 
 describe("linkCreditOwner", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    kvMock.kvConfigured.mockReturnValue(true);
-  });
-
-  it("indexes the token hash, never the token itself", async () => {
+  it("indexes the token hash, never the token itself, under the lowercased owner", async () => {
     const token = `ck_${"b".repeat(36)}`;
-    await linkCreditOwner(OWNER, token);
-    const [, member] = kvMock.kvSAdd.mock.calls[0];
-    expect(member).not.toContain(token);
-    expect(member).toMatch(/^credit:[0-9a-f]{24}$/);
-  });
-
-  it("lowercases the owner so lookup matches regardless of checksum casing", async () => {
-    await linkCreditOwner(OWNER.toUpperCase().replace("0X", "0x"), `ck_${"c".repeat(36)}`);
-    expect(kvMock.kvSAdd.mock.calls[0][0]).toBe(`credit:owner:${OWNER}`);
+    await linkCreditOwner(OWNER.toUpperCase().replace("0X", "0x"), token);
+    expect(h.redis.command(["SMEMBERS", `credit:owner:${OWNER}`])).toEqual([keyOf(token)]);
+    expect(keyOf(token)).not.toContain(token);
   });
 
   it("ignores anything that isn't an address", async () => {
     await linkCreditOwner("not-an-address", `ck_${"d".repeat(36)}`);
-    expect(kvMock.kvSAdd).not.toHaveBeenCalled();
+    expect(h.redis.keys()).toEqual([]);
   });
 });
 
@@ -201,68 +176,5 @@ describe("recovery message + signature round-trip", () => {
     // A signature over a different timestamp must not authorise this request.
     const otherMessage = recoveryMessage(owner.address, "2020-01-01T00:00:00.000Z");
     expect(await verifyMessage({ address: owner.address, message: otherMessage, signature })).toBe(false);
-  });
-});
-
-/**
- * The failure that mattered and was not covered: the drain runs to completion
- * and THEN the mint fails. `mintCredits` throws by design when the ledger write
- * fails, so this is not hypothetical — and before the fix every drained cent
- * simply ceased to exist while the response said "nothing was changed" and the
- * one-shot signature that authorised it was already spent.
- */
-describe("recoverCredits when the mint fails after draining", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    kvMock.kvConfigured.mockReturnValue(true);
-  });
-
-  it("puts every drained cent back on the original tokens", async () => {
-    const balances: Record<string, number> = { "credit:a": 400, "credit:b": 150 };
-    kvMock.kvSMembers.mockResolvedValue(["credit:a", "credit:b"]);
-    kvMock.kvEval.mockImplementation(async (script: string, [k]: string[]) =>
-      script.includes("DEL") ? 1 : String(balances[k] ?? 0));
-    kvMock.kvDecrBy.mockImplementation(async (k: string, n: number) => (balances[k] -= n));
-    kvMock.kvIncrBy.mockImplementation(async (k: string, n: number) => {
-      // The mint writes to a key derived from a fresh token, so it is the only
-      // one not in `balances`. That write is the failure being simulated.
-      if (!(k in balances)) return null;
-      balances[k] = balances[k] + n;
-      return balances[k];
-    });
-    kvMock.kvDel.mockResolvedValue(undefined);
-    kvMock.kvSRem.mockResolvedValue(undefined);
-    kvMock.kvSAdd.mockResolvedValue(undefined);
-    kvMock.kvSet.mockResolvedValue(undefined);
-    kvMock.kvExpire.mockResolvedValue(undefined);
-
-    await expect(recoverCredits(OWNER)).rejects.toThrow(/put back|retry/i);
-
-    // Conservation: the customer still has exactly what they had.
-    expect(balances["credit:a"]).toBe(400);
-    expect(balances["credit:b"]).toBe(150);
-    // And both keys are back in the owner index, or recovery could never find
-    // them again even though the balance is there.
-    expect(kvMock.kvSAdd).toHaveBeenCalledWith(expect.stringContaining("credit:owner:"), "credit:a");
-    expect(kvMock.kvSAdd).toHaveBeenCalledWith(expect.stringContaining("credit:owner:"), "credit:b");
-  });
-
-  it("says so loudly when the money could NOT be put back", async () => {
-    // Restoration itself failing is the one case where "nothing was changed" is
-    // a lie, and where a retry would drain the balance a second time.
-    kvMock.kvSMembers.mockResolvedValue(["credit:a"]);
-    kvMock.kvEval.mockImplementation(evalFrom({ "credit:a": 250 }));
-    kvMock.kvDecrBy.mockResolvedValue(0);
-    kvMock.kvIncrBy.mockResolvedValue(null); // mint fails, and so does the restore
-    kvMock.kvDel.mockResolvedValue(undefined);
-    kvMock.kvSRem.mockResolvedValue(undefined);
-    kvMock.kvSAdd.mockResolvedValue(undefined);
-    kvMock.kvSet.mockResolvedValue(undefined);
-    kvMock.kvExpire.mockResolvedValue(undefined);
-
-    const err = await recoverCredits(OWNER).catch((e) => e);
-    expect(err).toBeInstanceOf(CreditRecoveryStuck);
-    expect((err as CreditRecoveryStuck).strandedCents).toBe(250);
-    expect(String(err.message)).not.toMatch(/nothing was changed/i);
   });
 });

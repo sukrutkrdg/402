@@ -10,7 +10,7 @@
 
 import type { NextRequest } from "next/server";
 import type { ServiceDef } from "@/lib/catalog/types";
-import { kvGet } from "@/lib/kv";
+import { kvConfigured, kvDel, kvEval, kvGet } from "@/lib/kv";
 import { srcHash } from "@/lib/usage";
 import { clientCountry, clientRegion, clientIp } from "@/lib/rate-limit";
 import { tierPrice } from "@/lib/credits";
@@ -19,6 +19,23 @@ import { exaWantsText, exaContentsIsBatch } from "@/lib/exa";
 
 /** The AI-report price for a caller holding an unexpired entry-check coupon. */
 export const COUPON_PRICE = "$0.05";
+
+/**
+ * Take the AI-report coupon for this caller and token, once. Reading it only at
+ * pricing time let several concurrent calls all see it and all pay the discount;
+ * the atomic DEL means exactly one of them gets it. Shared by every payment rail.
+ */
+export async function claimCoupon(req: NextRequest, service: ServiceDef): Promise<{ claimed: boolean; key: string }> {
+  const addr = String(paramsFrom(req, service).address ?? "").toLowerCase();
+  const key = `coupon:${srcHash(clientIp(req))}:${addr}`;
+  if (!kvConfigured()) {
+    const had = Boolean(await kvGet(key));
+    if (had) await kvDel(key);
+    return { claimed: had, key };
+  }
+  const n = await kvEval<number>("return redis.call('DEL', KEYS[1])", [key], []);
+  return { claimed: n === 1, key };
+}
 
 export function paramsFrom(request: Request, service: ServiceDef) {
   const url = new URL(request.url);

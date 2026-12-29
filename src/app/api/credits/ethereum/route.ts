@@ -20,6 +20,7 @@ import { mintCredits, linkCreditOwner } from "@/lib/credits";
 import { kvConfigured, kvGetResult, kvSetNxResult, kvDel, kvSetChecked } from "@/lib/kv";
 import { clientIp, rateLimitKv } from "@/lib/rate-limit";
 import { recordSettlement } from "@/lib/settlement-log";
+import { isSwapFeePayment, paidBeforeOrder } from "@/lib/settlement-guards";
 import {
   ethCreditsOn,
   ethCreditClaimMessage,
@@ -166,6 +167,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (viaOrder) {
+      if (paidBeforeOrder(Number(block.timestamp), viaOrder.createdAtSec) || isSwapFeePayment(receipt.to, pay.payer)) {
+        await release();
+        return NextResponse.json(
+          { error: `An order only covers a plain transfer sent after it was created. Claim this one with a personal_sign signature from ${pay.payer} instead. The payment was NOT consumed.` },
+          { status: 401 },
+        );
+      }
       if (pay.payer.toLowerCase() !== viaOrder.sender.toLowerCase()) {
         await release();
         return NextResponse.json(
