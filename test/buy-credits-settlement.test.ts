@@ -35,7 +35,7 @@ describe("buy-credits settles before it counts", () => {
   it("voids the balance when settlement fails or the call throws", () => {
     const fn = code.slice(code.indexOf("async function settleCreditPurchase("));
     expect(fn.slice(0, 400)).toMatch(/if \(!settled\) \{\s*await voidCredits\(m\.token\)/);
-    expect(code).toMatch(/catch \(err\) \{\s*if \(mint\.pending\) await voidCredits\(mint\.pending\.token\)/);
+    expect(code).toMatch(/catch \(err\) \{[^}]*if \(mint\.pending\) await voidCredits\(mint\.pending\.token\)/);
   });
 
   it("links and books only on the settled branch", () => {
@@ -48,6 +48,14 @@ describe("buy-credits settles before it counts", () => {
   it("refuses a second concurrent use of the same payment signature, and frees it when unsettled", () => {
     expect(code).toMatch(/kvSetNxResult\(candidateReplayKey, \d+\)/);
     expect(code).toMatch(/status: 409/);
-    expect(code).toMatch(/if \(replayKey && res\.status >= 400\) await kvDel\(replayKey\)/);
+    // Except a held credit purchase: its authorization may already have moved the money.
+    expect(code).toMatch(/if \(replayKey && res\.status >= 400 && !heldPurchase\) await kvDel\(replayKey\)/);
+  });
+
+  it("writes a failed purchase down before its balance is deleted", () => {
+    const hold = code.indexOf("await holdFailedPurchase(req, mint.pending)");
+    expect(hold).toBeGreaterThan(0);
+    expect(hold).toBeLessThan(code.indexOf("await voidCredits(mint.pending.token)"));
+    expect(code.lastIndexOf("await holdFailedPurchase(req, mint.pending)")).toBeLessThan(code.indexOf("settleCreditPurchase(mint.pending, res.status < 400)"));
   });
 });
