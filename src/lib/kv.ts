@@ -554,18 +554,24 @@ export async function kvSetNx(key: string, ttlSeconds: number): Promise<boolean>
   return (await kvSetNxResult(key, ttlSeconds)) === "acquired";
 }
 
-/** Push to the head of a list (capped via LTRIM). */
-export async function kvLPush(key: string, value: string, capTo = 200): Promise<void> {
+/**
+ * Push to the head of a list (capped via LTRIM). False when it was not stored.
+ * The list is passed as KEYS[1]: a keyless batch is refused whole in "essential"
+ * KV mode, which silently dropped the money lists (credits:refunds:stuck).
+ */
+export async function kvLPush(key: string, value: string, capTo = 200): Promise<boolean> {
   if (kvConfigured()) {
-    await kvBatch([
-      ["LPUSH", key, value],
-      ["LTRIM", key, 0, capTo - 1],
-    ]);
-    return;
+    const r = await kvEval<number>(
+      "redis.call('LPUSH', KEYS[1], ARGV[1]) redis.call('LTRIM', KEYS[1], 0, ARGV[2]) return 1",
+      [key],
+      [value, capTo - 1],
+    );
+    return r !== null;
   }
   const arr = memList.get(key) ?? [];
   arr.unshift(value);
   memList.set(key, arr.slice(0, capTo));
+  return true;
 }
 
 export async function kvLRange(key: string, start = 0, stop = -1): Promise<string[]> {

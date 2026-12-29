@@ -20,7 +20,7 @@ import { createPublicClient, verifyMessage } from "viem";
 import { base, mainnet } from "viem/chains";
 import { baseTransport } from "@/lib/base-transport";
 import { ethTransport } from "@/lib/eth-transport";
-import { recoverCredits, CreditRecoveryStuck } from "@/lib/credits";
+import { recoverCredits } from "@/lib/credits";
 import { kvConfigured, kvSetNx, kvDel } from "@/lib/kv";
 import { clientIp, rateLimitKv } from "@/lib/rate-limit";
 import { createHash } from "node:crypto";
@@ -102,8 +102,9 @@ export async function POST(req: NextRequest) {
 
   // One use per signature: inside the 10-minute window a replay would otherwise
   // let a captured signature re-issue the token again and take the balance.
-  const canonicalSignature = `0x${signature.replace(/^0x/i, "").toLowerCase()}`;
-  const sigId = createHash("sha256").update(canonicalSignature).digest("hex").slice(0, 32);
+  // Keyed on what was signed, not on the signature's bytes: one message has several
+  // valid encodings (recovery byte 0/1 or 27/28), and each would count as a new one.
+  const sigId = createHash("sha256").update(message).digest("hex").slice(0, 32);
   if (!(await kvSetNx(`credit:recover:sig:${sigId}`, 3600))) {
     return NextResponse.json({ error: "This signature was already used. Sign again." }, { status: 409 });
   }
@@ -127,23 +128,8 @@ export async function POST(req: NextRequest) {
       note: "Any token issued for this wallet before now has stopped working. Save this one.",
     });
   } catch (e) {
-    // A failed recovery must leave the signature usable, or the customer is
-    // locked out of a balance they still own: the one-shot guard above is spent
-    // the moment it is taken, and a second signature over the same message
-    // hashes to the same id. Released only when the ledger was actually restored
-    // — if the balance is stranded, a retry would drain it a second time.
-    if (e instanceof CreditRecoveryStuck) {
-      return NextResponse.json(
-        {
-          error: e.message,
-          strandedUsd: +(e.strandedCents / 100).toFixed(2),
-          wallet: address.toLowerCase(),
-          whatToDo:
-            "Do NOT sign again — a retry cannot find the balance and could take it twice. Send this response to sukrutkrdg@gmail.com with your wallet address; the amount above is recorded and will be re-issued manually.",
-        },
-        { status: 500 },
-      );
-    }
+    // A failed recovery must leave the message usable: the balance is still the
+    // customer's, and a retry finds it wherever it is (see recoverCredits).
     await kvDel(`credit:recover:sig:${sigId}`);
     return NextResponse.json(
       {

@@ -18,7 +18,11 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import * as kv from "./kv";
 
-export const ONCHAIN_ORDER_TTL_SEC = 60 * 60; // 1 hour
+export const ONCHAIN_ORDER_TTL_SEC = 60 * 60; // 1 hour to pay
+/** A payment may be redeemed for this long after its block. */
+export const ONCHAIN_MAX_PAYMENT_AGE_SEC = 2 * 60 * 60;
+/** Kept long enough that a payment sent in the order's last minute can still be redeemed. */
+export const ONCHAIN_ORDER_KEEP_SEC = ONCHAIN_ORDER_TTL_SEC + ONCHAIN_MAX_PAYMENT_AGE_SEC;
 
 export interface OnchainServiceOrder {
   orderId: string;
@@ -86,7 +90,7 @@ export async function lookupAndVerifyOnchainOrder(
     return {
       ok: false,
       status: 404,
-      error: "Order not found, already redeemed, or expired (orders last 1 h). You can still redeem with x-payer-signature (not consumed).",
+      error: "Order not found, already redeemed, or expired (pay within 1 h, redeem within 2 h of paying). You can still redeem with x-payer-signature (not consumed).",
     };
   }
 

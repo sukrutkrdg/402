@@ -12,6 +12,7 @@ import { getConfig, getSiteUrl, USDC_BASE } from "@/lib/config";
 import { effectivePriceFor } from "@/lib/effective-price";
 import { kvConfigured, kvDel, kvSetChecked, kvSetNxResult } from "@/lib/kv";
 import {
+  ONCHAIN_ORDER_KEEP_SEC,
   ONCHAIN_ORDER_TTL_SEC,
   formatBaseUsdcMicro,
   hashOnchainOrderSecret,
@@ -76,7 +77,7 @@ export async function POST(req: NextRequest) {
     const tag = BigInt(1 + randomInt(999)); // +0.000001 .. +0.000999 USDC (< $0.001)
     const candidate = baseMicro + tag;
     const candidateKey = `onchain:utag:${sender}:${candidate.toString()}`;
-    const lock = await kvSetNxResult(candidateKey, ONCHAIN_ORDER_TTL_SEC);
+    const lock = await kvSetNxResult(candidateKey, ONCHAIN_ORDER_KEEP_SEC);
     if (lock === "error") {
       return NextResponse.json({ error: "Order storage temporarily unavailable — retry shortly." }, { status: 503 });
     }
@@ -104,7 +105,7 @@ export async function POST(req: NextRequest) {
     createdAtSec: Math.floor(Date.now() / 1000),
   };
 
-  const stored = await kvSetChecked(`onchain:order:${orderId}`, JSON.stringify(order), ONCHAIN_ORDER_TTL_SEC);
+  const stored = await kvSetChecked(`onchain:order:${orderId}`, JSON.stringify(order), ONCHAIN_ORDER_KEEP_SEC);
   if (!stored.ok) {
     await kvDel(tagKey).catch(() => {});
     return NextResponse.json({ error: "Could not persist order — retry shortly." }, { status: 503 });
