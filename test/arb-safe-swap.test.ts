@@ -64,6 +64,20 @@ describe("arbOwnerView", () => {
     expect(v?.status).toBe("flagged");
     expect(v?.saw?.powers).toEqual(["slippage_modifiable", "is_blacklisted"]);
   });
+  it("blank fields and unverified source are not a clean read", () => {
+    expect(arbOwnerView(SEC({ isOpenSource: false }))).toMatchObject({ status: "flagged", saw: { powers: ["not_open_source"] } });
+    expect(arbOwnerView(SEC({ isOpenSource: false, ownerRenounced: true }))?.status).toBe("flagged");
+    expect(arbOwnerView(SEC({ isOpenSource: null }))?.status).toBe("unverified");
+    expect(arbOwnerView(SEC({ transferPausable: null }))?.status).toBe("unverified");
+    expect(arbOwnerView(SEC({ cannotSellAll: null }))?.status).toBe("clean");
+  });
+  it("a proxy whose powers GoPlus leaves out passes only when widely held, and says so", () => {
+    const blank = { isProxy: true, slippageModifiable: null, transferPausable: null, isBlacklisted: null, hiddenOwner: null };
+    expect(arbOwnerView(SEC({ ...blank, holderCount: 50 }))?.status).toBe("unverified");
+    const wide = arbOwnerView(SEC({ ...blank, holderCount: 250_000 }));
+    expect(wide?.status).toBe("clean");
+    expect(wide?.reason).toMatch(/not ruled out/);
+  });
   it("a renounced owner cannot use the powers left in the code", () => expect(arbOwnerView(SEC({ ownerRenounced: true, transferPausable: true }))?.status).toBe("clean"));
   it("renounced but able to take ownership back is still flagged", () =>
     expect(arbOwnerView(SEC({ ownerRenounced: true, canTakeBackOwnership: true, transferPausable: true }))?.status).toBe("flagged"));

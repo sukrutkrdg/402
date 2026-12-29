@@ -129,7 +129,7 @@ describe("simulateSwapBundle — stateful eth_simulateV1 zero-day honeypot & rev
     expect(res.detail).toMatch(/buyer-lock honeypot/);
   });
 
-  it("STOPs a hidden buy-tax token that delivers less than minOut to taker, or >50% post-buy transfer tax", async () => {
+  it("STOPs a hidden buy-tax token that delivers less than minOut to taker, or a heavy post-buy transfer tax", async () => {
     // Case A: swap delivers 3000 < 4900 minOut
     const underClient = () =>
       ({
@@ -162,7 +162,26 @@ describe("simulateSwapBundle — stateful eth_simulateV1 zero-day honeypot & rev
     const taxed = await simulateSwapBundle({ client: taxClient, quote: makeQuote(), taker: TAKER, buyMajor: false, forceRun: true });
     expect(taxed.ok).toBe(false);
     expect(taxed.failedStep).toBe("post_buy_transfer");
-    expect(taxed.detail).toMatch(/>50% to hidden tax/);
+    expect(taxed.detail).toMatch(/lost 90% to a transfer tax/);
+  });
+
+  it("reports a light transfer tax, refuses 20% and more, and refuses a buy that logs no delivery", async () => {
+    const run = (buyLogs: unknown[], probeLogs: unknown[]) =>
+      simulateSwapBundle({
+        client: () => ({ request: vi.fn(async () => [{ calls: [{ status: "0x1", logs: buyLogs }, { status: "0x1", logs: probeLogs }] }]) }) as unknown as PublicClient,
+        quote: makeQuote(),
+        taker: TAKER,
+        buyMajor: false,
+        forceRun: true,
+      });
+    const bought = [transferLog(TOKEN, POOL, TAKER, 5000n)];
+    expect(await run(bought, [transferLog(TOKEN, TAKER, DEAD, 441n)])).toMatchObject({ ok: true, postBuyTransferTaxPct: 10 });
+    expect((await run(bought, [transferLog(TOKEN, TAKER, DEAD, 441n)])).detail).toMatch(/10%/);
+    expect(await run(bought, [transferLog(TOKEN, TAKER, DEAD, 270n)])).toMatchObject({ ok: false, failedStep: "post_buy_transfer" });
+    expect(await run(bought, [])).toMatchObject({ ok: true, postBuyTransferOk: null, postBuyTransferTaxPct: null });
+    const none = await run([], [transferLog(TOKEN, TAKER, DEAD, 490n)]);
+    expect(none).toMatchObject({ ran: true, ok: false, failedStep: "swap" });
+    expect(none.detail).toMatch(/delivery is unproven/);
   });
 
   it("degrades cleanly (ran=false, ok=true) when an RPC does not support eth_simulateV1", async () => {
