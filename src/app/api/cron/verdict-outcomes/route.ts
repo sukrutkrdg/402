@@ -16,6 +16,12 @@ export async function GET(req: NextRequest) {
   if (!secret) return NextResponse.json({ error: "CRON_SECRET not set" }, { status: 401 });
   const provided = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
   if (!safeEqual(provided, secret)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const r = await measureDue();
+  let r: Awaited<ReturnType<typeof measureDue>>;
+  try {
+    r = await measureDue();
+  } catch (e) {
+    // The published summary stays as it was; the next run tries again.
+    return NextResponse.json({ error: (e as Error).message }, { status: 503 });
+  }
   return NextResponse.json({ measured: r.measured, failed: r.failed, tokens: r.summary.tokens, entries: r.summary.entries });
 }

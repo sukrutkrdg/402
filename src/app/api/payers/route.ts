@@ -146,12 +146,17 @@ export async function GET(req: NextRequest) {
   // missing tally must never cost us the on-chain row it belongs to.
   // Known = ours plus every wallet that sent a real amount today, so a vanity
   // look-alike of either is caught. Dust and look-alikes skip the KV enrichment.
-  const known = new Set(ourWallets);
-  for (const w of byWallet.values()) if (w.microTotal >= 1000n && !ourWallets.has(w.wallet)) known.add(w.wallet);
+  // Only a wallet that sent MORE counts as the one being imitated: otherwise a poisoner who
+  // sends a tenth of a cent takes the real customer out with it. A wallet whose x402 payment we
+  // settled is a customer whatever its address looks like.
+  const allLog = await listSettlements(1000);
+  const settledPayers = new Set(allLog.map((s) => s.payer.toLowerCase()));
+  const totals = [...byWallet.values()].map((w) => ({ wallet: w.wallet, micro: w.microTotal }));
   const ignored: { wallet: string; txCount: number; reason: string; imitates?: string }[] = [];
   for (const w of [...byWallet.values()]) {
-    if (ourWallets.has(w.wallet)) continue;
-    const v = classifyPayer(w.wallet, w.microTotal, [...known].filter((k) => k !== w.wallet));
+    if (ourWallets.has(w.wallet) || settledPayers.has(w.wallet)) continue;
+    const bigger = totals.filter((t) => t.micro > w.microTotal && t.micro >= 1000n).map((t) => t.wallet);
+    const v = classifyPayer(w.wallet, w.microTotal, [...ourWallets, ...bigger]);
     if (v.spoof) {
       ignored.push({ wallet: w.wallet, txCount: w.txCount, reason: v.reason!, imitates: v.imitates });
       byWallet.delete(w.wallet);
@@ -165,7 +170,6 @@ export async function GET(req: NextRequest) {
   // dust/look-alike filter above does not apply. Solana addresses are
   // case-sensitive base58: keep them as recorded.
   const logServices = new Map<string, Map<string, number>>();
-  const allLog = await listSettlements(1000);
   // All-time settled calls per payer from the log, so a wallet whose KV tally was
   // lost (or never written) still shows the calls we can prove, instead of 0.
   const logCalls = new Map<string, number>();

@@ -580,6 +580,15 @@ export async function kvLRange(key: string, start = 0, stop = -1): Promise<strin
   return stop === -1 ? arr.slice(start) : arr.slice(start, stop + 1);
 }
 
+/** Like kvLRange, but returns ok: false if the read failed (instead of an empty list). */
+export async function kvLRangeResult(key: string, start = 0, stop = -1): Promise<KvReadResult<string[]>> {
+  if (kvConfigured()) {
+    const r = await cmdOnce<string[]>(["LRANGE", key, start, stop]);
+    return r.ok && Array.isArray(r.result) ? { ok: true, value: r.result } : { ok: false };
+  }
+  return { ok: true, value: await kvLRange(key, start, stop) };
+}
+
 /** Add to a set. */
 export async function kvSAdd(key: string, member: string): Promise<void> {
   if (kvConfigured()) {

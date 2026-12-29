@@ -127,7 +127,7 @@ export default async function AccuracyPage() {
                           </td>
                           <td className="px-3 py-2 capitalize">{r.chain}</td>
                           <td className="px-3 py-2 text-xs text-gray-400">{new Date(r.verdictAt).toUTCString().slice(5, 22)}</td>
-                          <td className="px-3 py-2">${r.t0LiquidityUsd.toLocaleString()}</td>
+                          <td className="px-3 py-2">{r.t0LiquidityUsd ? `$${r.t0LiquidityUsd.toLocaleString()}` : "not reported"}</td>
                           <td className="px-3 py-2 text-red-400">
                             {r.priceChangePct.toFixed(1)}% ({r.horizon})
                           </td>

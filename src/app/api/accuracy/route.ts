@@ -16,9 +16,9 @@ export async function GET() {
   return NextResponse.json(
     {
       methodology: {
-        collapsedDefinition: "Price down >= 80%, liquidity down >= 90%, or no trading pair left vs deepest DexScreener pair at verdict time (t0).",
+        collapsedDefinition: "Price down >= 80%, liquidity down >= 90% (when reported at both times), or no trading pair left vs deepest DexScreener pair at verdict time (t0).",
         deduplication: "One entry per token (chain + address): its FIRST recorded verdict counts forever.",
-        sources: ["paid x402 / credit verdicts", "autonomous Base Token Scout t0 launch captures (every 4h)"],
+        sources: ["paid x402 / credit verdicts", "autonomous Base Token Scout t0 launch captures"],
       },
       summary: s,
     },

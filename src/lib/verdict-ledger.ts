@@ -13,6 +13,10 @@
  * - one entry per token (chain + address): its FIRST recorded verdict counts;
  * - "collapsed" = price down at least 80%, or liquidity down at least 90%, or
  *   no trading pair left at all, measured against the snapshot at verdict time;
+ * - liquidity decides only when it was known and above zero at verdict time and is
+ *   known later: a figure DexScreener does not report is not a drained pool;
+ * - a horizon that was missed by too much is left unmeasured, never filled in late;
+ * - our own wallets' calls are not recorded;
  * - tokens with no pair at verdict time cannot be measured and are counted apart.
  *
  * Best-effort, never throws: a missed write costs a row, never a paid call.
@@ -25,7 +29,8 @@ import { signedCardUrl } from "./verdict-card";
 
 export interface Snapshot {
   priceUsd: number;
-  liquidityUsd: number;
+  /** null = DexScreener lists the pair but reports no liquidity figure for it. */
+  liquidityUsd: number | null;
 }
 
 export interface VerdictEntry {
@@ -51,6 +56,8 @@ export interface Outcome {
   at: string;
   /** null = DexScreener answered with no pair for the token. */
   snap: Snapshot | null;
+  /** 2 = a missing liquidity figure is stored as null. Older rows stored it as 0. */
+  v?: 2;
 }
 
 export const HORIZONS = [1, 7, 30] as const;
@@ -62,7 +69,8 @@ export const EARLY_RUG_LABEL = "12h" as const;
 const LIST = "verdicts:ledger";
 const MAX = 5000;
 const SUMMARY = "verdicts:summary";
-const OUTCOME_TTL = 60 * 60 * 24 * 120;
+/** Oldest age, in days, at which a measurement still counts for its horizon (the cron runs daily). */
+const LATEST: Record<string, number> = { "12h": 2, "1d": 3, "7d": 10, "30d": 37 };
 const outcomeKey = (id: string, h: number | string) => `verdict:outcome:${id}:${typeof h === "number" ? `${h}d` : h}`;
 
 /** Service id prefix → DexScreener chain slug. Unknown prefixes are not recorded. */
@@ -124,9 +132,10 @@ export async function dexSnapshot(chain: string, address: string): Promise<Snaps
     for (const p of pairs) {
       if (!same(p.baseToken?.address)) continue;
       const priceUsd = Number(p.priceUsd);
-      const liquidityUsd = Number(p.liquidity?.usd ?? 0);
+      const usd = p.liquidity?.usd;
+      const liquidityUsd = typeof usd === "number" && Number.isFinite(usd) ? usd : null;
       if (!Number.isFinite(priceUsd) || priceUsd <= 0) continue;
-      if (!best || liquidityUsd > best.liquidityUsd) best = { priceUsd, liquidityUsd };
+      if (!best || (liquidityUsd ?? -1) > (best.liquidityUsd ?? -1)) best = { priceUsd, liquidityUsd };
     }
     return best;
   } catch {
@@ -158,10 +167,12 @@ export async function recordVerdict(e: Omit<VerdictEntry, "id" | "t0" | "proof">
   }
 }
 
-export async function listVerdicts(): Promise<VerdictEntry[]> {
+/** Every recorded verdict, or null when the store could not be read. */
+export async function listVerdictsChecked(): Promise<VerdictEntry[] | null> {
   try {
-    const raw = await kv.kvLRange(LIST, 0, MAX - 1);
-    return raw
+    const raw = await kv.kvLRangeResult(LIST, 0, MAX - 1);
+    if (!raw.ok) return null;
+    return raw.value
       .map((r) => {
         try {
           return JSON.parse(r) as VerdictEntry;
@@ -171,7 +182,19 @@ export async function listVerdicts(): Promise<VerdictEntry[]> {
       })
       .filter((r): r is VerdictEntry => r !== null && typeof r.address === "string");
   } catch {
-    return [];
+    return null;
+  }
+}
+
+/** Read a stored outcome. An old row's zero liquidity may mean "not reported", so it is read as unknown. */
+export function parseOutcome(raw: string | null | undefined): Outcome | null {
+  if (!raw) return null;
+  try {
+    const o = JSON.parse(raw) as Outcome;
+    if (o.v !== 2 && o.snap && o.snap.liquidityUsd === 0) o.snap.liquidityUsd = null;
+    return o;
+  } catch {
+    return null;
   }
 }
 
@@ -187,7 +210,8 @@ export function firstPerToken(entries: VerdictEntry[]): VerdictEntry[] {
 
 export function collapsed(t0: Snapshot, later: Snapshot | null): boolean {
   if (!later) return true;
-  return later.priceUsd <= t0.priceUsd * 0.2 || later.liquidityUsd <= t0.liquidityUsd * 0.1;
+  if (later.priceUsd <= t0.priceUsd * 0.2) return true;
+  return !!t0.liquidityUsd && later.liquidityUsd !== null && later.liquidityUsd <= t0.liquidityUsd * 0.1;
 }
 
 export interface ClassStats {
@@ -206,10 +230,10 @@ export interface CaughtRug {
   verdictAt: string;
   reason: string | null;
   t0PriceUsd: number;
-  t0LiquidityUsd: number;
+  t0LiquidityUsd: number | null;
   horizon: "12h" | "1d" | "7d" | "30d";
   priceChangePct: number;
-  liquidityChangePct: number;
+  liquidityChangePct: number | null;
   ed25519Signed: boolean;
   proofUrl: string;
   cardUrl: string;
@@ -281,7 +305,11 @@ export function summarize(entries: VerdictEntry[], outcomes: Map<string, Outcome
       const o = outcomes.get(outcomeKey(e.id, w.keySuffix));
       if (!o || !collapsed(e.t0, o.snap)) continue;
       const priceChangePct = o.snap ? +((o.snap.priceUsd / e.t0.priceUsd - 1) * 100).toFixed(1) : -100;
-      const liquidityChangePct = o.snap && e.t0.liquidityUsd > 0 ? +((o.snap.liquidityUsd / e.t0.liquidityUsd - 1) * 100).toFixed(1) : -100;
+      const liquidityChangePct = !o.snap
+        ? -100
+        : e.t0.liquidityUsd && o.snap.liquidityUsd !== null
+          ? +((o.snap.liquidityUsd / e.t0.liquidityUsd - 1) * 100).toFixed(1)
+          : null;
       caughtRugs.push({
         id: e.id,
         chain: e.chain,
@@ -291,7 +319,7 @@ export function summarize(entries: VerdictEntry[], outcomes: Map<string, Outcome
         verdictAt: e.at,
         reason: e.reason ?? null,
         t0PriceUsd: e.t0.priceUsd,
-        t0LiquidityUsd: Math.round(e.t0.liquidityUsd),
+        t0LiquidityUsd: e.t0.liquidityUsd ? Math.round(e.t0.liquidityUsd) : null,
         horizon: w.label,
         priceChangePct,
         liquidityChangePct,
@@ -326,9 +354,13 @@ export function summarize(entries: VerdictEntry[], outcomes: Map<string, Outcome
 /**
  * Measure every due (entry, horizon) once, then rebuild the public summary.
  * maxFetches bounds the DexScreener calls per run (rate limit ~300/min).
+ * Throws when the store cannot be read: an outage must not publish an empty
+ * record, or measure an old verdict again and overwrite what we found on time.
  */
 export async function measureDue(now = new Date(), maxFetches = 200): Promise<{ measured: number; failed: number; summary: LedgerSummary }> {
-  const entries = firstPerToken(await listVerdicts());
+  const all = await listVerdictsChecked();
+  if (!all) throw new Error("verdict ledger unreadable");
+  const entries = firstPerToken(all);
   const keys = entries.flatMap((e) => [
     ...(e.verdict === "AVOID" ? [outcomeKey(e.id, EARLY_RUG_LABEL)] : []),
     ...HORIZONS.map((h) => outcomeKey(e.id, h)),
@@ -336,15 +368,18 @@ export async function measureDue(now = new Date(), maxFetches = 200): Promise<{ 
   const outcomes = new Map<string, Outcome>();
   for (let i = 0; i < keys.length; i += 500) {
     const chunk = keys.slice(i, i + 500);
-    const vals = typeof kv.kvGetMany === "function" ? await kv.kvGetMany(chunk) : await Promise.all(chunk.map((c) => kv.kvGet(c)));
-    vals.forEach((v, j) => {
-      if (!v) return;
-      try {
-        outcomes.set(chunk[j], JSON.parse(v) as Outcome);
-      } catch {
-        /* skip */
+    const vals = await kv.kvGetManyResult(chunk);
+    if (!vals.ok) throw new Error("verdict outcomes unreadable");
+    for (const [j, v] of vals.value.entries()) {
+      const o = parseOutcome(v);
+      if (!o) continue;
+      if (o.v !== 2) {
+        // Older rows were written with a 120-day expiry; keep them for good.
+        o.v = 2;
+        await kv.kvSet(chunk[j], JSON.stringify(o));
       }
-    });
+      outcomes.set(chunk[j], o);
+    }
   }
   let measured = 0;
   let failed = 0;
@@ -352,12 +387,12 @@ export async function measureDue(now = new Date(), maxFetches = 200): Promise<{ 
   for (const e of entries) {
     if (!e.t0) continue;
     const ageDays = (now.getTime() - new Date(e.at).getTime()) / 86_400_000;
-    const checks: Array<{ minDays: number; key: string }> = [
-      ...(e.verdict === "AVOID" ? [{ minDays: EARLY_RUG_HORIZON_DAYS, key: outcomeKey(e.id, EARLY_RUG_LABEL) }] : []),
-      ...HORIZONS.map((h) => ({ minDays: h, key: outcomeKey(e.id, h) })),
+    const checks: Array<{ minDays: number; maxDays: number; key: string }> = [
+      ...(e.verdict === "AVOID" ? [{ minDays: EARLY_RUG_HORIZON_DAYS, maxDays: LATEST[EARLY_RUG_LABEL], key: outcomeKey(e.id, EARLY_RUG_LABEL) }] : []),
+      ...HORIZONS.map((h) => ({ minDays: h, maxDays: LATEST[`${h}d`], key: outcomeKey(e.id, h) })),
     ];
     for (const c of checks) {
-      if (ageDays < c.minDays || outcomes.has(c.key)) continue;
+      if (ageDays < c.minDays || ageDays > c.maxDays || outcomes.has(c.key)) continue;
       if (fetches >= maxFetches) break;
       fetches++;
       const snap = await dexSnapshot(e.chain, e.address);
@@ -365,13 +400,13 @@ export async function measureDue(now = new Date(), maxFetches = 200): Promise<{ 
         failed++;
         continue;
       }
-      const o: Outcome = { at: now.toISOString(), snap };
-      await kv.kvSet(c.key, JSON.stringify(o), OUTCOME_TTL);
+      const o: Outcome = { at: now.toISOString(), snap, v: 2 };
+      await kv.kvSet(c.key, JSON.stringify(o));
       outcomes.set(c.key, o);
       measured++;
     }
   }
-  const summary = summarize(entries, outcomes, now);
+  const summary = { ...summarize(entries, outcomes, now), entries: all.length };
   await kv.kvSet(SUMMARY, JSON.stringify(summary));
   return { measured, failed, summary };
 }
