@@ -815,7 +815,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
         { name: "buy", label: "Token you buy", placeholder: "ETH", required: true },
         { name: "amount", label: "Amount you sell", placeholder: "100", required: true },
         { name: "taker", label: "Your wallet (signs the swap)", placeholder: "0x…", required: true },
-        { name: "beforeBlock", label: "Deadline block (optional; at most 60 s out, set for you if omitted)", placeholder: "e.g. current block + 25" },
+        { name: "beforeBlock", label: "Deadline block (optional; at most 60 s out, set for you if omitted)", placeholder: "e.g. current block + 250" },
         { name: "fromBlock", label: "Earliest block (optional)", placeholder: "0" },
         { name: "minNativeBalanceWei", label: "Min taker ETH balance in wei (optional)", placeholder: "0x…" },
         { name: "slippage", label: "Slippage in bps (optional, default 100)", placeholder: "100" },
@@ -837,7 +837,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       icon: "⏱️",
       category: "Onchain",
       params: [
-        { name: "beforeBlock", label: "Deadline block (optional; at most 60 s out, set for you if omitted)", placeholder: "e.g. current block + 25" },
+        { name: "beforeBlock", label: "Deadline block (optional; at most 60 s out, set for you if omitted)", placeholder: "e.g. current block + 250" },
         { name: "fromBlock", label: "Earliest block (optional)", placeholder: "0" },
         { name: "minNativeBalanceWei", label: "Min ETH balance floor, wei (optional)", placeholder: "0x…" },
         { name: "balanceAddress", label: "Account for the balance floor (optional)", placeholder: "0x…" },

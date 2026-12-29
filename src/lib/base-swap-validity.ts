@@ -182,7 +182,7 @@ export interface DeadlineResolution {
  * bound is more than 60 s out. Both endpoints used to accept either — our own
  * example asked for block 999,999,999 — so an agent following us got a request
  * the sequencer would reject. Now:
- *   - no beforeBlock: we set current + 25 and say so;
+ *   - no beforeBlock: we set current + 250 and say so;
  *   - a beforeBlock already passed, or more than 60 s ahead: refused as the
  *     caller's input, naming the current block, before anything is charged.
  * If the chain cannot be read and the caller gave a deadline, it is forwarded
