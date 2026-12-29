@@ -24,7 +24,7 @@
 
 import "server-only";
 import * as kv from "./kv";
-import { signVerdictProof, type VerdictProof } from "./response-signature";
+import { isRevokedKey, signVerdictProof, type VerdictProof } from "./response-signature";
 import { signedCardUrl } from "./verdict-card";
 
 export interface Snapshot {
@@ -323,7 +323,7 @@ export function summarize(entries: VerdictEntry[], outcomes: Map<string, Outcome
         horizon: w.label,
         priceChangePct,
         liquidityChangePct,
-        ed25519Signed: Boolean(e.proof?.sig),
+        ed25519Signed: Boolean(e.proof?.sig) && !isRevokedKey(e.proof?.pubkey),
         proofUrl: `/api/accuracy/proof?id=${encodeURIComponent(e.id)}`,
         cardUrl: signedCardUrl({
           v: "AVOID",

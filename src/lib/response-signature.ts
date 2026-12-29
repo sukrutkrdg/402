@@ -25,7 +25,20 @@ const PKCS8_PREFIX = Buffer.from("302e020100300506032b657004220420", "hex");
 const SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
 
 export const SIGNING_ALG = "ed25519";
-export const SIGNING_KEY_ID = "402cmtr-ed25519-1";
+export const SIGNING_KEY_ID = "402cmtr-ed25519-2";
+/**
+ * Keys that must never sign or be trusted again. Key 1's private half was
+ * committed to this public repository in a test, so anyone can sign with it.
+ */
+export const REVOKED_KEYS = [
+  {
+    keyId: "402cmtr-ed25519-1",
+    publicKey: "JdpVAKabNDuF7LIaj84FptP5yN2zSTovpPe0jPfK5fU=",
+    exposedSince: "2026-12-09",
+    reason: "The private key was public. A signature by this key does not prove origin, whatever its timestamp.",
+  },
+];
+export const isRevokedKey = (publicKey: string | null | undefined) => REVOKED_KEYS.some((k) => k.publicKey === publicKey);
 /** Canonical signed-message version tag — bump if the message shape changes. */
 export const CANON_VERSION = "402.com.tr/response-signature/v1";
 export const VERDICT_PROOF_VERSION = "402.com.tr/verdict-proof/v1";
@@ -96,7 +109,8 @@ function keys(): Keys | null {
     const priv = crypto.createPrivateKey({ key: Buffer.concat([PKCS8_PREFIX, Buffer.from(seedHex, "hex")]), format: "der", type: "pkcs8" });
     const spki = crypto.createPublicKey(priv).export({ format: "der", type: "spki" });
     const pubB64 = Buffer.from(spki.subarray(SPKI_PREFIX.length)).toString("base64");
-    cached = { priv, pubB64 };
+    // Unsigned is honest; signed with a public private key is not.
+    cached = isRevokedKey(pubB64) ? null : { priv, pubB64 };
   } catch {
     cached = null;
   }
@@ -110,12 +124,13 @@ export function signingEnabled(): boolean {
 /** Public key material + verification recipe for /.well-known and docs. */
 export function signingKeyInfo() {
   const k = keys();
-  if (!k) return { enabled: false as const, alg: SIGNING_ALG, keyId: SIGNING_KEY_ID };
+  if (!k) return { enabled: false as const, alg: SIGNING_ALG, keyId: SIGNING_KEY_ID, revokedKeys: REVOKED_KEYS };
   return {
     enabled: true as const,
     alg: SIGNING_ALG,
     keyId: SIGNING_KEY_ID,
     publicKey: k.pubB64,
+    revokedKeys: REVOKED_KEYS,
     publicKeyFormat: "raw Ed25519, base64 (32 bytes)",
     canonicalMessageVersion: CANON_VERSION,
     headers: ["x-sig-alg", "x-sig-keyid", "x-sig-pubkey", "x-sig-ts", "x-sig-nonce", "x-sig-body-sha256", "x-sig-msg", "x-sig"],
