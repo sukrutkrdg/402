@@ -12,6 +12,7 @@
 
 import "server-only";
 import { solanaRpc } from "./solana/rpc";
+import { finish } from "./envelope";
 import { SOL_STABLES } from "./sol-stablecoin-accept-check";
 import type { Grant, WalletCheck, WalletCheckItem } from "./wallet-check-types";
 
@@ -154,6 +155,26 @@ export async function solWalletCheck(wallet: string): Promise<WalletCheck> {
     usdAtRisk: null,
     checkedAt: new Date().toISOString(),
   };
+}
+
+const NEXT: Record<WalletCheck["verdict"], string> = {
+  action_required: "Revoke the high-level grants first; each one carries its command.",
+  review: "Keep only the grants you still use; each one carries its revoke command.",
+  clean: "No address can move this wallet's tokens without a new signature, as far as these checks reach.",
+  unknown: "Part of the wallet could not be read. Do not take this as clean; ask again shortly.",
+};
+
+/** The paid service. The page shows a failed read; a buyer is not charged for one. */
+export async function solWalletAudit(params: Record<string, string>) {
+  const wallet = (params.wallet || params.address || "").trim();
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet)) throw new Error("wallet= must be a Solana wallet address — not charged");
+  const r = await solWalletCheck(wallet);
+  if (r.checks.find((c) => c.id === "delegates")?.status === "unknown") throw new Error("Not every token account of this wallet could be read right now — not charged");
+  return finish({
+    ...r,
+    recommendation: NEXT[r.verdict],
+    note: "Covers SPL and Token-2022 delegates, close authorities and program control of the wallet. Does not cover NFT marketplace listings, a leaked key or an issuer's permanent delegate. Not financial advice.",
+  });
 }
 
 /** Unknown never reads as clean, and never hides something that was found. */

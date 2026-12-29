@@ -47,6 +47,7 @@ const PAIRS: Record<string, string[]> = {
   "honeypot-check": ["safe-swap", "token-verdict", "sol-token-verdict"],
   "safe-swap": ["token-verdict", "base-swap", "sign-guard", "sol-safe-swap"],
   "stock-safe-swap": ["stock-quote-check", "pre-trade-gate", "safe-swap"],
+  "sol-wallet-audit": ["agent-wallet-audit", "sol-token-verdict", "sol-safe-swap"],
   "sol-safe-swap": ["sol-token-verdict", "safe-swap", "sol-sellability"],
   "arb-safe-swap": ["arb-token-verdict", "safe-swap", "arb-sellability"],
   "eth-safe-swap": ["eth-token-verdict", "safe-swap", "arb-safe-swap"],

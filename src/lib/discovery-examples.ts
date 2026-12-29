@@ -369,6 +369,7 @@ const OVERRIDES: Record<string, Record<string, string>> = {
   "world-token-verdict": { address: "0x2cFc85d8E48F8EAB294be644d9E25C3030863003" },
   "rh-safe-swap": { sell: "ETH", buy: "USDG", amount: "0.01", taker: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", maxTradeUsd: "50" },
   "rh-token-verdict": { address: "0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34" },
+  "sol-wallet-audit": { wallet: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM" },
   "sol-stablecoin-accept-check": { from: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", token: "USDC" },
   "stable-swap": { sell: "USDC", buy: "EURC", amount: "10", taker: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", chain: "base" },
   "sol-safe-swap": { sell: "USDC", buy: "SOL", amount: "10", taker: "4au4N6Z5rWjzS8BFw5Xk5mZgV5L6dU3uUyYQm5tuSxCt", maxTradeUsd: "50" },
