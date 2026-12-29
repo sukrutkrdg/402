@@ -146,6 +146,21 @@ describe("safe-swap", () => {
     expect(r.decision).toBe("GO");
   });
 
+  it("official Base-Solana Bridge SOL (9 decimals) resolves as a Base major in safe-swap", async () => {
+    const BASE_SOL = "0x311935Cd80B76769bF2ecC9D8Ab7635b2139cf82";
+    swapMock.mockResolvedValue(
+      quote({
+        buy: { symbol: "SOL", address: BASE_SOL, amount: "0.5", minAmount: "0.495", amountBaseUnits: "500000000", minAmountBaseUnits: "495000000" },
+      }),
+    );
+    const r = await safeSwap({ sell: "USDC", buy: "SOL", amount: "100", taker: TAKER });
+    expect(verdictMock).not.toHaveBeenCalled();
+    expect(r.decision).toBe("GO");
+    if (r.decision === "GO") {
+      expect(r.erc5792Batch?.version).toBe("2.0.0");
+    }
+  });
+
   it("STOP: the guard refuses an unknown target, a wrong amount or a foreign approval", async () => {
     verdictMock.mockResolvedValue({ ...OWNER_CLEAN, verdict: "SAFE", confidence: "high", reasons: [], recommendedMaxSizeUsd: null });
     swapMock.mockResolvedValueOnce(quote({ transaction: { chainId: 8453, from: TAKER, to: "0x1111111111111111111111111111111111111111", data: "0x", value: "0", gas: null } }));
