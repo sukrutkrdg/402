@@ -60,8 +60,16 @@ const nextConfig = {
         headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
       },
       {
+        // A browser client can only pay if it may read our payment terms and
+        // may send its signature: without the last two it never gets past 402.
         source: "/api/x402/:service*",
-        headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
+        headers: [
+          { key: "Access-Control-Allow-Origin", value: "*" },
+          { key: "Access-Control-Expose-Headers", value: "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE, X-CREDIT-BALANCE, X-PAID-VIA, X-REFUNDED" },
+          { key: "Access-Control-Allow-Headers", value: "PAYMENT-SIGNATURE, X-PAYMENT, X-CREDIT-TOKEN, X-402-FREE, X-X402-FORCE, CONTENT-TYPE, ACCEPT, ACCESS-CONTROL-EXPOSE-HEADERS" },
+          { key: "Access-Control-Allow-Methods", value: "GET, POST, OPTIONS" },
+          { key: "Access-Control-Max-Age", value: "86400" },
+        ],
       },
       {
         source: "/.well-known/:path*",
