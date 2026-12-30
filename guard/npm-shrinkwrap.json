@@ -1,19 +1,20 @@
 {
   "name": "402-guard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "402-guard",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "license": "MIT",
       "dependencies": {
         "@solana/kit": "8.6.0",
         "viem": "2.58.15"
       },
       "bin": {
-        "402-guard": "bin/402-guard.mjs"
+        "402-guard": "bin/402-guard.mjs",
+        "402-guard-ows": "bin/402-guard-ows.mjs"
       },
       "engines": {
         "node": ">=20.18"

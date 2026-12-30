@@ -115,6 +115,27 @@ Error `-32001` means the request waits for the owner. Tell the owner, and send t
 
 An approval covers that exact request, once, for 15 minutes. It lifts the limits only; every other rule still applies.
 
+## Inside an Open Wallet Standard wallet
+
+The [Open Wallet Standard](https://github.com/open-wallet-standard/core) (OWS) keeps the key itself and can ask a program before it signs for an agent. The guard can be that program, with the same rules. It then holds no key and runs no server.
+
+```
+export GUARD_RPC_URL=https://mainnet.base.org
+402-guard ows --policy my-policy.json --wallet 0xYourOwsWalletAddress
+ows policy create --file ows-policy.json
+ows key create --name my-agent --wallet my-wallet --policy 402-guard-8453
+```
+
+Give the agent only the `ows_key_...` token. With your passphrase OWS signs without asking any policy.
+
+- EVM chains only, on macOS and Linux. `node` must be on the PATH of the program that uses OWS.
+- One policy file covers one chain and one wallet address. Your settings are copied into it: after a change, write it again.
+- The transaction must state its gas and fee, because the guard cannot set them here.
+- A request over a limit is denied with an id. After `402-guard approve <id>`, the agent sends it again.
+- The guard counts what it allowed. If OWS then fails to sign or send, that amount still counts for 24 hours.
+- OWS waits five seconds. A slow RPC address or token check means "denied" or "ask the owner".
+- The advice below holds here too: an agent that can edit `~/.ows` or `~/.402-guard` can change its own rules.
+
 ## Keep the agent away from the key
 
 Run the guard as a different user of the computer, or on another machine or container. If the agent runs as the same user and can open files, it can read the key and approve its own requests, and the guard protects nothing.

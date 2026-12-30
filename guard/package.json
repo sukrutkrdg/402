@@ -1,6 +1,6 @@
 {
   "name": "402-guard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Holds your AI agent's wallet key on your own computer and signs only what your policy allows. 14 EVM chains, X Layer and Solana.",
   "type": "module",
   "license": "MIT",
@@ -22,6 +22,8 @@
     "policy",
     "spending-limit",
     "x402",
+    "open-wallet-standard",
+    "ows",
     "base",
     "ethereum",
     "arbitrum",
@@ -29,7 +31,8 @@
     "evm"
   ],
   "bin": {
-    "402-guard": "bin/402-guard.mjs"
+    "402-guard": "bin/402-guard.mjs",
+    "402-guard-ows": "bin/402-guard-ows.mjs"
   },
   "exports": {
     ".": "./src/index.mjs"
