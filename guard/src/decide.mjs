@@ -57,6 +57,16 @@ const LCX_FEE = parseAbi([
 export const ZEROEX = "0x0000000000001ff3684f28c67538d4d072c22734";
 const HOLDER = parseAbi(["function exec(address operator, address token, uint256 amount, address target, bytes data) payable"]);
 const SETTLER = parseAbi(["struct Slippage { address recipient; address buyToken; uint256 minAmountOut; }", "function execute(Slippage slippage, bytes[] actions, bytes32 zid) payable"]);
+// LiFi's Diamond on Base finds the code for each call in a table its owner can change. The guard
+// asks for that entry before every swap (ctx.lifiCode) and signs only for the code read on
+// 2026-12-30: it reverts unless the diamond holds minAmountOut at the end, and sends it to receiver.
+export const LIFI = "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae";
+export const LIFI_CODE = "0x02db8a1c2170aee6cd17715ecd1c567c9b296e2c";
+const LIFI_ABI = parseAbi([
+  "struct Swap { address callTo; address approveTo; address sendingAssetId; address receivingAssetId; uint256 fromAmount; bytes callData; bool requiresDeposit; }",
+  ...["ERC20ToERC20", "ERC20ToNative", "NativeToERC20"].flatMap((kind) => [["Single", "Swap"], ["Multiple", "Swap[]"]].map(([n, swaps]) =>
+    `function swapTokens${n}V3${kind}(bytes32 id, string integrator, string referrer, address receiver, uint256 minAmountOut, ${swaps} swaps) payable`)),
+]);
 const ZERO = "0x0000000000000000000000000000000000000000";
 const EEEE = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 const COIN = { address: "native", symbol: "the chain's own coin", decimals: 18, trusted: true };
@@ -141,9 +151,9 @@ function pay(to, usd, ctx) {
 }
 
 function allowance(spender, token, amount, ctx) {
-  const { policy, prices } = ctx;
+  const { policy } = ctx;
   if (!policy.approvals?.spenders.has(spender)) refuse(`${spender} may not get an approval`);
-  const usd = valueUsd(amount, token.decimals, prices.get(token.address));
+  const usd = valueUsd(amount, token.decimals, priceOf(token, ctx));
   if (usd > policy.approvals.maxUsd) refuse(`the approval is over the ${show(policy.approvals.maxUsd)} cap`);
 }
 
@@ -178,7 +188,7 @@ function transaction(params, ctx) {
 }
 
 function call(to, data, value, ctx) {
-  const { policy, prices } = ctx;
+  const { policy } = ctx;
   if (data === "0x") {
     if (value === 0n) refuse("an empty transaction does nothing");
     return { reason: "payment to a listed payee", spend: pay(to, valueUsd(value, 18, ctx.nativePrice), ctx) };
@@ -186,6 +196,7 @@ function call(to, data, value, ctx) {
   if (policy.swaps && to === policy.swaps.router) return uniswapCall(data, value, ctx);
   if (policy.swaps?.lcx && (to === LCX_ROUTER || to === LCX_FEE_ROUTER)) return lcxCall(to, data, value, ctx);
   if (policy.swaps?.zeroEx && to === ZEROEX) return zeroExCall(data, value, ctx);
+  if (policy.swaps?.lifi && to === LIFI) return lifiCall(data, value, ctx);
 
   if (to === policy.wrappedNative) {
     const wrap = read(WETH, data);
@@ -208,7 +219,7 @@ function call(to, data, value, ctx) {
   const token = policy.tokens.get(to) ?? refuse(`${to} is not a contract the policy allows`);
   const c = read(ERC20, data) ?? read(APPROVE, data, LABEL) ?? refuse(`this call to ${token.symbol} is not allowed`);
   const [who, amount] = [c.args[0].toLowerCase(), c.args[1]];
-  if (c.functionName === "transfer") return { reason: "payment to a listed payee", spend: pay(who, valueUsd(amount, token.decimals, prices.get(to)), ctx) };
+  if (c.functionName === "transfer") return { reason: "payment to a listed payee", spend: pay(who, valueUsd(amount, token.decimals, priceOf(token, ctx)), ctx) };
   if (amount === 0n) return { reason: "approval removed" }; // removing one is always safe
   allowance(who, token, amount, ctx);
   return { reason: "approval to a listed spender" };
@@ -216,7 +227,8 @@ function call(to, data, value, ctx) {
 
 // ── swaps ──────────────────────────────────────────────────────────────────────
 
-const priceOf = (token, ctx) => (token === COIN ? ctx.nativePrice : ctx.prices.get(token.address));
+/** A stock may have no price right now; then nothing that needs one is signed. */
+const priceOf = (token, ctx) => (token === COIN ? ctx.nativePrice : ctx.prices.get(token.address)) ?? refuse(ctx.noPrice?.get(token.address) ?? `there is no price for ${token.symbol}`);
 
 function withinLimits(usd, buys, ctx) {
   const { policy, spent } = ctx;
@@ -252,6 +264,28 @@ function zeroExCall(data, value, ctx) {
   return guardedSwap({ tokenIn: token(sold, [ZERO, EEEE]), tokenOut: token(buyToken, [EEEE]), amountIn: amount, minOut: minAmountOut, recipient }, value, ctx);
 }
 
+function lifiCall(data, value, ctx) {
+  if (ctx.lifiCode !== LIFI_CODE) refuse("LiFi's swap code could not be confirmed, or it changed since this version of the guard");
+  const c = read(LIFI_ABI, data, LABEL) ?? refuse("this LiFi call cannot be read");
+  const [, , , recipient, minOut] = c.args;
+  const steps = [c.args[5]].flat();
+  if (steps.length === 0) refuse("the swap has no steps");
+  const sold = steps[0].sendingAssetId.toLowerCase();
+  let tokenIn = COIN;
+  let amountIn = value;
+  if (c.functionName.includes("NativeToERC20")) {
+    if (sold !== ZERO || steps[0].fromAmount !== value) refuse("the coins sent do not match the swap");
+  } else {
+    // Every step marked requiresDeposit takes tokens from this wallet, not only the first one.
+    const taken = steps.filter((s) => s.requiresDeposit || c.functionName.includes("Single"));
+    if (taken.some((s) => s.sendingAssetId.toLowerCase() !== sold)) refuse("the swap takes a second token from this wallet");
+    tokenIn = listed(sold, ctx);
+    amountIn = taken.reduce((sum, s) => sum + s.fromAmount, 0n);
+  }
+  const tokenOut = c.functionName.endsWith("ToNative") ? COIN : listed(steps.at(-1).receivingAssetId.toLowerCase(), ctx);
+  return guardedSwap({ tokenIn, tokenOut, amountIn, minOut, recipient }, value, ctx);
+}
+
 function uniswapCall(data, value, ctx) {
   const { policy, agent } = ctx;
   const top = read(ROUTER, data, LABEL) ?? refuse("this router call cannot be read");
@@ -277,7 +311,7 @@ function uniswapCall(data, value, ctx) {
       floor = next.args[0];
     } else if (s.recipient !== agent && s.recipient !== TO_SENDER) refuse("the output goes to another address");
     checkPrice({ ...s, minOut: floor }, ctx);
-    usd += valueUsd(s.maxIn, s.tokenIn.decimals, ctx.prices.get(s.tokenIn.address));
+    usd += valueUsd(s.maxIn, s.tokenIn.decimals, priceOf(s.tokenIn, ctx));
     if (value > 0n) {
       if (s.tokenIn.address !== policy.wrappedNative || !s.exactIn || s.limited) refuse("ETH sent with this swap could stay in the router");
       nativeUsed += s.maxIn;
@@ -389,7 +423,7 @@ function typedData(params, ctx) {
     const token = listed(contract, ctx);
     if (m.from !== agent) refuse("the payer is not this wallet");
     soon(m.validBefore);
-    const usd = valueUsd(m.value, token.decimals, ctx.prices.get(contract));
+    const usd = valueUsd(m.value, token.decimals, priceOf(token, ctx));
     spend = policy.x402 && contract === policy.x402.token && !policy.payees.has(m.to) ? payService(m.to, usd, ctx) : pay(m.to, usd, ctx);
   } else {
     if (contract !== policy.permit2) refuse("this is not the Permit2 contract");

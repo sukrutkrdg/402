@@ -10,9 +10,9 @@ The agent never sees the key. It sends its transactions to the guard, and the gu
 
 Anything the policy does not mention is refused.
 
-> **Version 0.2. No outside audit yet.** Start with a wallet that holds little money, and try `--dry-run` first.
+> **Version 0.3. No outside audit yet.** Start with a wallet that holds little money, and try `--dry-run` first.
 >
-> Tried with real money on 29 December 2026: payments, refusals and limits on Base and Solana, an owner approval on Base, a swap through LCX on Base and one through Jupiter on Solana. The other networks, and swaps through 0x and Uniswap, have only been tested without sending anything.
+> Tried with real money on 29 December 2026: payments, refusals and limits on Base and Solana, an owner approval on Base, a swap through LCX on Base and one through Jupiter on Solana. The other networks, swaps through 0x, Uniswap and LiFi, and tokenized stocks have only been tested without sending anything.
 
 ## What it checks
 
@@ -21,7 +21,8 @@ Anything the policy does not mention is refused.
 | Payments | Only to payees you list, with a limit per payment and per 24 hours. An address that merely looks like one of yours is refused. |
 | x402 payments | Small payments to services you did not list, with their own limits. |
 | Approvals | Only to spenders you list, up to a dollar cap. Unlimited approvals are refused. Removing one is always allowed. |
-| Swaps | Through 0x, LCX Liberty DEX, Uniswap SwapRouter02 or, on Solana, Jupiter. Listed tokens, a fair minimum price against a price feed, and the output must come back to this wallet. |
+| Swaps | Through 0x, LCX Liberty DEX, Uniswap SwapRouter02, on Base also LiFi or, on Solana, Jupiter. Listed tokens, a fair minimum price against a price feed, and the output must come back to this wallet. |
+| Tokenized stocks | On Base. Only while their reference price is live: refused when the US market is closed or the issuer has paused the token. |
 | Token check | Before buying a token not marked `trusted`, it asks 402.com.tr for a signed verdict. AVOID is refused. CAUTION, or no answer, is held for you. |
 | Signatures | Standard Permit, Permit2 and x402 payment signatures, short-lived only. Sign-in messages for sites you list. |
 
@@ -105,6 +106,19 @@ curl http://127.0.0.1:8402 -H "Authorization: Bearer $GUARD_ACCESS_TOKEN" \
 
 Error `-32001` means the request waits for the owner. Tell the owner, and send the same request again after the approval. Error `-32000` means refused. The reason is in the message; do not look for a way around it.
 
+## Tokenized stocks on Base
+
+`402-guard init base-stocks` writes a policy for USDC and the 13 Coinbase stocks that had a Chainlink price feed on Base on 30 December 2026, swapped through LiFi.
+
+- **Who may hold them is up to you to check.** They are not offered to US persons, nor in some countries. The guard does not know who or where you are. It starts only after you set `stocks.eligible` to `true`, which is your own statement.
+- The policy lists the genuine token addresses. A token that only has the same name is refused.
+- The feeds move from Sunday 20:00 to Friday 20:00 New York time, except on market holidays. Outside those hours, buying, selling, sending or approving a stock is refused, also with your approval. Payments in USDC go on.
+- The same holds while the issuer has paused transfers, mint or burn, for example during a split.
+- `stock: true` marks a stock in `tokens`. It needs a `feed`.
+- The agent gets the swap from LiFi's API (`li.quest/v1/quote`) or from [stock-safe-swap](https://402.com.tr) and sends it to the guard. Approve the exact amount first.
+
+This is not investment advice.
+
 ## Requests that wait for you
 
 ```
@@ -145,11 +159,13 @@ Run the guard as a different user of the computer, or on another machine or cont
 - `maxSlippageBps` compares the worst result of a swap with the price feed. Ask your swap service for about half of it, because feeds can lag a little.
 - LCX's `makerSwap` call is refused, because we found no published source for the code that runs it. `swapSplitWithFee` on LCX's router has no published source either; there we tested by simulation that a swap paying too little reverts.
 - LCX's router can be upgraded by its owner, and 0x names its own contracts in a registry. The guard trusts both.
+- LiFi's contract can be changed by its owner. Before every swap the guard asks which code would run and signs only for the one we read; after a change, LiFi swaps are refused until you update the guard. An approval you gave LiFi stays open, so approve only what you are about to swap.
+- Holidays of the US market are known up to the end of 2027. After that, stocks are refused until you update the guard.
 - On Solana, the swap itself comes from Jupiter's API. The guard checks accounts, amounts and price, but trusts Jupiter to build the route honestly.
 - A small x402 payment may go to anyone, within the `x402` limits, because services are not listed. Leave `x402` out of the policy if the agent does not need it.
 - On Solana a payment over the limit can hardly be approved in time: the approval is for that exact transaction, and Solana lets it expire after about a minute. Raise the limit in the policy instead. Swaps do not have this problem.
 - Smart contract wallets are not supported.
 - It does not simulate transactions.
 - On layer-2 chains the gas limit does not count the layer-1 data fee.
-- Stablecoins in the example policies are counted as $1. Other prices come from Chainlink; if a price is older than 26 hours, nothing is signed.
+- Stablecoins in the example policies are counted as $1. Other prices come from Chainlink; if a price is older than 26 hours, nothing is signed. An old stock price stops only that stock.
 - A listed payee or spender that turns bad can still take what the policy allows it.

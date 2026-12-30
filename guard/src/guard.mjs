@@ -2,6 +2,7 @@
 import { createPublicClient, http, parseAbi } from "viem";
 import { evmChain } from "./evm.mjs";
 import { PRICE_SCALE } from "./policy.mjs";
+import { marketClosed, NOT_PAUSED } from "./stocks.mjs";
 import { tokenVerdict } from "./token-check.mjs";
 
 const FEED = parseAbi([
@@ -40,21 +41,44 @@ export function createGuard({ policy, account, chain, store, rpcUrl, priceRpcUrl
     return (round[1] * PRICE_SCALE) / 10n ** BigInt(decimals);
   }
 
+  /**
+   * A stock's reference price is worth nothing while the market is shut, or while the issuer
+   * has stopped mint or burn for a split or dividend: the feed stands still, the token trades on.
+   */
+  async function stockPrice(t, now) {
+    const shut = marketClosed(now);
+    if (shut) throw new Error(shut);
+    if (!feeds) throw new Error("a price feed needs an RPC address");
+    const [p, ...paused] = await Promise.all([price(t.price, now), ...[0, 1, 2].map((what) => feeds.readContract({ address: t.address, abi: NOT_PAUSED, functionName: "isPaused", args: [what] }))]);
+    if (paused.some((x) => x !== false)) throw new Error("the issuer has paused it");
+    return p;
+  }
+
   async function handle(request) {
     const now = clock();
     const prices = new Map();
+    const noPrice = new Map();
     let nativePrice;
     try {
-      const tokens = [...policy.tokens.values()];
+      const tokens = [...policy.tokens.values()].filter((t) => !t.stock);
       const all = await Promise.all([price(policy.nativePrice, now), ...tokens.map((t) => price(t.price, now))]);
       nativePrice = all[0];
       tokens.forEach((t, i) => prices.set(t.address, all[i + 1]));
     } catch (err) {
       return { action: "refuse", reason: `prices could not be read: ${err.shortMessage ?? err.message}` };
     }
+    // Only the stocks this request names, and a missing price stops only what needs it.
+    const text = JSON.stringify(request, (_key, v) => (typeof v === "bigint" ? v.toString() : v))?.toLowerCase() ?? "";
+    await Promise.all([...policy.tokens.values()].filter((t) => t.stock && text.includes(t.address.slice(2))).map(async (t) => {
+      try {
+        prices.set(t.address, await stockPrice(t, now));
+      } catch (err) {
+        noPrice.set(t.address, `no price for ${t.symbol} right now: ${err.shortMessage ?? err.message}`);
+      }
+    }));
 
     const approved = store.isApproved(request, now);
-    let d = await network.decide(request, { policy: approved ? withoutLimits(policy) : policy, prices, nativePrice, spent: store.spent(now), now });
+    let d = await network.decide(request, { policy: approved ? withoutLimits(policy) : policy, prices, noPrice, nativePrice, spent: store.spent(now), now });
 
     if (d.action === "allow" && policy.tokenCheck) {
       for (const token of d.buys ?? []) {
