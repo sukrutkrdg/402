@@ -24,6 +24,9 @@ import { decisionReceipt } from "./envelope";
 
 const SDN_URL = "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.CSV";
 const ALT_URL = "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/ALT.CSV";
+/** The same Treasury files at their older address, tried before any outside mirror. */
+const SDN_URL_2 = "https://www.treasury.gov/ofac/downloads/sdn.csv";
+const ALT_URL_2 = "https://www.treasury.gov/ofac/downloads/alt.csv";
 const TTL_MS = 6 * 60 * 60 * 1000;
 const FETCH_TIMEOUT = 25_000;
 
@@ -195,6 +198,13 @@ async function loadList(): Promise<{ entries: Entry[]; fetchedAt: number; stale:
       source: "OFAC SDN — U.S. Treasury official export (SDN.CSV primary names + ALT.CSV aliases)",
       run: async () => {
         const [sdn, alt] = await Promise.all([download(SDN_URL), download(ALT_URL)]);
+        return parseExports(sdn, alt);
+      },
+    },
+    {
+      source: "OFAC SDN — U.S. Treasury official export (treasury.gov/ofac/downloads)",
+      run: async () => {
+        const [sdn, alt] = await Promise.all([download(SDN_URL_2), download(ALT_URL_2)]);
         return parseExports(sdn, alt);
       },
     },
