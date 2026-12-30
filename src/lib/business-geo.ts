@@ -1,5 +1,6 @@
 /**
- * Address structure + geocoding via OpenStreetMap Nominatim.
+ * Address structure + geocoding over OpenStreetMap data: Geoapify when GEOAPIFY_API_KEY is
+ * set (commercial use allowed), otherwise the public Nominatim server.
  */
 
 import "server-only";
@@ -67,6 +68,25 @@ export function addressCheck(params: Record<string, string>) {
   };
 }
 
+/** Recent answers, so a repeated question does not reach the source again (both sources ask for this). */
+const answers = new Map<string, { until: number; data: unknown }>();
+const ANSWER_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_ANSWERS = 500;
+
+const PARTS = ["housenumber", "street", "suburb", "city", "county", "state", "postcode", "country", "country_code"] as const;
+
+/** A Geoapify row in the shape Nominatim uses, so callers see one format whichever source answered. */
+function fromGeoapify(h: Record<string, unknown>): Record<string, unknown> {
+  return {
+    display_name: h.formatted,
+    lat: h.lat,
+    lon: h.lon,
+    type: h.result_type,
+    importance: (h.rank as { importance?: number } | undefined)?.importance,
+    address: Object.fromEntries(PARTS.filter((k) => h[k]).map((k) => [k === "housenumber" ? "house_number" : k, h[k]])),
+  };
+}
+
 export async function geocode(params: Record<string, string>) {
   const q = (params.q || params.address || "").trim();
   const lat = (params.lat || "").trim();
@@ -80,29 +100,41 @@ export async function geocode(params: Record<string, string>) {
     }
   }
 
-  const url =
-    mode === "reverse"
+  const key = process.env.GEOAPIFY_API_KEY?.trim();
+  const source = key ? "Geoapify, © OpenStreetMap contributors" : "OpenStreetMap Nominatim";
+  const url = key
+    ? mode === "reverse"
+      ? `https://api.geoapify.com/v1/geocode/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&format=json&apiKey=${encodeURIComponent(key)}`
+      : `https://api.geoapify.com/v1/geocode/search?text=${encodeURIComponent(q)}&limit=5&format=json&apiKey=${encodeURIComponent(key)}`
+    : mode === "reverse"
       ? `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&addressdetails=1`
       : `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&limit=5&addressdetails=1`;
 
-  await assertSafeUrl(url, "geocode");
-  let res: Response;
-  try {
-    res = await fetch(url, {
-      headers: { "user-agent": UA, accept: "application/json" },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  } catch (e) {
-    const err = new Error(`Geocoder unavailable: ${(e as Error).message}`);
-    (err as Error & { status?: number }).status = 502;
-    throw err;
+  const cacheKey = `${source}|${mode === "reverse" ? `${lat},${lon}` : q.toLowerCase()}`;
+  const known = answers.get(cacheKey);
+  let data: unknown;
+  if (known && known.until > Date.now()) data = known.data;
+  else {
+    await assertSafeUrl(url, "geocode");
+    try {
+      const res = await fetch(url, {
+        headers: { "user-agent": UA, accept: "application/json" },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      data = await res.json();
+    } catch (e) {
+      // The address carries the key, so only the reason is passed on.
+      const reason = key ? (e as Error).message.replaceAll(key, "…") : (e as Error).message;
+      throw Object.assign(new Error(`Geocoder unavailable: ${reason}`), { status: 502 });
+    }
+    if (key) {
+      const rows = ((data as { results?: Record<string, unknown>[] }).results ?? []).map(fromGeoapify);
+      data = mode === "reverse" ? rows[0] : rows;
+    }
+    if (answers.size >= MAX_ANSWERS) answers.delete(answers.keys().next().value as string);
+    answers.set(cacheKey, { until: Date.now() + ANSWER_TTL_MS, data });
   }
-  if (!res.ok) {
-    const err = new Error(`Geocoder responded ${res.status}`);
-    (err as Error & { status?: number }).status = 502;
-    throw err;
-  }
-  const data = (await res.json()) as unknown;
 
   const mapHit = (h: Record<string, unknown>) => ({
     displayName: String(h.display_name ?? ""),
@@ -116,9 +148,9 @@ export async function geocode(params: Record<string, string>) {
   if (mode === "reverse") {
     const h = data as Record<string, unknown>;
     if (!h || !h.lat) {
-      return { mode, found: false, result: null, note: "No reverse result", checkedAt: at(), source: "OpenStreetMap Nominatim" };
+      return { mode, found: false, result: null, note: "No reverse result", checkedAt: at(), source };
     }
-    return { mode, found: true, result: mapHit(h), note: "OSM Nominatim reverse geocode", checkedAt: at(), source: "OpenStreetMap Nominatim" };
+    return { mode, found: true, result: mapHit(h), note: "Reverse geocode", checkedAt: at(), source };
   }
 
   const list = Array.isArray(data) ? data : [];
@@ -127,8 +159,8 @@ export async function geocode(params: Record<string, string>) {
     found: list.length > 0,
     count: list.length,
     results: list.slice(0, 5).map((h) => mapHit(h as Record<string, unknown>)),
-    note: "OSM Nominatim forward geocode — community data, not a postal authority",
+    note: "Forward geocode — community data, not a postal authority",
     checkedAt: at(),
-    source: "OpenStreetMap Nominatim",
+    source,
   };
 }
