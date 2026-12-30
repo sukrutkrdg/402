@@ -16,6 +16,7 @@ import { holderDistribution } from "./holders";
 import { tokenPrice, txDecode } from "./onchain-extra";
 import { contractAbi } from "./onchain-extra3";
 import { sanctionsCheck } from "./compliance";
+import { applyReportFloor, SELL_BLOCKERS } from "./report-floor";
 import { walletNetworth, walletActivity } from "./covalent";
 import { tokenApprovals } from "./approvals";
 import { walletSummary } from "./wallet-history";
@@ -104,6 +105,24 @@ function parseFailure(msg: Anthropic.Message): Error {
   );
 }
 
+/**
+ * The risk read a paid token report cannot do without.
+ *
+ * Both throws happen before the model runs and before settlement, so the buyer
+ * is not charged on any payment path. Without the security feed there is no
+ * honeypot, tax or holder check, and a safety report without those is not worth
+ * its price.
+ */
+function requireSecurityRead(risk: Awaited<ReturnType<typeof tokenRisk>> | null) {
+  if (risk?.isContract === false) {
+    throw new Error("Provide a valid token contract address: this address is a wallet, not a token");
+  }
+  if (!risk || !("securityChecked" in risk) || !risk.securityChecked) {
+    throw new Error("Token security data unavailable for this token right now, so no report was written. Retry shortly.");
+  }
+  return risk;
+}
+
 export async function aiTokenReport(params: Record<string, string>) {
   const address = (params.address || "").trim();
   if (!/^0x[0-9a-fA-F]{40}$/.test(address)) throw new Error("Provide a valid 0x… token address");
@@ -126,11 +145,14 @@ export async function aiTokenReport(params: Record<string, string>) {
     price: val(price),
     sanctions: val(sanctions),
   };
-  if (!data.risk && !data.price && !data.holders) {
-    throw new Error("No on-chain data available for this token");
-  }
+  const riskRead = requireSecurityRead(data.risk);
 
-  const facts = factsWithin(data, 6000);
+  // An unread check is not a passed check: name it to the model and the buyer.
+  const unavailable = Object.entries(data)
+    .filter(([, v]) => v === null)
+    .map(([k]) => k);
+
+  const facts = factsWithin({ ...data, unavailable }, 6000);
 
   const schema = {
     type: "object",
@@ -161,7 +183,7 @@ export async function aiTokenReport(params: Record<string, string>) {
 
   const msg = await anthropicClient().messages.create({
     model: MODEL,
-    max_tokens: 900,
+    max_tokens: 1400,
     system:
       INJECTION_GUARD +
       "You are a Base token due-diligence analyst for an autonomous trading agent. " +
@@ -174,7 +196,8 @@ export async function aiTokenReport(params: Record<string, string>) {
       "- verdict, summary (1-2 sentences), risks, positives.\n" +
       "Be conservative: honeypot, unverified source, high holder concentration, very low liquidity, " +
       "mintable/pausable, or any OFAC sanction => low score + 'avoid'/'high_caution'. " +
-      "Describe risk factually; this is not financial advice. JSON only.",
+      "Describe risk factually; this is not financial advice. JSON only.\n" +
+      "MISSING DATA: the facts carry an `unavailable` array naming the reads that failed. For a dimension whose source is listed there, write exactly 'Not available — the <source> read failed for this token.' Do not infer it from the other sources, set that factor's status to 'neutral', keep it out of positives, and lower confidence. An unread check is not a passed check.",
     output_config: { format: { type: "json_schema", schema } },
     messages: [{ role: "user", content: `Token ${address} facts:\n${facts}` }],
   });
@@ -196,14 +219,20 @@ export async function aiTokenReport(params: Record<string, string>) {
 
   return {
     address,
-    verdict: parsed.verdict ?? "neutral",
-    safetyScore: typeof parsed.safetyScore === "number" ? parsed.safetyScore : null,
-    confidence: parsed.confidence ?? "low",
+    // verdict, safetyScore, confidence: the model's, held to the measured facts.
+    ...applyReportFloor(parsed, {
+      flags: riskRead.flags,
+      riskLevel: riskRead.riskLevel,
+      sanctioned: data.sanctions?.sanctioned ?? null,
+      unavailable,
+    }),
     summary: parsed.summary ?? "",
     factors: parsed.factors ?? [],
     risks: parsed.risks ?? [],
     positives: parsed.positives ?? [],
     data,
+    degraded: unavailable.length > 0,
+    ...(unavailable.length > 0 ? { unavailableSources: unavailable } : {}),
     model: MODEL,
     generatedAt: new Date().toISOString(),
     checkedAt: new Date().toISOString(), // canonical timestamp field (alias of generatedAt)
@@ -240,9 +269,7 @@ export async function aiDeepDueDiligence(params: Record<string, string>) {
     sanctions: val(sanctions),
     exitLiquidity: val(exit),
   };
-  if (!data.risk && !data.price && !data.holders) {
-    throw new Error("No on-chain data available for this token");
-  }
+  const riskRead = requireSecurityRead(data.risk);
 
   // Same trap as the B20 dossier: `liquidityAssessment` and `holderAssessment`
   // are required outputs mapped 1:1 onto single inputs, so a failed read leaves
@@ -298,7 +325,7 @@ export async function aiDeepDueDiligence(params: Record<string, string>) {
 
   const msg = await anthropicClient().messages.create({
     model: MODEL,
-    max_tokens: 1400,
+    max_tokens: 2000,
     system:
       INJECTION_GUARD +
       "You are an institutional-grade due-diligence analyst producing a full report on a Base token for an autonomous trading fund. " +
@@ -322,9 +349,22 @@ export async function aiDeepDueDiligence(params: Record<string, string>) {
     throw parseFailure(msg);
   }
 
+  const held = applyReportFloor(parsed, {
+    flags: riskRead.flags,
+    riskLevel: riskRead.riskLevel,
+    sanctioned: data.sanctions?.sanctioned ?? null,
+    unavailable,
+  });
+  const cannotSell = riskRead.flags.some((f) => SELL_BLOCKERS.includes(f));
+
   return {
     address,
     ...parsed,
+    ...held,
+    ...(cannotSell
+      ? { tradeability: { ...(parsed.tradeability as object | undefined), canSell: false, note: "The security check found that holders cannot sell this token normally." } }
+      : {}),
+    ...(held.verdict === "avoid" ? { recommendation: "Do not trade this token." } : {}),
     data,
     degraded: unavailable.length > 0,
     ...(unavailable.length > 0 ? { unavailableSources: unavailable } : {}),
