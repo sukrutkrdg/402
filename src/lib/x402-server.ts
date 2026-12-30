@@ -13,6 +13,7 @@ import { ExactSvmScheme } from "@x402/svm/exact/server";
 import { bazaarResourceServerExtension } from "@x402/extensions/bazaar";
 import { builderCodeResourceServerExtension } from "@x402/extensions/builder-code";
 import { createFacilitatorConfig } from "@coinbase/x402";
+import { acceptAnyAddressCase } from "./payment-address-case";
 import { ALL_NETWORKS, getConfig, sellerReady, isSolanaPaymentsEnabled, SOLANA_NETWORK } from "./config";
 
 let cached: x402ResourceServer | undefined;
@@ -84,7 +85,8 @@ function buildResourceServer(): x402ResourceServer {
   //    calldata. It cannot force a non-conforming client to echo it — that loss
   //    is inherent to x402 — but it makes OUR side of the declaration airtight.
   server = server.registerExtension(bazaarResourceServerExtension);
-  cached = server.registerExtension(builderCodeResourceServerExtension);
+  // Some clients respell our address (vAPI's does): same account, other letter case.
+  cached = acceptAnyAddressCase(server.registerExtension(builderCodeResourceServerExtension));
   return cached;
 }
 
