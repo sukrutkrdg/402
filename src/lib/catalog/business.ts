@@ -17,15 +17,34 @@ import { hsCodeSuggest, trackingDetect } from "../business-ship";
 import { breachCheck, companySearch, sslCheck, urlRisk } from "../business-trust";
 import { bankCsvNormalize, holidayCalendar, meetingSlots, qrEncode, receiptParse, settlementLine, upcLookup } from "../business-office";
 import { dnsLookup } from "../commodity-data";
+import { weather } from "../weather";
 
 export const BUSINESS_SERVICES: ServiceDef[] = [
+  {
+      id: "weather",
+      name: "Weather Forecast",
+      tagline: "Weather now and for the next days, by city or coordinates",
+      description:
+        "Weather forecast for any place in the world: temperature, humidity, wind, cloud and conditions now, plus daily min/max, rain and wind for days=1..7 (default 3). Pass city= or lat= and lon=. Data from MET Norway; forecast values, not station measurements.",
+      price: "$0.002",
+      icon: "🌦️",
+      category: "Business",
+      params: [
+        { name: "city", label: "City (or use lat and lon)", placeholder: "Istanbul" },
+        { name: "lat", label: "Latitude (optional)", placeholder: "" },
+        { name: "lon", label: "Longitude (optional)", placeholder: "" },
+        { name: "days", label: "Days, 1-7 (default 3)", placeholder: "3" },
+      ],
+      handler: weather,
+    },
   {
       id: "email-verify",
       name: "Email Verify",
       tagline: "Is this address worth sending to?",
       description:
         "Syntax + live DNS (MX/A) + disposable, role and consumer-mailbox detection, as one GO / HOLD / STOP verdict with the reasons listed. Catches throwaway inboxes, support@-style shared mailboxes and one-character domain typos (gmial.com). No SMTP probe, so mailbox existence is not claimed.",
-      price: "$0.02",
+      // DNS only, no paid upstream; agents buy this check in bulk at $0.001-0.003.
+      price: "$0.002",
       icon: "✉️",
       category: "Business",
       params: [{ name: "email", label: "Email address", placeholder: "someone@example.com", required: true }],
@@ -108,7 +127,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
         { name: "date", label: "Date (optional, YYYY-MM-DD)", placeholder: "2026-07-24" },
       ],
       handler: fxConvert,
-      hidden: true,
     },
   {
       id: "iban-check",
@@ -123,7 +141,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
         { name: "iban", label: "IBAN", placeholder: "GB82 WEST 1234 5698 7654 32", required: true },
       ],
       handler: async (p: Record<string, string>) => ibanCheck(p),
-      hidden: true,
     },
   {
       id: "phone-check",
@@ -139,7 +156,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
         { name: "country", label: "Calling code, if the number has no +", placeholder: "44" },
       ],
       handler: async (p: Record<string, string>) => phoneCheck(p),
-      hidden: true,
     },
   {
       id: "vat-check",
@@ -154,7 +170,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
         { name: "vat", label: "VAT number", placeholder: "BE0417497106", required: true },
       ],
       handler: async (p: Record<string, string>) => vatCheck(p),
-      hidden: true,
     },
   {
       id: "business-days",
@@ -172,7 +187,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
         { name: "to", label: "…or an end date, to count business days instead", placeholder: "2026-09-15" },
       ],
       handler: businessDays,
-      hidden: true,
     },
   {
       id: "inflation-adjust",
@@ -190,7 +204,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
         { name: "country", label: "Country ISO code (optional, default US)", placeholder: "TR" },
       ],
       handler: inflationAdjust,
-      hidden: true,
     },
   {
       id: "company-lei",
@@ -215,7 +228,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
       category: "Business",
       params: [{ name: "bic", label: "BIC / SWIFT", placeholder: "DEUTDEFFXXX", required: true }],
       handler: async (p) => bicCheck(p),
-      hidden: true,
     },
   {
       id: "bin-check",
@@ -228,7 +240,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
       category: "Business",
       params: [{ name: "bin", label: "BIN (6–8 digits)", placeholder: "424242", required: true }],
       handler: async (p) => binCheck(p),
-      hidden: true,
     },
   {
       id: "sepa-creditor",
@@ -241,7 +252,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
       category: "Business",
       params: [{ name: "creditorId", label: "Creditor Identifier", placeholder: "DE98ZZZ09999999999", required: true }],
       handler: async (p) => sepaCreditorCheck(p),
-      hidden: true,
     },
   {
       id: "tax-id-check",
@@ -257,7 +267,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
         { name: "value", label: "Identifier", placeholder: "DE123456789012345", required: true },
       ],
       handler: async (p) => taxIdCheck(p),
-      hidden: true,
     },
   {
       id: "address-check",
@@ -276,10 +285,11 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
         { name: "line2", label: "Line 2 (optional)", placeholder: "Daire 4" },
       ],
       handler: async (p) => addressCheck(p),
-      hidden: true,
     },
   {
       id: "geocode",
+      // Hidden: the source (Nominatim) does not allow reselling of geocoding results.
+      hidden: true,
       name: "Geocode",
       tagline: "Address ↔ coordinates via OpenStreetMap",
       description:
@@ -293,7 +303,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
         { name: "lon", label: "Longitude (reverse)", placeholder: "13.3777" },
       ],
       handler: geocode,
-      hidden: true,
     },
   {
       id: "tracking-detect",
@@ -306,7 +315,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
       category: "Business",
       params: [{ name: "tracking", label: "Tracking number", placeholder: "1Z999AA10123456784", required: true }],
       handler: async (p) => trackingDetect(p),
-      hidden: true,
     },
   {
       id: "hs-code",
@@ -319,7 +327,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
       category: "Business",
       params: [{ name: "q", label: "Product description", placeholder: "wireless bluetooth headphones", required: true }],
       handler: async (p) => hsCodeSuggest(p),
-      hidden: true,
     },
   {
       id: "company-search",
@@ -415,7 +422,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
         },
       ],
       handler: async (p) => receiptParse(p),
-      hidden: true,
     },
   {
       id: "meeting-slots",
@@ -433,7 +439,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
         { name: "endHour", label: "Local end hour", placeholder: "17" },
       ],
       handler: async (p) => meetingSlots(p),
-      hidden: true,
     },
   {
       id: "holiday-calendar",
@@ -449,7 +454,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
         { name: "year", label: "Year", placeholder: "2026" },
       ],
       handler: holidayCalendar,
-      hidden: true,
     },
   {
       id: "qr-encode",
@@ -465,7 +469,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
         { name: "format", label: "svg (default) or dataurl", placeholder: "svg" },
       ],
       handler: qrEncode,
-      hidden: true,
     },
   {
       id: "upc-lookup",
@@ -478,7 +481,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
       category: "Business",
       params: [{ name: "code", label: "Barcode digits", placeholder: "3017620422003", required: true }],
       handler: upcLookup,
-      hidden: true,
     },
   {
       id: "settlement-line",
@@ -499,7 +501,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
         { name: "creditAccount", label: "Credit account", placeholder: "Accounts Receivable" },
       ],
       handler: settlementLine,
-      hidden: true,
     },
   {
       id: "bank-csv",
@@ -520,7 +521,6 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
         },
       ],
       handler: async (p) => bankCsvNormalize(p),
-      hidden: true,
     },
   {
       id: "dns-lookup",
@@ -536,6 +536,5 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
         { name: "type", label: "Record type (default A)", placeholder: "A" },
       ],
       handler: dnsLookup,
-      hidden: true,
     },
 ];

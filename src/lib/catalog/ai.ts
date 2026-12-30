@@ -110,7 +110,6 @@ export const AI_SERVICES: ServiceDef[] = [
       category: "AI",
       params: [{ name: "text", label: "Text to summarize", placeholder: "Paste an article, email, or notes…", required: true, multiline: true }],
       handler: aiSummarize,
-      hidden: true,
     },
   {
       id: "ai-extract",
@@ -162,7 +161,6 @@ export const AI_SERVICES: ServiceDef[] = [
         { name: "to", label: "Target language", placeholder: "English" },
       ],
       handler: aiTranslate,
-      hidden: true,
     },
   {
       id: "farcaster-social-velocity",
