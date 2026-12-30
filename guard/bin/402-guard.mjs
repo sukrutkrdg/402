@@ -12,6 +12,7 @@ const HELP = `402-guard: signs for an agent, only what your policy allows.
 
   402-guard try             a first look: an empty throwaway wallet, nothing is sent
   402-guard init <chain>    writes my-policy.json; without a name it lists the chains
+                            (base-stocks: tokenized stocks on Base)
   402-guard start --policy policy.json [--port 8402] [--dry-run]
   402-guard ows --policy policy.json --wallet 0x...
                             writes ows-policy.json, to use the guard's rules inside an
@@ -47,6 +48,7 @@ try {
     if (existsSync("my-policy.json")) fail("my-policy.json is already here. Rename it first.");
     writeFileSync("my-policy.json", readFileSync(new URL(`${rest[0]}.json`, examples)));
     console.log("Wrote my-policy.json. Put in your own payees and limits.");
+    if (rest[0] === "base-stocks") console.log("Tokenized stocks are not offered to US persons, nor in some countries. If you may hold them, set stocks.eligible to true.");
   } else if (command === "start") {
     const env = process.env;
     const dryRun = rest.includes("--dry-run");

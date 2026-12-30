@@ -1,10 +1,11 @@
 /** Ethereum and every chain that works like it. */
 import { createPublicClient, createWalletClient, http, parseAbi } from "viem";
-import { decide, valueUsd, ZEROEX } from "./decide.mjs";
+import { decide, LIFI, valueUsd, ZEROEX } from "./decide.mjs";
 
 // 0x records each Settler it deploys here; token 2 is the one swaps are sent to.
 const REGISTRY = "0x00000000000004533Fe15556B1E086BB1A72cEae";
 const REGISTRY_ABI = parseAbi(["function ownerOf(uint256) view returns (address)", "function prev(uint128) view returns (address)"]);
+const LOUPE_ABI = parseAbi(["function facetAddress(bytes4) view returns (address)"]);
 
 export function evmChain({ policy, account, rpcUrl, dryRun }) {
   const chain = { id: policy.chainId, name: `chain ${policy.chainId}`, nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [rpcUrl ?? "http://127.0.0.1:0"] } } };
@@ -18,6 +19,14 @@ export function evmChain({ policy, account, rpcUrl, dryRun }) {
     return new Set((await Promise.all([read("ownerOf"), read("prev")])).filter((a) => a && !/^0x0+$/.test(a)).map((a) => a.toLowerCase()));
   }
 
+  /** The contract that LiFi's Diamond runs for this call right now. */
+  async function lifiCode(tx) {
+    const selector = String(tx.data ?? tx.input).slice(0, 10);
+    if (!reader || !/^0x[0-9a-fA-F]{8}$/.test(selector)) return undefined;
+    const code = await reader.readContract({ address: LIFI, abi: LOUPE_ABI, functionName: "facetAddress", args: [selector] }).catch(() => undefined);
+    return code?.toLowerCase();
+  }
+
   return {
     address: account.address,
     signing: new Set(["eth_sendTransaction", "eth_signTypedData_v4", "personal_sign", "eth_sign", "eth_signTransaction", "eth_sendRawTransaction", "wallet_sendCalls"]),
@@ -26,9 +35,14 @@ export function evmChain({ policy, account, rpcUrl, dryRun }) {
       if (reader && (await reader.getChainId()) !== policy.chainId) throw new Error(`GUARD_RPC_URL is not on chain ${policy.chainId}`);
     },
     async decide(request, ctx) {
-      const to = request.params?.[0]?.to;
-      const zeroEx = policy.swaps?.zeroEx && typeof to === "string" && to.toLowerCase() === ZEROEX;
-      return decide(request, { ...ctx, agent, settlers: zeroEx ? await settlers() : undefined });
+      const tx = request.params?.[0];
+      const to = typeof tx?.to === "string" ? tx.to.toLowerCase() : null;
+      return decide(request, {
+        ...ctx,
+        agent,
+        settlers: policy.swaps?.zeroEx && to === ZEROEX ? await settlers() : undefined,
+        lifiCode: policy.swaps?.lifi && to === LIFI ? await lifiCode(tx) : undefined,
+      });
     },
     async sign(plan, nativePrice) {
       if (plan.kind === "message") return account.signMessage({ message: plan.text });

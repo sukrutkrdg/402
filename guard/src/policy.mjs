@@ -44,28 +44,36 @@ const yes = (value, where) => {
 
 export function loadPolicy(raw) {
   if (raw?.chain === "solana") return loadSolanaPolicy(raw);
-  only(raw, ["chainId", "priceChainId", "tokens", "wrappedNative", "nativeUsd", "nativeFeed", "payees", "payments", "x402", "approvals", "swaps", "signIn", "maxSignatureSeconds", "maxGasUsd", "tokenCheck"], "policy");
+  only(raw, ["chainId", "priceChainId", "tokens", "wrappedNative", "nativeUsd", "nativeFeed", "payees", "payments", "x402", "approvals", "swaps", "signIn", "maxSignatureSeconds", "maxGasUsd", "tokenCheck", "stocks"], "policy");
   if (!Number.isInteger(raw.chainId) || raw.chainId <= 0) throw new Error("policy.chainId: must be a whole number");
   if (raw.priceChainId !== undefined && !Number.isInteger(raw.priceChainId)) throw new Error("policy.priceChainId: must be a whole number");
 
   const tokens = new Map();
   for (const [i, t] of (raw.tokens ?? []).entries()) {
     const where = `policy.tokens[${i}]`;
-    only(t, ["symbol", "address", "decimals", "usd", "feed", "trusted"], where);
+    only(t, ["symbol", "address", "decimals", "usd", "feed", "trusted", "stock"], where);
     if (!Number.isInteger(t.decimals) || t.decimals < 0 || t.decimals > 36) throw new Error(`${where}.decimals: must be 0 to 36`);
     const address = lower(t.address, `${where}.address`);
     if (tokens.has(address)) throw new Error(`${where}: listed twice`);
-    tokens.set(address, { address, symbol: String(t.symbol ?? address), decimals: t.decimals, price: price(t, where), trusted: t.trusted === true });
+    const stock = yes(t.stock, `${where}.stock`);
+    if (stock && t.feed === undefined) throw new Error(`${where}: a stock needs a price feed`);
+    tokens.set(address, { address, symbol: String(t.symbol ?? address), decimals: t.decimals, price: price(t, where), trusted: t.trusted === true, stock });
   }
 
   const p = raw.payments && only(raw.payments, ["maxUsd", "dailyUsd"], "policy.payments");
   const x = raw.x402 && only(raw.x402, ["token", "maxUsd", "dailyUsd"], "policy.x402");
   const a = raw.approvals && only(raw.approvals, ["spenders", "maxUsd"], "policy.approvals");
-  const s = raw.swaps && only(raw.swaps, ["router", "lcx", "zeroEx", "maxSlippageBps", "maxUsd", "dailyUsd"], "policy.swaps");
+  const s = raw.swaps && only(raw.swaps, ["router", "lcx", "zeroEx", "lifi", "maxSlippageBps", "maxUsd", "dailyUsd"], "policy.swaps");
   const l = raw.signIn && only(raw.signIn, ["domains", "requireExpiry"], "policy.signIn");
   const c = raw.tokenCheck && only(raw.tokenCheck, ["url"], "policy.tokenCheck");
   if (raw.payees?.length && !p) throw new Error("policy.payments: needed when payees are listed");
-  if (s && !s.router && !s.lcx && !s.zeroEx) throw new Error("policy.swaps: name at least one of router, lcx and zeroEx");
+  if (s && !s.router && !s.lcx && !s.zeroEx && !s.lifi) throw new Error("policy.swaps: name at least one of router, lcx, zeroEx and lifi");
+  if (s?.lifi && raw.chainId !== 8453) throw new Error("policy.swaps.lifi: only on Base (chainId 8453)");
+  const e = raw.stocks && only(raw.stocks, ["eligible"], "policy.stocks");
+  if ([...tokens.values()].some((t) => t.stock)) {
+    if (e?.eligible !== true) throw new Error("policy.stocks.eligible: set it to true only if you may hold these stocks. They are not offered to US persons, nor in some countries; see the issuer's terms");
+    if ((raw.priceChainId ?? raw.chainId) !== raw.chainId) throw new Error("policy.priceChainId: stocks need their price feeds on the same chain");
+  }
   const wrappedNative = raw.wrappedNative === undefined ? null : lower(raw.wrappedNative, "policy.wrappedNative");
   if (wrappedNative && !tokens.has(wrappedNative)) throw new Error("policy.wrappedNative: must be one of the tokens");
   if (x && !tokens.has(lower(x.token, "policy.x402.token"))) throw new Error("policy.x402.token: must be one of the tokens");
@@ -82,7 +90,7 @@ export function loadPolicy(raw) {
     x402: x ? { token: lower(x.token, "policy.x402.token"), maxUsd: usd(x.maxUsd, "policy.x402.maxUsd"), dailyUsd: usd(x.dailyUsd, "policy.x402.dailyUsd") } : null,
     approvals: a ? { spenders: new Set(a.spenders.map((v, i) => lower(v, `policy.approvals.spenders[${i}]`))), maxUsd: usd(a.maxUsd, "policy.approvals.maxUsd") } : null,
     swaps: s
-      ? { router: s.router === undefined ? null : lower(s.router, "policy.swaps.router"), lcx: yes(s.lcx, "policy.swaps.lcx"), zeroEx: yes(s.zeroEx, "policy.swaps.zeroEx"), slippageBps: slippage(s.maxSlippageBps), maxUsd: usd(s.maxUsd, "policy.swaps.maxUsd"), dailyUsd: usd(s.dailyUsd, "policy.swaps.dailyUsd") }
+      ? { router: s.router === undefined ? null : lower(s.router, "policy.swaps.router"), lcx: yes(s.lcx, "policy.swaps.lcx"), zeroEx: yes(s.zeroEx, "policy.swaps.zeroEx"), lifi: yes(s.lifi, "policy.swaps.lifi"), slippageBps: slippage(s.maxSlippageBps), maxUsd: usd(s.maxUsd, "policy.swaps.maxUsd"), dailyUsd: usd(s.dailyUsd, "policy.swaps.dailyUsd") }
       : null,
     signIn: l ? { domains: new Set(l.domains.map((d) => String(d).toLowerCase())), requireExpiry: l.requireExpiry === true } : null,
     maxSignatureSeconds: seconds(raw.maxSignatureSeconds ?? 3600, "policy.maxSignatureSeconds"),

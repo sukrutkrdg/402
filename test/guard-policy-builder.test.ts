@@ -13,7 +13,7 @@ const usd = (n: number) => BigInt(Math.round(n * 1e6)) * 1_000_000n;
 
 describe("402 Guard rules builder", () => {
   it("offers every network the guard ships an example for", () => {
-    const shipped = readdirSync("guard/examples").map((f) => f.replace(".json", "")).sort();
+    const shipped = readdirSync("guard/examples").filter((f) => f !== "base-stocks.json").map((f) => f.replace(".json", "")).sort();
     expect(GUARD_CHAINS.map((c) => c.id).sort()).toEqual(shipped);
   });
 
