@@ -53,6 +53,11 @@ const APPROVE = `402-guard held
 402-guard approve <id>
 402-guard deny <id>`;
 
+const OWS = `export GUARD_RPC_URL=https://mainnet.base.org
+402-guard ows --policy my-policy.json --wallet 0xYourOwsWalletAddress
+ows policy create --file ows-policy.json
+ows key create --name my-agent --wallet my-wallet --policy 402-guard-8453`;
+
 const AGENT_EVM = `import { createWalletClient, erc20Abi, http, parseUnits } from "viem";
 import { base } from "viem/chains";
 
@@ -106,7 +111,7 @@ export default function GuardPage() {
           </a>
         </div>
         <p className="page-small page-muted">
-          Free and open source (MIT). Version 0.1, with no outside audit yet: start with a wallet that holds little.
+          Free and open source (MIT). Version 0.2, with no outside audit yet: start with a wallet that holds little.
         </p>
       </PageHero>
 
@@ -198,6 +203,22 @@ export default function GuardPage() {
         <CodeBlock label="Solana swap" code={AGENT_SOLANA} />
         <p className="text-sm">Add this to your agent&apos;s instructions:</p>
         <CodeBlock label="agent instructions" code={AGENT_RULES} />
+      </section>
+
+      <section id="ows" className="page-panel flex scroll-mt-24 flex-col gap-4">
+        <h2 className="text-xl font-semibold">Already use an Open Wallet Standard wallet?</h2>
+        <p className="text-sm">
+          The <External href="https://github.com/open-wallet-standard/core">Open Wallet Standard</External> (OWS) keeps the
+          key itself and can ask a program before it signs for an agent. The guard can be that program, with the same rules
+          file. It then holds no key and runs no server.
+        </p>
+        <CodeBlock label="Add the guard to OWS (macOS, Linux)" code={OWS} />
+        <p className="text-sm">
+          Give your agent only the <code className="codechip">ows_key_...</code> token, never your passphrase: with the
+          passphrase, OWS signs without asking any policy. EVM chains only. We tested it with OWS 1.4.6 and an empty wallet,
+          without sending anything. This is our own add-on, not an official part of OWS. The{" "}
+          <External href={GUIDE}>guide</External> lists its limits.
+        </p>
       </section>
 
       <section className="page-panel flex flex-col gap-3 text-sm">
