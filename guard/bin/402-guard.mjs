@@ -1,23 +1,28 @@
 #!/usr/bin/env node
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { privateKeyToAccount } from "viem/accounts";
 import { createGuard, loadPolicy, solanaChain, solanaKey, startServer } from "../src/index.mjs";
 import { openStore } from "../src/store.mjs";
+import { owsPolicyFile } from "../src/ows.mjs";
 
 const HELP = `402-guard: signs for an agent, only what your policy allows.
 
   402-guard try             a first look: an empty throwaway wallet, nothing is sent
   402-guard init <chain>    writes my-policy.json; without a name it lists the chains
   402-guard start --policy policy.json [--port 8402] [--dry-run]
+  402-guard ows --policy policy.json --wallet 0x...
+                            writes ows-policy.json, to use the guard's rules inside an
+                            Open Wallet Standard wallet (EVM chains, macOS and Linux)
   402-guard held            requests waiting for you
   402-guard approve <id>    allow one, once, for 15 minutes
   402-guard deny <id>
 
   --dir <folder>   where records are kept (default ~/.402-guard)
 
-Environment (start):
+Environment (start; for ows only the last three):
   GUARD_KEY_FILE       file with the wallet's private key
   GUARD_ACCESS_TOKEN   the agent sends it as "Authorization: Bearer ..."
   GUARD_RPC_URL        RPC address of your chain
@@ -61,6 +66,25 @@ try {
     const port = Number(flag("port") ?? 8402);
     await startServer({ guard, token: env.GUARD_ACCESS_TOKEN, rpcUrl: env.GUARD_RPC_URL, port, log: (line) => console.log(new Date().toISOString(), line) });
     console.log(`Guarding ${guard.address} on ${policy.solana ? "Solana" : `chain ${policy.chainId}`} at http://127.0.0.1:${port}${dryRun ? " (dry run: no transaction is sent)" : ""}`);
+  } else if (command === "ows") {
+    const env = process.env;
+    if (!flag("policy")) fail("--policy is missing");
+    if (!flag("wallet")) fail("--wallet is missing: the EVM address of your OWS wallet");
+    if (!env.GUARD_RPC_URL) fail("GUARD_RPC_URL is not set");
+    if (existsSync("ows-policy.json")) fail("ows-policy.json is already here. Rename it first.");
+    const file = owsPolicyFile({
+      policy: JSON.parse(readFileSync(flag("policy"), "utf8")),
+      wallet: flag("wallet"),
+      rpcUrl: env.GUARD_RPC_URL,
+      priceRpcUrl: env.GUARD_PRICE_RPC_URL,
+      creditToken: env.GUARD_CREDIT_TOKEN,
+      dir: resolve(flag("dir") ?? join(homedir(), ".402-guard")),
+      executable: fileURLToPath(new URL("./402-guard-ows.mjs", import.meta.url)),
+    });
+    writeFileSync("ows-policy.json", JSON.stringify(file, null, 2), { mode: 0o600 });
+    console.log(`Wrote ows-policy.json. Next:
+  ows policy create --file ows-policy.json
+  ows key create --name my-agent --wallet <your wallet> --policy ${file.id}`);
   } else if (command === "held") {
     const list = store().held();
     if (!list.length) console.log("Nothing is waiting.");
