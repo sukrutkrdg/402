@@ -222,7 +222,7 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
       name: "BIC / SWIFT Check",
       tagline: "Is this bank code even well-formed?",
       description:
-        "Validate a BIC/SWIFT code offline (ISO 9362): 8 or 11 characters, bank/country/location[/branch] layout, head-office vs branch, and the test-BIC flag. Every rejection names which check failed. Structure only — does not prove the bank is live.",
+        "Validate a BIC/SWIFT code offline (ISO 9362): length, bank/country/location/branch layout, head office vs branch, test-BIC flag. Names the failed check. Structure only, not proof the bank is live.",
       price: "$0.002",
       icon: "🏦",
       category: "Business",
@@ -246,7 +246,7 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
       name: "SEPA Creditor ID",
       tagline: "Is this Creditor Identifier self-consistent?",
       description:
-        "Validate a SEPA Creditor Identifier offline: country, check digits (mod-97), business code and national id. Catches mistyped creditor ids before a mandate setup. Structure only — not a scheme-manager registration proof.",
+        "Validate a SEPA Creditor Identifier offline: country, check digits (mod-97), business code and national id. Catches mistyped ids before a mandate setup. Structure only, not proof of registration.",
       price: "$0.002",
       icon: "🇪🇺",
       category: "Business",
@@ -273,7 +273,7 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
       name: "Address Check",
       tagline: "Postal shape for TR/US/EU — before you ship",
       description:
-        "Structural address check: country, street, city, and postal pattern for common countries (TR, US, GB, DE, FR, NL, …). Returns a normalised single-line form and named issues. Not proof of deliverability.",
+        "Structural address check: country, street, city, and postal pattern for common countries (TR, US, GB, DE, FR, NL, …). Returns a normalised one-line form and named issues. Not proof of delivery.",
       price: "$0.002",
       icon: "📫",
       category: "Business",
