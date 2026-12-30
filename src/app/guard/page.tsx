@@ -24,6 +24,7 @@ const RULES = [
   ["Payments", "Only to the addresses you list, up to a limit per payment and per 24 hours."],
   ["x402 payments", "Small payments to paid APIs, with their own limits. These can go to any service, so keep the limits low."],
   ["Swaps", "Through LCX Liberty DEX, 0x and Uniswap on supported EVM chains, and Jupiter on Solana. The worst result is compared with a market price before signing."],
+  ["Tokenized stocks", "13 Coinbase stocks on Base, swapped through LiFi. Refused when the US market is closed, the token is paused or its price is stale."],
   ["Approvals", "Only for contracts you list, and never unlimited."],
   ["New tokens", "Before buying a token you have not marked as trusted, it asks 402.com.tr for a signed verdict. This check is paid from prepaid credit; without credit, the purchase waits for you."],
 ];
@@ -111,7 +112,7 @@ export default function GuardPage() {
           </a>
         </div>
         <p className="page-small page-muted">
-          Free and open source (MIT). Version 0.2, with no outside audit yet: start with a wallet that holds little.
+          Free and open source (MIT). Version 0.3, with no outside audit yet: start with a wallet that holds little.
         </p>
       </PageHero>
 
@@ -221,6 +222,20 @@ export default function GuardPage() {
         </p>
       </section>
 
+      <section id="stocks" className="page-panel flex scroll-mt-24 flex-col gap-4">
+        <h2 className="text-xl font-semibold">Tokenized stocks on Base</h2>
+        <p className="text-sm">
+          The guard compares each swap&apos;s guaranteed minimum with the stock&apos;s Chainlink price before it signs. The
+          example rules allow up to $100 per swap and $500 per day; anything above waits for you.
+        </p>
+        <CodeBlock label="Start from the stock example" code="402-guard init base-stocks" />
+        <p className="text-sm">
+          These stocks are not offered to US persons, nor in some countries. The guard cannot check who you are: it starts
+          only after you state in the rules file that you may hold them. No real stock trade has gone through the guard yet;
+          we tested it with live prices and offers, without sending anything.
+        </p>
+      </section>
+
       <section className="page-panel flex flex-col gap-3 text-sm">
         <h2 className="text-xl font-semibold">Tried with real money</h2>
         <p>On 29 December 2026 we ran it with small amounts:</p>
@@ -230,7 +245,8 @@ export default function GuardPage() {
           ))}
         </ul>
         <p>
-          The other networks, and swaps through 0x and Uniswap, have only been tested without sending anything.
+          The other networks, swaps through 0x, Uniswap and LiFi, and tokenized stocks have only been tested
+          without sending anything.
         </p>
       </section>
 
