@@ -6,6 +6,7 @@
 
 import { Activity } from "lucide-react";
 import { readHealth } from "@/lib/health";
+import { kvSoftBudgetExceeded } from "@/lib/kv";
 import { snapshot } from "@/lib/snapshot";
 import { SERVICES } from "@/lib/services";
 import { PageHero } from "@/components/ui/PageHero";
@@ -37,6 +38,8 @@ export default async function StatusPage() {
     h = { from: "", to: "", services: [] };
     degraded = true;
   }
+  // Paused on purpose (KV_ANALYTICS=off or the quota guard) reads differently from a failed read.
+  const paused = degraded && kvSoftBudgetExceeded();
   const byId = new Map(SERVICES.filter((s) => !s.hidden).map((s) => [s.id, s]));
   const rows = h.services.filter((s) => byId.has(s.service)).sort((a, b) => b.calls - a.calls);
   const ok = rows.reduce((s, x) => s + x.ok, 0);
@@ -63,11 +66,14 @@ export default async function StatusPage() {
 
       {degraded && (
         <section className="page-panel mb-4 text-[color:var(--warning)]">
-          Reliability data is temporarily unavailable — the metrics store didn&apos;t answer in time. The numbers below
-          will fill back in on the next refresh; this doesn&apos;t reflect endpoint health.
+          {paused
+            ? "Reliability statistics are paused to save database quota. This is not an outage: the paid services do not depend on them."
+            : "Reliability data is temporarily unavailable: the metrics store did not answer in time. This does not reflect endpoint health."}
         </section>
       )}
 
+      {/* Without data, zeros and "not called this week" would be false claims. */}
+      {!degraded && (<>
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="page-panel">
           <div className="label">Success, 7 days</div>
@@ -123,6 +129,7 @@ export default async function StatusPage() {
           Not called this week ({quiet.length}): {quiet.sort().join(", ")}.
         </p>
       )}
+      </>)}
     </div>
   );
 }

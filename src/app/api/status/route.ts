@@ -6,6 +6,7 @@
 
 import { NextResponse } from "next/server";
 import { readHealth, readFailures } from "@/lib/health";
+import { kvSoftBudgetExceeded } from "@/lib/kv";
 import { snapshot } from "@/lib/snapshot";
 import { SERVICES } from "@/lib/services";
 import { goPlusAuthState } from "@/lib/goplus-auth";
@@ -51,6 +52,13 @@ export async function GET() {
     { headers: { "cache-control": "public, max-age=60, s-maxage=300" } },
     );
   } catch {
+    // Switched off to save database quota is not an outage: do not report it as one.
+    if (kvSoftBudgetExceeded()) {
+      return NextResponse.json(
+        { paused: true, note: "Reliability statistics are paused to save database quota. This is not an outage: the paid services do not depend on them.", window: null, overall: { calls: null, successPct: null }, services: [], appBuilderCode },
+        { status: 200, headers: { "cache-control": "public, max-age=60, s-maxage=300" } },
+      );
+    }
     return NextResponse.json(
       { degraded: true, error: "health data temporarily unavailable", window: null, overall: { calls: 0, successPct: null }, services: [], appBuilderCode },
       { status: 200, headers: { "cache-control": "no-store" } },
