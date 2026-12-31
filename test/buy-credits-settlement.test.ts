@@ -46,7 +46,7 @@ describe("buy-credits settles before it counts", () => {
   });
 
   it("refuses a second concurrent use of the same payment signature, and frees it when unsettled", () => {
-    expect(code).toMatch(/kvSetNxResult\(candidateReplayKey, \d+\)/);
+    expect(code).toMatch(/kvSetNxResult\(candidateReplayKey, (\d+|REPLAY_SECONDS)\)/);
     expect(code).toMatch(/status: 409/);
     // Except a held credit purchase: its authorization may already have moved the money.
     expect(code).toMatch(/if \(replayKey && res\.status >= 400 && !heldPurchase\) await kvDel\(replayKey\)/);
