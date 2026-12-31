@@ -13,7 +13,9 @@ describe("listing fingerprint", () => {
   it("changes when anything the index shows changes", () => {
     const fp = listingFingerprint(base);
     expect(listingFingerprint({ ...base, name: "Token Risk Check" })).not.toBe(fp);
-    expect(listingFingerprint({ ...base, description: "Other." })).not.toBe(fp);
+    // token-risk has a short text for the challenge, so test this on a service without one.
+    const plain = { ...base, id: "url-risk" };
+    expect(listingFingerprint({ ...plain, description: "Other." })).not.toBe(listingFingerprint(plain));
     expect(listingFingerprint({ ...base, price: "$0.02" })).not.toBe(fp);
     // Tags come from the id, so another id is another tag list.
     expect(listingFingerprint({ ...base, id: "token-price" })).not.toBe(fp);

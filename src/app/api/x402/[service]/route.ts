@@ -55,6 +55,7 @@ import { closePurchase, holdUnconfirmed, purchaseFromHeaders } from "@/lib/uncon
 import { getBuyerAddress } from "@/lib/x402-client";
 import { indexFreshKey, INDEX_FRESH_SECONDS, indexSeededKey, INDEX_SEEDED_SECONDS } from "@/lib/index-freshness";
 import { listingFingerprint, listingFpKey, LISTING_FP_SECONDS } from "@/lib/listing-fingerprint";
+import { challengeDescription } from "@/lib/challenge-descriptions";
 import { tagsFor } from "@/lib/tags";
 import { returningCallerNote } from "@/lib/repeat-caller";
 import { loadPreview, savePreview } from "@/lib/preview-cache";
@@ -841,7 +842,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
     // Canonical resource URL: keeps discovery/Bazaar indexing on the real domain
     // even when the route is reached via the vercel.app host (Cloudflare bypass).
     resource: `${(process.env.NEXT_PUBLIC_SITE_URL || "https://402.com.tr").replace(/\/$/, "")}/api/x402/${service.id}`,
-    description: service.description,
+    description: challengeDescription(service),
     mimeType: "application/json",
     serviceName: service.name,
     tags: tagsFor(service),
