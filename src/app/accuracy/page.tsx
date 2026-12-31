@@ -12,13 +12,16 @@ export const metadata: Metadata = {
     path: "/accuracy",
     title: "Verdict track record — x402 Bazaar",
     description:
-      "Did our token verdicts turn out right? Every paid SAFE / CAUTION / AVOID verdict is measured again 1, 7 and 30 days later, in public.",
+      "Did our token verdicts turn out right? Paid SAFE / CAUTION / AVOID verdicts are measured again 1, 7 and 30 days later, in public.",
   }),
 };
 
 function H({ children }: { children: React.ReactNode }) {
   return <h2 className="legal-heading">{children}</h2>;
 }
+
+/** Below this many tokens the page says that its percentages prove little. */
+const SMALL_SAMPLE = 100;
 
 const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "—");
 
@@ -33,13 +36,12 @@ export default async function AccuracyPage() {
         icon={Target}
         eyebrow="Track record"
         title="Did our verdicts turn out right?"
-        description="Every paid token verdict, measured again 1, 7 and 30 days later."
+        description="Paid token verdicts, measured again 1, 7 and 30 days later."
       />
       <div className="legal-body">
         <p>
-          Every paid token verdict — plus new Base launches captured at <code className="codechip">t0</code> by our
-          autonomous Base Token Scout — is recorded together with the token&apos;s price and liquidity at that exact
-          moment. A daily job measures the same token 1, 7 and 30 days later. A token counts as{" "}
+          A paid token verdict is recorded together with the token&apos;s price and liquidity at that moment. Calls from
+          our own wallets are left out. A daily job measures the same token 1, 7 and 30 days later. A token counts as{" "}
           <strong>collapsed</strong> when its price fell at least 80%, its liquidity fell at least 90%, or no trading
           pair is left.
         </p>
@@ -57,6 +59,12 @@ export default async function AccuracyPage() {
               {s.since ? new Date(s.since).toUTCString().slice(5, 16) : "—"}. Updated {new Date(s.updatedAt).toUTCString()}.
               {" "}Machine-readable JSON: <a className="page-link" href="/api/accuracy">/api/accuracy</a>.
             </p>
+            {s.tokens < SMALL_SAMPLE && (
+              <p className="mt-4 rounded-lg border border-base-line/60 p-4 text-sm text-gray-400">
+                <strong>Too few tokens to judge accuracy yet.</strong> With fewer than {SMALL_SAMPLE} tokens, these
+                percentages say very little about how good the verdicts are.
+              </p>
+            )}
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -155,7 +163,9 @@ export default async function AccuracyPage() {
           <li>Each token counts once, with the first verdict we recorded for it (never retroactively edited).</li>
           <li>Price and liquidity come from the token&apos;s deepest trading pair on DexScreener.</li>
           <li>Tokens with no trading pair at verdict time cannot be measured and are left out of the percentages.</li>
-          <li>Includes both paid agent verdicts and autonomous Base Token Scout launch captures (<a className="page-link" href="/radar">/radar</a>).</li>
+          {s?.scoutTokens ? (
+            <li>Includes new Base launches captured by our own token scout, next to verdicts agents paid for (<a className="page-link" href="/radar">/radar</a>).</li>
+          ) : null}
           <li>A collapse after an AVOID is the guard working; a collapse after a SAFE is a miss we publish openly.</li>
         </ul>
         <p className="mt-4 text-xs text-gray-500">Not financial advice. Past verdicts do not guarantee future results.</p>

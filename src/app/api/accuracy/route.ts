@@ -18,7 +18,8 @@ export async function GET() {
       methodology: {
         collapsedDefinition: "Price down >= 80%, liquidity down >= 90% (when reported at both times), or no trading pair left vs deepest DexScreener pair at verdict time (t0).",
         deduplication: "One entry per token (chain + address): its FIRST recorded verdict counts forever.",
-        sources: ["paid x402 / credit verdicts", "autonomous Base Token Scout t0 launch captures"],
+        sources: ["paid x402 / credit verdicts", ...(s?.scoutTokens ? ["Base token scout launch captures"] : [])],
+        sampleNote: "The record started on 25 December 2026. Read the token counts before the percentages: a small sample does not show accuracy.",
       },
       summary: s,
     },

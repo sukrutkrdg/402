@@ -4,14 +4,14 @@
 [![Built on Base](https://img.shields.io/badge/built%20on-Base-0052FF)](https://base.org)
 [![x402](https://img.shields.io/badge/x402-pay--per--call-0052FF)](https://docs.cdp.coinbase.com/x402)
 [![ERC-8021](https://img.shields.io/badge/ERC--8021-Builder%20Codes-0052FF)](https://402.com.tr/dashboard)
-[![Track Record](https://img.shields.io/badge/Ed25519-verdict%20accuracy-brightgreen)](https://402.com.tr/accuracy)
+[![Verdict record: since 25 Dec 2026](https://img.shields.io/badge/verdict%20record-since%2025%20Dec%202026-lightgrey)](https://402.com.tr/accuracy)
 
 **Non-custodial pre-signature security & guarded execution for autonomous AI wallets.** Before an agent wallet on **Base** (or Ethereum, Arbitrum, Optimism, Solana, and 11 more chains) signs a trade, **x402 Bazaar** checks the token, enforces caller/fleet policy, runs a **stateful `eth_simulateV1` EVM bundle simulation** (`[approve → swap → post-buy transfer probe]`), and decodes the router calldata (**0x AllowanceHolder**, **LCX Liberty DEX**, **LiFi**, **Jupiter**):
 
 - **`GO`** returns a verified unsigned transaction + an atomic **EIP-5792 `wallet_sendCalls` Smart Wallet batch** (`erc5792Batch`, carrying **ERC-8021 Builder Code `bc_pa0gqlv1`**) + an **Ed25519-signed decision receipt** ([`/.well-known/402-signing-key.json`](https://402.com.tr/.well-known/402-signing-key.json)).
 - **`STOP`** names the exact failed rule with `transaction: null` — nothing to sign, $0 lost, and degraded upstream reads are automatically refunded.
 - **Fleet Spend & Trade Firewall (`/fleet`):** Fund once (via Base x402, signature-free Ethereum mainnet USDC/USDT pre-orders at [`/credits/ethereum`](https://402.com.tr/credits/ethereum), or NEAR), issue per-agent child tokens with atomic UTC daily/hourly spend caps and immutable `swapPolicy` rules, and refund unused paid principal on-chain to the original paying `0x…` wallet ([`/api/credits/refund`](https://402.com.tr/api/credits/refund)).
-- **Public Ed25519-Signed Track Record (`/accuracy`):** Every paid verdict and autonomous Base Token Scout launch capture is cryptographically timestamped at `t0` and re-measured 12h, 1d, 7d, and 30d later in public — [402.com.tr/accuracy](https://402.com.tr/accuracy) · [B2B Wallet Partner Kit](https://402.com.tr/partners).
+- **Public verdict record (`/accuracy`), started 25 December 2026:** paid token verdicts are recorded with an Ed25519-signed timestamp and measured again 1, 7 and 30 days later (AVOID also after 12 hours). The sample is still small, so it does not show how accurate the verdicts are yet — [402.com.tr/accuracy](https://402.com.tr/accuracy) · [B2B Wallet Partner Kit](https://402.com.tr/partners).
 
 Install via **MCP** ([`npx -y x402-bazaar-mcp`](https://www.npmjs.com/package/x402-bazaar-mcp)), **Coinbase AgentKit** ([`x402-bazaar-agentkit`](https://www.npmjs.com/package/x402-bazaar-agentkit) / [`coinbase/agentkit#1661`](https://github.com/coinbase/agentkit/pull/1661)), **Python SDK** (`sdk/python`), **LangChain**, **ElizaOS**, or plain HTTP over **x402**.
 289 public services ([live catalogue](https://402.com.tr/api/catalog) is the source of truth) — token safety,
@@ -47,7 +47,7 @@ One Next.js app plays all three roles in the x402 flow:
 
 [`402-guard`](guard/README.md) runs on your own computer, holds the agent's wallet key and signs only what your policy
 allows. Requests over a limit wait for you; anything else is refused. 14 EVM chains, X Layer (payments only) and Solana.
-Version 0.1, no outside audit yet.
+Version 0.4, no outside audit yet.
 
 ```
 npm install -g 402-guard
@@ -124,7 +124,7 @@ answer is a transaction the caller's own wallet signs, and only after every chec
 | [`stablecoin-accept-check`](https://402.com.tr/api/x402/stablecoin-accept-check) | $0.03 | Base. Before counting a stablecoin payment as received: real token, issuer blacklist, OFAC, peg, transfer landed. Solana twin: `sol-stablecoin-accept-check` ($0.03, USDC/USDT/PYUSD/USDG/EURC, issuer freeze on the payer's account). |
 | [`stablecoin-peg`](https://402.com.tr/api/x402/stablecoin-peg) | $0.003 | 11 stablecoins on Base and Solana, deepest-pool price vs peg (EURC vs the euro). |
 
-**Proven with real money, by an agent's own wallet:**
+**Tested with real money.** These are our own tests with our own wallets, not outside customers or an audit:
 
 - 17 Dec 2026 — first agent swap: 1 USDC → ETH on Base, 8/8 transaction checks, routed via LCX Liberty DEX
   ([tx](https://basescan.org/tx/0xf444f1dfe70df38dfb440d8ac44e52cc86ab61faf6d5279d404d51be5481d77a)).

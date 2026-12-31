@@ -33,6 +33,7 @@ const date = curCount === count && curLine ? curLine[2] : today;
 md = md
   .replace(/live%20APIs-\d+-0052FF/g, `live%20APIs-${count}-0052FF`)
   .replace(/Live APIs: \d+/g, `Live APIs: ${count}`)
+  .replace(/^\d+ public services \(/m, `${count} public services (`)
   .replace(/^\d+ public services as of \d{4}-\d{2}-\d{2}/m, `${count} public services as of ${date}`);
 
 if (md === before) {
