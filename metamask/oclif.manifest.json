@@ -1,0 +1,103 @@
+{
+  "commands": {
+    "bazaar:check": {
+      "aliases": [],
+      "args": {},
+      "description": "Sends the chain and the token address to 402.com.tr, nothing else about you or your wallet, and\nchecks the signature on the answer on this computer.\n\nOne free check a day per chain. More: set BAZAAR_CREDIT_TOKEN, or pay per check over x402.\n\nExit codes: 0 SAFE, 10 CAUTION, 20 AVOID, 3 no answer. SAFE is a result at one point in time, not a promise.",
+      "examples": [
+        "<%= config.bin %> bazaar check --chain 8453 --token 0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed",
+        "<%= config.bin %> bazaar check --chain solana --token EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v --json"
+      ],
+      "flags": {
+        "format": {
+          "char": "f",
+          "description": "Output format: text | json | toon (defaults to text in TTY, json when piped)",
+          "name": "format",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "options": [
+            "text",
+            "json",
+            "toon"
+          ],
+          "type": "option"
+        },
+        "json": {
+          "description": "Shorthand for --format=json",
+          "name": "json",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "toon": {
+          "description": "Shorthand for --format=toon",
+          "name": "toon",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "verbose": {
+          "char": "v",
+          "description": "Show debug logs on stderr. Use this for troubleshooting",
+          "name": "verbose",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "chain": {
+          "description": "chain id, or solana (1, 10, 56, 130, 137, 146, 480, 4663, 8453, 42161, 43114, 59144, 80094, 534352, solana)",
+          "name": "chain",
+          "required": true,
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "token": {
+          "description": "the token's contract address",
+          "name": "token",
+          "required": true,
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        }
+      },
+      "hasDynamicHelp": false,
+      "hiddenAliases": [],
+      "id": "bazaar:check",
+      "pluginAlias": "mm-plugin-x402-bazaar",
+      "pluginName": "mm-plugin-x402-bazaar",
+      "pluginType": "core",
+      "strict": true,
+      "summary": "Check a token before you buy it: SAFE, CAUTION or AVOID. Never signs or pays.",
+      "enableJsonFlag": false,
+      "requiresAuth": false,
+      "requiresInit": false,
+      "requiresFees": false,
+      "byokPasswordFlags": {
+        "password": {
+          "description": "Password to unlock the BYOK mnemonic (BYOK mode only)",
+          "env": "MM_PASSWORD",
+          "input": [],
+          "multiple": false,
+          "type": "option"
+        }
+      },
+      "walletTimeoutFlags": {
+        "wallet-timeout": {
+          "description": "Seconds to wait per wallet job (MFA/signing), max 600; overrides config walletTimeoutSeconds",
+          "min": 1,
+          "max": 600,
+          "input": [],
+          "multiple": false,
+          "type": "option"
+        }
+      },
+      "STRUCTURED_FORMATS": {},
+      "isESM": true,
+      "relativePath": [
+        "src",
+        "commands",
+        "bazaar",
+        "check.js"
+      ]
+    }
+  },
+  "version": "0.1.0"
+}
