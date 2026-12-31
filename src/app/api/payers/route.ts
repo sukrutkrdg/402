@@ -95,8 +95,8 @@ export async function GET(req: NextRequest) {
   const nameById = Object.fromEntries(SERVICES.map((s) => [s.id, s.name]));
   const toUsdc = (raw: string) => {
     try {
-      // USDC has 6 decimals; keep it exact-ish for display.
-      return +(Number(BigInt(raw || "0")) / 1e6).toFixed(2);
+      // All 6 USDC decimals: our prices start at $0.001, so rounding to cents loses whole sales.
+      return Number(BigInt(raw || "0")) / 1e6;
     } catch {
       return 0;
     }
@@ -133,7 +133,7 @@ export async function GET(req: NextRequest) {
       ({ wallet: from, txCount: 0, totalUsdc: 0, microTotal: 0n, firstAt: at, lastAt: at, chain: "base", walletUrl: `https://basescan.org/address/${from}#tokentxns`, txs: [] } as Wallet);
     w.txCount += 1;
     w.microTotal += micro;
-    w.totalUsdc = +(w.totalUsdc + usd).toFixed(2);
+    w.totalUsdc = +(w.totalUsdc + usd).toFixed(6);
     if (at && (!w.lastAt || at > w.lastAt)) w.lastAt = at;
     if (at && (!w.firstAt || at < w.firstAt)) w.firstAt = at;
     if (w.txs.length < 50) w.txs.push({ txHash: r.parameters ? r.transaction_hash ?? null : null, usdc: usd, at });
@@ -188,7 +188,7 @@ export async function GET(req: NextRequest) {
       byWallet.get(id) ??
       ({ wallet: key, txCount: 0, totalUsdc: 0, microTotal: 0n, firstAt: r.at, lastAt: r.at, chain, walletUrl: explorerAddress(r.network, key), txs: [] } as Wallet);
     w.txCount += 1;
-    w.totalUsdc = +(w.totalUsdc + usd).toFixed(4);
+    w.totalUsdc = +(w.totalUsdc + usd).toFixed(6);
     if (!w.lastAt || r.at > w.lastAt) w.lastAt = r.at;
     if (!w.firstAt || r.at < w.firstAt) w.firstAt = r.at;
     if (w.txs.length < 50) w.txs.push({ txHash: r.tx, usdc: usd, at: r.at, url: explorerTx(r.network, r.tx), service: r.serviceName });
@@ -253,7 +253,7 @@ export async function GET(req: NextRequest) {
   const ours = wallets.filter((w) => w.ours);
   const external = wallets.filter((w) => !w.ours);
   const sum = (list: typeof wallets, pick: (w: (typeof wallets)[number]) => number) =>
-    +list.reduce((n, w) => n + pick(w), 0).toFixed(2);
+    +list.reduce((n, w) => n + pick(w), 0).toFixed(6);
 
   // Which rail external agents pay on (Base vs Solana), from the x402 counters.
   // Unlike the on-chain wallet figures above (Base USDC receipts only), this
@@ -288,7 +288,7 @@ export async function GET(req: NextRequest) {
     },
     /** Dust and look-alike (address-poisoning) transfers: not purchases, never counted. */
     ignored,
-    grossUsdc: +totalUsdc.toFixed(2),
-    note: "Base: authoritative on-chain USDC receipts into the seller wallet for this UTC day (CDP-indexed). Solana and Arbitrum: settled x402 payments from our settlement log, each linked to its tx. Base figures include any direct transfers, not only x402 settlements. Headline totals exclude our own wallets (OWN_WALLETS, OWN_WALLETS_EXTRA, payTo, the keepalive buyer), reported under ownWallets, and dust or look-alike transfers (address poisoning), reported under ignored.",
+    grossUsdc: +totalUsdc.toFixed(6),
+    note: "Base: authoritative on-chain USDC receipts into the seller wallet for this UTC day (CDP-indexed). Other chains: settled x402 payments from our settlement log, each linked to its tx. Base figures include any direct transfers, not only x402 settlements. Headline totals exclude our own wallets (OWN_WALLETS, OWN_WALLETS_EXTRA, payTo, the keepalive buyer), reported under ownWallets, and dust or look-alike transfers (address poisoning), reported under ignored.",
   });
 }

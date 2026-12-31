@@ -3,7 +3,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getConfig } from "@/lib/config";
 import { getUsage, srcHash } from "@/lib/usage";
-import { kvGetNumber } from "@/lib/kv";
+import { kvGetNumber, kvSoftBudgetExceeded } from "@/lib/kv";
 import { SERVICES } from "@/lib/services";
 import { safeEqual } from "@/lib/secure";
 import { clientIp } from "@/lib/rate-limit";
@@ -78,6 +78,8 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     ...data,
+    // Call counting switched off to save database quota: its zeros mean "not counted".
+    paused: kvSoftBudgetExceeded(),
     youSource,
     ownerSources: cfg.ownerSources,
     totalRevenue,

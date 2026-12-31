@@ -111,6 +111,8 @@ interface Usage {
   perTotalCalls?: number;
   /** KV was unreachable — numbers this refresh are a best-effort fallback. */
   degraded?: boolean;
+  /** Call counting is switched off to save database quota. */
+  paused?: boolean;
   totalRevenue?: number;
   paidToday?: number;
   today: number;
@@ -243,8 +245,21 @@ function timeAgo(t: number): string {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-const chainName = (n: string) =>
-  n.startsWith("solana:") ? "Solana" : n === "eip155:42161" ? "Arbitrum" : n === "eip155:8453" ? "Base" : n;
+const CHAIN_NAMES: Record<string, string> = {
+  "eip155:8453": "Base", "eip155:42161": "Arbitrum", "eip155:1": "Ethereum", "eip155:10": "Optimism", "eip155:137": "Polygon", "eip155:196": "X Layer",
+};
+const chainName = (n: string) => (n.startsWith("solana:") ? "Solana" : CHAIN_NAMES[n] ?? n);
+
+/** Most sales are under a cent, so cents alone would show them as $0.00. */
+const usd3 = (n: number) => `$${n.toFixed(n !== 0 && Math.abs(n) < 0.001 ? 6 : 3)}`;
+
+/** A swap service sells a checked offer. Whether the buyer then sent the swap is a separate transaction we do not see here. */
+const isSwapOffer = (service: string) => /(^|-)swap(-quote)?$/.test(service);
+const SwapNote = () => (
+  <span className="ml-1 text-[10px] text-gray-500" title="This payment bought a checked swap offer. The swap itself is a separate transaction from the buyer's wallet.">
+    offer, not a swap
+  </span>
+);
 
 /** Proof rows shown before "show more": the log holds up to 1000 payments. */
 const PROOF_PAGE = 10;
@@ -267,6 +282,8 @@ export default function Stats() {
   const [openWallet, setOpenWallet] = useState<string | null>(null);
   // Who bought what: settlement log with on-chain proof links.
   const [settled, setSettled] = useState<SettlementRow[] | null>(null);
+  const [settledFailed, setSettledFailed] = useState(false);
+  const [salesFailed, setSalesFailed] = useState(false);
   const [settledOursHidden, setSettledOursHidden] = useState(true);
   const [proofLimit, setProofLimit] = useState(PROOF_PAGE);
   const [allRecent, setAllRecent] = useState(false);
@@ -274,8 +291,11 @@ export default function Stats() {
   // The onchain payment lists only know the USDC transfer; the settlement log
   // knows which service it bought. Join them on the tx hash.
   const serviceByTx = new Map<string, string>();
-  for (const r of settled ?? []) if (r.tx) serviceByTx.set(r.tx.toLowerCase(), r.serviceName || r.service);
+  for (const r of settled ?? []) if (r.tx) serviceByTx.set(r.tx.toLowerCase(), (r.serviceName || r.service) + (isSwapOffer(r.service) ? " (offer)" : ""));
   const serviceFor = (tx: string | null) => (tx ? serviceByTx.get(tx.toLowerCase()) : undefined);
+
+  // The log keeps the newest 1000 payments, so its first day comes from the data, not from a fixed date.
+  const logSince = settled?.length ? settled.reduce((m, r) => (r.at < m ? r.at : m), settled[0].at).slice(0, 10) : null;
 
   // Sales by service: which services sell, per period, with a 30-day trend.
   const [sales, setSales] = useState<SalesSummary | null>(null);
@@ -285,18 +305,27 @@ export default function Stats() {
   async function loadSales(tok: string, ours: boolean) {
     try {
       const r = await fetch(`/api/settlements/summary${ours ? "?ours=1" : ""}`, { headers: { "x-stats-token": tok } });
-      setSales(r.ok ? ((await r.json()) as SalesSummary) : null);
+      if (!r.ok) throw new Error();
+      setSales((await r.json()) as SalesSummary);
+      setSalesFailed(false);
     } catch {
       setSales(null);
+      setSalesFailed(true);
     }
   }
 
   async function loadSettled(tok: string) {
     try {
       const r = await fetch(`/api/settlements?limit=1000`, { headers: { "x-stats-token": tok } });
-      setSettled(r.ok ? ((await r.json()) as { settlements: SettlementRow[] }).settlements : null);
+      if (!r.ok) throw new Error();
+      const rows = ((await r.json()) as { settlements: SettlementRow[] }).settlements;
+      // The log has held sales since December 2026: no rows at all means it could not be read.
+      if (!rows.length) throw new Error();
+      setSettled(rows);
+      setSettledFailed(false);
     } catch {
       setSettled(null);
+      setSettledFailed(true);
     }
   }
 
@@ -437,9 +466,8 @@ export default function Stats() {
         <span className="pill w-fit">💰 Revenue</span>
         <h1 className="text-3xl font-bold tracking-tight">Your earnings, onchain</h1>
         <p className="max-w-2xl text-sm leading-relaxed text-gray-400">
-          Real agent purchases are USDC payments into your seller wallet on Base. This shows recent
-          ones read live from chain. For the complete, authoritative history, open your wallet on
-          BaseScan.
+          The first panels show USDC that reached your seller wallet on Base in the last day, read from the
+          chain. Sales on Solana and other chains are in the panels further down, from our settlement log.
         </p>
       </section>
 
@@ -514,8 +542,7 @@ export default function Stats() {
               {data.keepalive.settlements === 1 ? "" : "s"} over {data.keepalive.days} day
               {data.keepalive.days === 1 ? "" : "s"}
               {data.keepalive.since ? ` since ${data.keepalive.since.slice(0, 10)}` : ""}. External is
-              settled revenue minus our own. The real cost of staying indexed is upstream usage —
-              Anthropic on 11 services, Exa/Tavily on 5 — not this USDC.
+              what other wallets paid, on every chain.
             </div>
             <div className="mt-2 border-t border-base-line pt-2 text-[11px] leading-relaxed text-gray-400">
               {data.keepalive.verdict}
@@ -526,7 +553,7 @@ export default function Stats() {
           <div className="label">Payments</div>
           <div className="mt-1 font-mono text-2xl font-bold">{!data ? "—" : data.rpcLimited ? "—" : data.count}</div>
           <div className="text-[11px] text-gray-500">
-            {data?.rpcLimited ? "couldn't read chain this refresh" : `incoming USDC transfers · last ${data?.window ?? "24 hours"}`}
+            {data?.rpcLimited ? "couldn't read chain this refresh" : `all incoming USDC on Base, ours included · last ${data?.window ?? "24 hours"}`}
           </div>
         </div>
         <div className="card p-5">
@@ -610,7 +637,7 @@ export default function Stats() {
                   </div>
                   {p.isSettlement === false && (
                     <div className="text-[10px] text-amber-300/70" title="Money arrived, but nobody bought anything">
-                      {p.method === "transfer" ? "sent by hand" : p.method === "transferFrom" ? "pulled in (bridge/DEX)" : p.method}
+                      {p.method === "transfer" ? "sent by hand" : p.method === "transferFrom" ? "pulled in (bridge/DEX)" : p.method === "unknown" ? "type not read yet" : p.method}
                     </div>
                   )}
                 </div>
@@ -660,7 +687,7 @@ export default function Stats() {
           {sales?.since ? sales.since.slice(0, 10) : "the first recorded sale"}; payments before 25 Dec 2026, or made while KV was
           down, are on-chain but not tagged with a service.
         </p>
-        {sales === null && <div className="card px-4 py-6 text-center text-sm text-gray-500">Loading…</div>}
+        {sales === null && <div className="card px-4 py-6 text-center text-sm text-gray-500">{salesFailed ? "Could not read the sales counters. Press Refresh." : "Loading…"}</div>}
         {sales && (() => {
           const rows = sales.periods[salesPeriod];
           const max = Math.max(1, ...rows.map((r) => r.calls));
@@ -684,7 +711,7 @@ export default function Stats() {
                     {rows.slice(0, 15).map((r) => (
                       <li key={r.service} className="text-xs" title={`${r.name}: ${r.calls} calls, ${r.usd.toFixed(3)}`}>
                         <div className="mb-1 flex justify-between gap-3">
-                          <span className="truncate text-gray-300">{r.name}</span>
+                          <span className="truncate text-gray-300">{r.name}{isSwapOffer(r.service) && <SwapNote />}</span>
                           <span className="shrink-0 font-mono text-gray-400">
                             {r.calls} · ${r.usd.toFixed(3)}
                           </span>
@@ -752,10 +779,10 @@ export default function Stats() {
         </div>
         <p className="-mt-1 text-xs text-gray-500">
           A first purchase can be a test. A wallet that pays again, above all on a later day, is an agent that kept
-          using us: the number that matters most. From the settlement log (since 24 Dec 2026, last 1000 payments).
+          using us: the number that matters most. From the settlement log{logSince ? ` (since ${logSince}, newest 1000 payments, ours included)` : ""}.
         </p>
         {(() => {
-          if (settled === null) return <div className="card px-4 py-6 text-center text-sm text-gray-500">Loading…</div>;
+          if (settled === null) return <div className="card px-4 py-6 text-center text-sm text-gray-500">{settledFailed ? "Could not read the settlement log. Press Refresh." : "Loading…"}</div>;
           const rb = repeatBuyers(settled);
           if (!rb.buyers) return <div className="card px-4 py-6 text-center text-sm text-gray-500">No external buyers recorded yet.</div>;
           const returning = rb.wallets.filter((w) => w.payments >= 2);
@@ -855,10 +882,10 @@ export default function Stats() {
           </label>
         </div>
         <p className="text-xs text-gray-500">
-          Every settled payment since 24 Dec 2026: the paying wallet, the service it bought and the settlement transaction. Click a
+          Every settled payment{logSince ? ` since ${logSince}` : ""}: the paying wallet, the service it bought and the settlement transaction. Click a
           transaction to check it on the explorer.
         </p>
-        {settled === null && <div className="card px-4 py-6 text-center text-sm text-gray-500">Loading…</div>}
+        {settled === null && <div className="card px-4 py-6 text-center text-sm text-gray-500">{settledFailed ? "Could not read the settlement log. Press Refresh." : "Loading…"}</div>}
         {settled && (() => {
           const rows = settled.filter((s) => !(settledOursHidden && s.ours));
           if (!rows.length) return <div className="card px-4 py-6 text-center text-sm text-gray-500">No settlements recorded yet.</div>;
@@ -885,7 +912,7 @@ export default function Stats() {
                         ) : "—"}
                         {s.ours && <span className="ml-1 text-[10px] text-amber-300/70">ours</span>}
                       </td>
-                      <td className="px-3 py-2">{s.serviceName || s.service}{s.rail === "onchain" && <span className="ml-1 text-[10px] text-gray-500">on-chain rail</span>}</td>
+                      <td className="px-3 py-2">{s.serviceName || s.service}{isSwapOffer(s.service) && <SwapNote />}{s.rail === "onchain" && <span className="ml-1 text-[10px] text-gray-500">on-chain rail</span>}</td>
                       <td className="px-3 py-2 text-right font-mono text-emerald-300">{s.price}</td>
                       <td className="px-3 py-2">{chainName(s.network)}</td>
                       <td className="px-3 py-2 font-mono">
@@ -953,7 +980,7 @@ export default function Stats() {
               {payers.byChain!.map((c) => (
                 <div key={c.chain} className="flex items-baseline gap-2">
                   <span className={c.chain === "solana" ? "text-violet-300" : c.chain === "near" ? "text-emerald-300" : "text-sky-300"}>
-                    {c.chain === "solana" ? "◎ Solana" : c.chain === "base" ? "⬡ Base" : c.chain === "near" ? "Ⓝ NEAR" : c.chain}
+                    {c.chain === "solana" ? "◎ Solana" : c.chain === "base" ? "⬡ Base" : c.chain === "near" ? "Ⓝ NEAR" : c.chain === "xlayer" ? "X Layer" : c.chain}
                   </span>
                   <span className="font-mono text-lg font-bold">{c.calls}</span>
                   <span className="text-xs text-gray-500">call{c.calls === 1 ? "" : "s"} · ${c.usd.toFixed(3)}</span>
@@ -982,12 +1009,12 @@ export default function Stats() {
                   with a 120-day window, never by day. Labelled so it cannot be
                   read as "calls on the selected date" beside Payments. */}
               <div className="card p-4">
-                <div className="label">Paid calls · all time</div>
+                <div className="label">Their calls · all time</div>
                 <div className="mt-1 font-mono text-2xl font-bold">{payers.paidCallCountAllTime ?? 0}</div>
               </div>
               <div className="card p-4">
-                <div className="label">USDC in</div>
-                <div className="mt-1 font-mono text-2xl font-bold text-emerald-300">${(payers.totalUsdc ?? 0).toFixed(2)}</div>
+                <div className="label">Paid</div>
+                <div className="mt-1 font-mono text-2xl font-bold text-emerald-300">{usd3(payers.totalUsdc ?? 0)}</div>
               </div>
             </div>
             {/* Ours settle on chain like anyone's, so they are shown, not hidden —
@@ -996,7 +1023,7 @@ export default function Stats() {
               <p className="text-[11px] text-gray-500">
                 Excluded as ours: {payers.ownWallets!.walletCount} wallet
                 {payers.ownWallets!.walletCount === 1 ? "" : "s"}, {payers.ownWallets!.txCount} payment
-                {payers.ownWallets!.txCount === 1 ? "" : "s"}, ${payers.ownWallets!.totalUsdc.toFixed(2)} —{" "}
+                {payers.ownWallets!.txCount === 1 ? "" : "s"}, {usd3(payers.ownWallets!.totalUsdc)} —{" "}
                 {payers.ownWallets!.wallets?.map((w) => short(w.wallet)).join(", ")}
               </p>
             )}
@@ -1057,7 +1084,7 @@ export default function Stats() {
                       </div>
                       <div className="flex shrink-0 items-center gap-3 text-xs">
                         <span className="text-gray-500">{w.txCount}×</span>
-                        <span className="font-mono font-bold text-emerald-300">${w.totalUsdc.toFixed(2)}</span>
+                        <span className="font-mono font-bold text-emerald-300">{usd3(w.totalUsdc)}</span>
                       </div>
                     </button>
                     {open && (
@@ -1104,7 +1131,7 @@ export default function Stats() {
                         <div className="mb-1 flex items-center justify-between text-[10px] text-gray-500">
                           <span>{w.txCount} payment{w.txCount === 1 ? "" : "s"} this day</span>
                           <a className="text-sky-400 hover:underline" href={w.walletUrl ?? BASESCAN_TOKENTX(w.wallet)} target="_blank" rel="noreferrer">
-                            wallet on {w.chain === "solana" ? "Solscan" : w.chain === "arbitrum" ? "Arbiscan" : "BaseScan"} ↗
+                            wallet on {!w.chain || w.chain === "base" ? "BaseScan" : w.chain === "solana" ? "Solscan" : w.chain === "arbitrum" ? "Arbiscan" : "the explorer"} ↗
                           </a>
                         </div>
                         <div className="divide-y divide-base-line/40">
@@ -1120,7 +1147,7 @@ export default function Stats() {
                               </a>
                               <div className="flex shrink-0 items-center gap-3 text-gray-500">
                                 {(t.service ?? serviceFor(t.txHash)) && <span className="text-sky-300">{t.service ?? serviceFor(t.txHash)}</span>}
-                                <span className="font-mono text-emerald-300/90">${t.usdc.toFixed(2)}</span>
+                                <span className="font-mono text-emerald-300/90">{usd3(t.usdc)}</span>
                                 <span>{t.at ? timeAgo(new Date(t.at).getTime()) : "—"}</span>
                               </div>
                             </div>
@@ -1138,7 +1165,7 @@ export default function Stats() {
 
         {payers && !payersLoading && payers.available && (payers.walletCount ?? 0) === 0 && (
           <div className="card px-4 py-6 text-center text-sm text-gray-500">
-            No USDC payments into the seller wallet on {payers.date}.
+            No payments from outside wallets on {payers.date} (UTC).
           </div>
         )}
         {payers && !payers.available && (
@@ -1148,11 +1175,17 @@ export default function Stats() {
         )}
       </section>
 
-      {usage && (usage.totalCalls > 0 || usage.recent.length > 0) && (
+      {usage && (
         <section className="flex flex-col gap-4">
           <h2 className="text-lg font-semibold">Usage &amp; activity</h2>
 
-          {usage.degraded && (
+          {usage.paused && (
+            <div className="rounded-lg border border-base-line/60 bg-black/20 px-3 py-2 text-[11px] text-gray-400">
+              Call counting is paused to save database quota, so free calls, visitors and conversion are not shown.
+              Sales, credits and swaps are still counted.
+            </div>
+          )}
+          {usage.degraded && !usage.paused && (
             <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-300">
               ⚠️ Analytics store was slow to reach this refresh — numbers may be understated. Refresh again in a moment.
             </div>
@@ -1395,6 +1428,7 @@ export default function Stats() {
             </div>
           )}
 
+          {!usage.paused && (<>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="card p-4">
               <div className="label">Total calls</div>
@@ -1433,7 +1467,7 @@ export default function Stats() {
 
           <div className="rounded-lg border border-base-line/60 bg-black/20 px-3 py-2 text-[11px] text-gray-400">
             {usage.totalPaid > 0
-              ? "💰 You have PAID calls — real agents are paying. Genuine traction."
+              ? "Paid calls here include our own tests and credit spends. For outside demand, see Returning agents above."
               : (usage.externalSourcesToday ?? 0) > 0
                 ? `👀 ${usage.externalSourcesToday} real visitor${(usage.externalSourcesToday ?? 0) > 1 ? "s" : ""} today (not you, not bots) tried it for free. Real interest — watch 'Paid' next.`
                 : "🧪 Today's traffic is just you / bots / crons. Share the link + outreach to get real visitors."}
@@ -1581,25 +1615,20 @@ export default function Stats() {
               </p>
             </div>
           )}
-          <p className="text-[11px] text-gray-500">Durable analytics require KV (UPSTASH_REDIS_REST_URL/TOKEN).</p>
+          </>)}
         </section>
       )}
 
       <section className="card flex flex-col gap-2 p-5 text-xs text-gray-400">
         <div className="label">Where to see everything</div>
         <p>
-          • <strong className="text-gray-200">This page</strong> — recent incoming USDC (live from chain).
+          • <strong className="text-gray-200">This page</strong> — incoming USDC on Base from the chain, and every recorded sale with its service.
         </p>
         <p>
-          • <strong className="text-gray-200">BaseScan</strong> — complete payment history for your wallet.
+          • <strong className="text-gray-200">BaseScan / Solscan</strong> — complete payment history of your wallets.
         </p>
         <p>
           • <strong className="text-gray-200">dashboard.base.org</strong> — Builder Code analytics (x402 traffic attributed to your app).
-        </p>
-        <p className="text-gray-500">
-          Note: x402 is stateless request→pay→response — there is no chat channel with agents. The
-          payment (here / onchain) plus the called endpoint is the record. Per-request service-level
-          analytics would need a KV-backed log (next step if you want it).
         </p>
       </section>
     </div>
