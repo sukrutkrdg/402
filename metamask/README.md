@@ -12,6 +12,8 @@ mm bazaar check --chain 8453 --token 0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed
 
 Plugins are a beta feature of `mm` and are off by default, so the first line turns them on. `mm` shows what the plugin asks for before it installs it. This one asks for no wallet capabilities.
 
+On Windows, `mm` 9.0.0 cannot install any plugin from npm: it stops with `spawn npm ENOENT`. Use it inside WSL there. Installing on Linux works.
+
 ## What it does
 
 - Sends the chain and the token address to [402.com.tr](https://402.com.tr). It sends nothing about your wallet, and it never signs or pays.
