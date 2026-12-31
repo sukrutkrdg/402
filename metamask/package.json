@@ -1,0 +1,77 @@
+{
+  "name": "mm-plugin-x402-bazaar",
+  "version": "0.1.0",
+  "description": "MetaMask Agent Wallet (mm) plugin: check a token before your agent buys it. SAFE, CAUTION or AVOID on Base, 13 more EVM chains and Solana. Never signs or pays.",
+  "type": "module",
+  "license": "MIT",
+  "author": "x402 Bazaar (https://402.com.tr)",
+  "homepage": "https://github.com/sukrutkrdg/402/tree/main/metamask#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sukrutkrdg/402.git",
+    "directory": "metamask"
+  },
+  "bugs": {
+    "url": "https://github.com/sukrutkrdg/402/issues"
+  },
+  "keywords": [
+    "mm-plugin",
+    "metamask",
+    "agent-wallet",
+    "ai-agent",
+    "token-safety",
+    "honeypot",
+    "rug-check",
+    "x402",
+    "base",
+    "ethereum",
+    "arbitrum",
+    "solana",
+    "evm"
+  ],
+  "exports": {
+    ".": "./src/check.js"
+  },
+  "files": [
+    "src",
+    "oclif.manifest.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "dependencies": {
+    "@oclif/core": "^4.11.4"
+  },
+  "peerDependencies": {
+    "@metamask/agent-wallet": ">=9.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@metamask/agent-wallet": {
+      "optional": true
+    }
+  },
+  "oclif": {
+    "commands": "./src/commands",
+    "topicSeparator": " ",
+    "topics": {
+      "bazaar": {
+        "description": "Token checks by x402 Bazaar (402.com.tr) before you buy"
+      }
+    }
+  },
+  "mm": {
+    "schemaVersion": 1,
+    "minCliVersion": ">=9.0.0",
+    "capabilities": [],
+    "commands": [
+      {
+        "id": "bazaar:check",
+        "capabilities": [],
+        "dataAccess": [],
+        "targetChains": "any"
+      }
+    ]
+  }
+}
