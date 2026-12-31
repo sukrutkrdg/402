@@ -10,7 +10,7 @@ The agent never sees the key. It sends its transactions to the guard, and the gu
 
 Anything the policy does not mention is refused.
 
-> **Version 0.3. No outside audit yet.** Start with a wallet that holds little money, and try `--dry-run` first.
+> **Version 0.4. No outside audit yet.** Start with a wallet that holds little money, and try `--dry-run` first.
 >
 > Tried with real money on 29 December 2026: payments, refusals and limits on Base and Solana, an owner approval on Base, a swap through LCX on Base and one through Jupiter on Solana. The other networks, swaps through 0x, Uniswap and LiFi, and tokenized stocks have only been tested without sending anything.
 
@@ -20,6 +20,7 @@ Anything the policy does not mention is refused.
 | --- | --- |
 | Payments | Only to payees you list, with a limit per payment and per 24 hours. An address that merely looks like one of yours is refused. |
 | x402 payments | Small payments to services you did not list, with their own limits. |
+| Seller's wallet | When a site you paid before asks for the money at another wallet, the payment waits for you. The agent has to name the site; see [below](#name-the-site-you-pay). |
 | Approvals | Only to spenders you list, up to a dollar cap. Unlimited approvals are refused. Removing one is always allowed. |
 | Swaps | Through 0x, LCX Liberty DEX, Uniswap SwapRouter02, on Base also LiFi or, on Solana, Jupiter. Listed tokens, a fair minimum price against a price feed, and the output must come back to this wallet. |
 | Tokenized stocks | On Base. Only while their reference price is live: refused when the US market is closed or the issuer has paused the token. |
@@ -106,6 +107,32 @@ curl http://127.0.0.1:8402 -H "Authorization: Bearer $GUARD_ACCESS_TOKEN" \
 
 Error `-32001` means the request waits for the owner. Tell the owner, and send the same request again after the approval. Error `-32000` means refused. The reason is in the message; do not look for a way around it.
 
+### Name the site you pay
+
+An x402 payment holds a wallet address, not the site it is for. If the agent names the site as the last parameter, the guard remembers which wallet each site was paid at. When that wallet changes, the payment is held: the site may have been taken over, or it may simply have a new wallet. Ask the seller through another channel before you approve.
+
+| Network | Params |
+| --- | --- |
+| Ethereum-like chains | `eth_signTypedData_v4`: `[wallet, typed data, { "seller": "https://api.example.com" }]` |
+| Solana | `signTransaction`: `[base64 transaction, { "seller": "https://api.example.com" }]` |
+
+With viem, make the x402 signer for the site the agent is about to call:
+
+```js
+const text = (_key, v) => (typeof v === "bigint" ? v.toString() : v);
+const signerFor = (seller) => ({
+  address,
+  signTypedData: (data) => wallet.request({ method: "eth_signTypedData_v4", params: [address, JSON.stringify(data, text), { seller }] }),
+});
+```
+
+Use the address the agent calls, not one the seller's answer contains.
+
+- Your approval is for that site and that wallet, not for one payment. The limits still apply. Once paid, the new wallet is remembered too.
+- The first payment to a site is not compared with anything.
+- A payment that names no site is signed as before. To refuse those, set `"requireSeller": true` under `x402` in the policy.
+- The records are in `sellers.json`, in the guard's folder.
+
 ## Tokenized stocks on Base
 
 `402-guard init base-stocks` writes a policy for USDC and the 13 Coinbase stocks that had a Chainlink price feed on Base on 30 December 2026, swapped through LiFi.
@@ -127,7 +154,7 @@ This is not investment advice.
 402-guard deny <id>
 ```
 
-An approval covers that exact request, once, for 15 minutes. It lifts the limits only; every other rule still applies.
+An approval covers that exact request, once, for 15 minutes. It lifts the limits only; every other rule still applies. For a seller's new wallet, the approval covers that site and wallet instead.
 
 ## Inside an Open Wallet Standard wallet
 
@@ -144,6 +171,7 @@ Give the agent only the `ows_key_...` token. With your passphrase OWS signs with
 
 - EVM chains only, on macOS and Linux. `node` must be on the PATH of the program that uses OWS.
 - One policy file covers one chain and one wallet address. Your settings are copied into it: after a change, write it again.
+- OWS does not say which site a payment is for, so a seller's changed wallet is not noticed here, and `requireSeller` cannot be used.
 - The transaction must state its gas and fee, because the guard cannot set them here.
 - A request over a limit is denied with an id. After `402-guard approve <id>`, the agent sends it again.
 - The guard counts what it allowed. If OWS then fails to sign or send, that amount still counts for 24 hours.
@@ -163,6 +191,8 @@ Run the guard as a different user of the computer, or on another machine or cont
 - Holidays of the US market are known up to the end of 2027. After that, stocks are refused until you update the guard.
 - On Solana, the swap itself comes from Jupiter's API. The guard checks accounts, amounts and price, but trusts Jupiter to build the route honestly.
 - A small x402 payment may go to anyone, within the `x402` limits, because services are not listed. Leave `x402` out of the policy if the agent does not need it.
+- The guard believes the agent about which site it pays. A tricked agent can name another site, or none; `requireSeller` stops only the second. The `x402` limits hold either way.
+- A site that hosts many sellers, or uses a new wallet for each payment, is held for each new wallet. On Solana the guard compares token accounts.
 - On Solana a payment over the limit can hardly be approved in time: the approval is for that exact transaction, and Solana lets it expire after about a minute. Raise the limit in the policy instead. Swaps do not have this problem.
 - Smart contract wallets are not supported.
 - It does not simulate transactions.

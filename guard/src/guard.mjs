@@ -88,9 +88,24 @@ export function createGuard({ policy, account, chain, store, rpcUrl, priceRpcUrl
         if (d.action !== "allow") break;
       }
     }
+    // A site that suddenly wants its money elsewhere may have been taken over. The owner approves the new
+    // wallet, not one payment: x402 payments are made anew on every try, and on Solana they expire in a minute.
+    let ask = request;
+    let newWallet = null;
+    if (d.action === "allow" && d.seller) {
+      const { site, wallet } = d.seller;
+      const before = store.sellerWallets(policy.chainId, site);
+      if (before.length && !before.includes(wallet)) {
+        newWallet = { method: "guard_newSellerWallet", params: [{ network: policy.chainId, seller: site, wallet }] };
+        if (!store.isApproved(newWallet, now)) {
+          ask = newWallet;
+          d = { action: "hold", reason: `${site} was paid at ${before.at(-1)} before and now wants the money at ${wallet}` };
+        }
+      }
+    }
     if (d.action === "hold") {
       try {
-        return { action: "hold", reason: d.reason, approvalId: store.hold(request, d.reason, now) };
+        return { action: "hold", reason: d.reason, approvalId: store.hold(ask, d.reason, now) };
       } catch (err) {
         return { action: "refuse", reason: err.message };
       }
@@ -99,6 +114,8 @@ export function createGuard({ policy, account, chain, store, rpcUrl, priceRpcUrl
 
     // Counted before signing: a crash may waste some of the limit, never extend it.
     if (d.spend) store.record(d.spend, now);
+    if (d.seller) store.rememberSeller(policy.chainId, d.seller);
+    if (newWallet) store.use(newWallet);
     if (approved) store.use(request);
     try {
       return { action: "allow", reason: d.reason, result: await network.sign(d.sign, nativePrice) };

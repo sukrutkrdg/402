@@ -29,6 +29,7 @@ export function loadOwsConfig(raw) {
   only(raw, ["wallet", "policy", "rpcUrl", "priceRpcUrl", "dir", "creditToken"], "config");
   const policy = loadPolicy(raw.policy);
   if (policy.solana) throw new Error("config.policy: the Open Wallet Standard adapter covers EVM chains only");
+  if (policy.x402?.requireSeller) throw new Error("policy.x402.requireSeller: OWS does not pass on which site a payment is for, so every x402 payment would be refused");
   if (typeof raw.rpcUrl !== "string") throw new Error("config.rpcUrl: missing");
   return { ...raw, policy, wallet: lower(raw.wallet, "config.wallet"), dir: raw.dir ?? join(homedir(), ".402-guard") };
 }

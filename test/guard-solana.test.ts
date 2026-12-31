@@ -1,8 +1,12 @@
 import crypto from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { getAddressDecoder, getBase64EncodedWireTransaction, getCompiledTransactionMessageEncoder, getTransactionDecoder, getBase64Encoder, type Address } from "@solana/kit";
-import { loadPolicy, solanaChain } from "../guard/src/index.mjs";
+import { createGuard, loadPolicy, solanaChain } from "../guard/src/index.mjs";
 import { ataOf, solanaKey } from "../guard/src/solana.mjs";
+import { openStore } from "../guard/src/store.mjs";
 
 const pair = () => {
   const k = crypto.generateKeyPairSync("ed25519");
@@ -57,6 +61,21 @@ describe("402 Guard on Solana: payments", () => {
     expect(crypto.verify(null, Buffer.from(signed.messageBytes), me.publicKey, Buffer.from(signed.signatures[AGENT as Address]!))).toBe(true);
     expect(signed.signatures[helper.address as Address]).toBeNull();
     expect((await ask(tx, "signAndSendTransaction")).action).toBe("refuse");
+  });
+
+  it("holds an x402 payment when the named site has a new wallet, until the owner approves that wallet", async () => {
+    const store = openStore(mkdtempSync(join(tmpdir(), "guard-sol-seller-")));
+    const g = createGuard({ policy, chain: guard, store, clock: () => 1000 } as never);
+    let amount = 10_000; // every transaction differs, as with a fresh blockhash
+    const pay = async (to: string, ...named: object[]) => g.request({ method: "signTransaction", params: [build([await usdc(to, ++amount)], [helper.address, AGENT]), ...named] });
+    const site = { seller: "https://api.example.com/x" };
+    expect((await pay(thief.address, site)).action).toBe("allow");
+    const held = await pay(helper.address, site);
+    expect(held).toMatchObject({ action: "hold", reason: expect.stringContaining("api.example.com was paid at") });
+    store.approve(held.approvalId, 1000);
+    expect((await pay(helper.address, site)).action).toBe("allow");
+    expect((await pay(helper.address)).action).toBe("allow");
+    expect((await pay(helper.address, { seller: "x" })).action).toBe("refuse");
   });
 
   it("refuses strangers, approvals, ownership changes, hidden steps and huge fees", async () => {

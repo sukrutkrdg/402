@@ -4,7 +4,7 @@
  * Pure: no network, no clock, no key. The caller passes prices, the time and what
  * was spent in the last 24 hours. Everything the policy does not name is refused.
  *
- * Returns { action: "allow" | "hold" | "refuse", reason, spend?, swap?, buys?, sign? }.
+ * Returns { action: "allow" | "hold" | "refuse", reason, spend?, buys?, seller?, sign? }.
  * `sign` is rebuilt from the values that were checked, so nothing unchecked is signed.
  */
 import { decodeFunctionData, encodeFunctionData, getAddress, isAddress, parseAbi } from "viem";
@@ -111,6 +111,18 @@ function read(abi, data, tail = 0) {
   }
   return call;
 }
+
+/** The site an x402 payment is for, as the agent names it: { seller: "https://api.example.com/..." }. */
+export function sellerSite(named) {
+  if (named === undefined) return undefined;
+  const link = named && typeof named === "object" && Object.keys(named).join() === "seller" ? named.seller : undefined;
+  const url = typeof link === "string" && URL.canParse(link) ? new URL(link) : null;
+  if (!url || !["https:", "http:"].includes(url.protocol)) refuse('name the seller as { "seller": "https://..." }');
+  return url.host.replace(/\.(?=:|$)/, "");
+}
+export const needSeller = (policy, site) => {
+  if (policy.x402.requireSeller && !site) refuse('the payment does not say which site it is for; add { "seller": "https://..." } as the last parameter');
+};
 
 /** Dollars, rounded up. */
 export function valueUsd(amount, decimals, price) {
@@ -386,7 +398,8 @@ function clean(type, value, types) {
 
 function typedData(params, ctx) {
   const { policy, agent, now } = ctx;
-  if (params.length !== 2 || addr(params[0], "signer") !== agent) refuse("the signer is not this wallet");
+  if (![2, 3].includes(params.length) || addr(params[0], "signer") !== agent) refuse("the signer is not this wallet");
+  const site = sellerSite(params[2]);
   const td = typeof params[1] === "string" ? JSON.parse(params[1]) : params[1];
   const primaryType = td?.primaryType;
   const types = Object.hasOwn(SHAPES, primaryType) ? SHAPES[primaryType] : refuse(`signatures of type ${String(primaryType).slice(0, 60)} are not allowed`);
@@ -414,6 +427,7 @@ function typedData(params, ctx) {
     if (t > BigInt(now + policy.maxSignatureSeconds)) refuse(`the signature stays valid longer than ${policy.maxSignatureSeconds} seconds`);
   };
   let spend;
+  let seller;
   if (primaryType === "Permit") {
     const token = listed(contract, ctx);
     if (m.owner !== agent) refuse("the owner is not this wallet");
@@ -424,7 +438,11 @@ function typedData(params, ctx) {
     if (m.from !== agent) refuse("the payer is not this wallet");
     soon(m.validBefore);
     const usd = valueUsd(m.value, token.decimals, priceOf(token, ctx));
-    spend = policy.x402 && contract === policy.x402.token && !policy.payees.has(m.to) ? payService(m.to, usd, ctx) : pay(m.to, usd, ctx);
+    if (policy.x402 && contract === policy.x402.token && !policy.payees.has(m.to)) {
+      needSeller(policy, site);
+      spend = payService(m.to, usd, ctx);
+      if (site) seller = { site, wallet: m.to };
+    } else spend = pay(m.to, usd, ctx);
   } else {
     if (contract !== policy.permit2) refuse("this is not the Permit2 contract");
     soon(m.sigDeadline);
@@ -433,7 +451,7 @@ function typedData(params, ctx) {
       allowance(m.spender, listed(d.token, ctx), d.amount, ctx);
     }
   }
-  return { action: "allow", reason: `standard ${primaryType}`, spend, sign: { kind: "typedData", domain, types, primaryType, message: m } };
+  return { action: "allow", reason: `standard ${primaryType}`, spend, seller, sign: { kind: "typedData", domain, types, primaryType, message: m } };
 }
 
 function payService(to, usd, ctx) {

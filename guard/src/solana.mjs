@@ -7,7 +7,7 @@ import {
   createKeyPairFromBytes, getAddressEncoder, getAddressFromPublicKey, getBase58Decoder, getBase58Encoder, getBase64EncodedWireTransaction,
   getBase64Encoder, getCompiledTransactionMessageDecoder, getCompiledTransactionMessageEncoder, getProgramDerivedAddress, getTransactionDecoder, signBytes,
 } from "@solana/kit";
-import { hold, refuse, show, Stop, valueUsd } from "./decide.mjs";
+import { hold, needSeller, refuse, sellerSite, show, Stop, valueUsd } from "./decide.mjs";
 
 const SYSTEM = "11111111111111111111111111111111";
 const TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
@@ -103,12 +103,14 @@ export async function solanaChain({ policy, keyBytes, rpcUrl, dryRun, fetcher = 
   }
 
   function payment(method, params, ctx) {
-    if (params.length !== 1 || typeof params[0] !== "string") refuse("expected one transaction in base64");
+    if (![1, 2].includes(params.length) || typeof params[0] !== "string") refuse("expected one transaction in base64");
+    const site = sellerSite(params[1]);
     const t = open(params[0], { tables: false });
     if (!t.signers.includes(agent)) refuse("this wallet is not asked to sign");
     if (method === "signAndSendTransaction" && t.signers.length !== 1) refuse("others must sign too, so it cannot be sent from here");
     const fee = { units: MAX_UNITS, price: 0n };
     let spend;
+    let seller;
     for (const ix of t.steps) {
       const [d, a] = [ix.data, ix.accounts];
       if (harmless(ix, fee)) continue;
@@ -128,12 +130,15 @@ export async function solanaChain({ policy, keyBytes, rpcUrl, dryRun, fetcher = 
         const usd = valueUsd(u64(d, 1), token.decimals, ctx.prices.get(mint));
         if (to && to.mint === mint && policy.payees.has(to.owner)) spend = within("payments", usd, ctx, "payment");
         // In an x402 payment the service's side pays the network fee. A plain transfer to a stranger is not one.
-        else if (policy.x402?.token === mint && t.payer !== agent) spend = within("x402", usd, ctx, "x402 payment");
-        else refuse("the tokens do not go to a listed payee");
+        else if (policy.x402?.token === mint && t.payer !== agent) {
+          needSeller(policy, site);
+          spend = within("x402", usd, ctx, "x402 payment");
+          if (site) seller = { site, wallet: destination }; // the token account: it is fixed for one wallet and one token
+        } else refuse("the tokens do not go to a listed payee");
       } else refuse("the transaction has a step that is not allowed");
     }
     feeWithin(t, fee, ctx);
-    return { action: "allow", reason: spend ? "payment within the policy" : "no money moves", spend, sign: { tx: t.tx, send: method === "signAndSendTransaction" } };
+    return { action: "allow", reason: spend ? "payment within the policy" : "no money moves", spend, seller, sign: { tx: t.tx, send: method === "signAndSendTransaction" } };
   }
 
   async function swap(params, ctx) {

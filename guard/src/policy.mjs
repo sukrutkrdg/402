@@ -37,7 +37,7 @@ export const slippage = (value) => {
   if (!Number.isInteger(value) || value < 0 || value > 1000) throw new Error("policy.swaps.maxSlippageBps: must be 0 to 1000");
   return BigInt(value);
 };
-const yes = (value, where) => {
+export const yes = (value, where) => {
   if (value !== undefined && typeof value !== "boolean") throw new Error(`${where}: must be true or false`);
   return value === true;
 };
@@ -61,7 +61,7 @@ export function loadPolicy(raw) {
   }
 
   const p = raw.payments && only(raw.payments, ["maxUsd", "dailyUsd"], "policy.payments");
-  const x = raw.x402 && only(raw.x402, ["token", "maxUsd", "dailyUsd"], "policy.x402");
+  const x = raw.x402 && only(raw.x402, ["token", "maxUsd", "dailyUsd", "requireSeller"], "policy.x402");
   const a = raw.approvals && only(raw.approvals, ["spenders", "maxUsd"], "policy.approvals");
   const s = raw.swaps && only(raw.swaps, ["router", "lcx", "zeroEx", "lifi", "maxSlippageBps", "maxUsd", "dailyUsd"], "policy.swaps");
   const l = raw.signIn && only(raw.signIn, ["domains", "requireExpiry"], "policy.signIn");
@@ -87,7 +87,7 @@ export function loadPolicy(raw) {
     nativePrice: price(raw, "policy", "nativeUsd", "nativeFeed"),
     payees: new Set((raw.payees ?? []).map((v, i) => lower(v, `policy.payees[${i}]`))),
     payments: p ? { maxUsd: usd(p.maxUsd, "policy.payments.maxUsd"), dailyUsd: usd(p.dailyUsd, "policy.payments.dailyUsd") } : null,
-    x402: x ? { token: lower(x.token, "policy.x402.token"), maxUsd: usd(x.maxUsd, "policy.x402.maxUsd"), dailyUsd: usd(x.dailyUsd, "policy.x402.dailyUsd") } : null,
+    x402: x ? { token: lower(x.token, "policy.x402.token"), maxUsd: usd(x.maxUsd, "policy.x402.maxUsd"), dailyUsd: usd(x.dailyUsd, "policy.x402.dailyUsd"), requireSeller: yes(x.requireSeller, "policy.x402.requireSeller") } : null,
     approvals: a ? { spenders: new Set(a.spenders.map((v, i) => lower(v, `policy.approvals.spenders[${i}]`))), maxUsd: usd(a.maxUsd, "policy.approvals.maxUsd") } : null,
     swaps: s
       ? { router: s.router === undefined ? null : lower(s.router, "policy.swaps.router"), lcx: yes(s.lcx, "policy.swaps.lcx"), zeroEx: yes(s.zeroEx, "policy.swaps.zeroEx"), lifi: yes(s.lifi, "policy.swaps.lifi"), slippageBps: slippage(s.maxSlippageBps), maxUsd: usd(s.maxUsd, "policy.swaps.maxUsd"), dailyUsd: usd(s.dailyUsd, "policy.swaps.dailyUsd") }
