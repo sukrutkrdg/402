@@ -26,6 +26,10 @@
       "schedule": "0 5 * * *"
     },
     {
+      "path": "/api/cron/verdict-sample",
+      "schedule": "0 2 * * *"
+    },
+    {
       "path": "/api/cron/verdict-outcomes",
       "schedule": "30 4 * * *"
     }
