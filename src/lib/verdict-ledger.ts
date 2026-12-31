@@ -42,8 +42,8 @@ export interface VerdictEntry {
   address: string;
   verdict: string;
   confidence?: string;
-  /** Origin of the verdict: paid agent check vs autonomous Base Token Scout. */
-  source?: "paid" | "scout";
+  /** Origin of the verdict: a paid check, our daily sample (verdict-sample.ts) or the token scout. */
+  source?: "paid" | "scout" | "sample";
   symbol?: string | null;
   reason?: string | null;
   /** Deepest pair at verdict time; null = no pair found. */
@@ -226,7 +226,7 @@ export interface CaughtRug {
   chain: string;
   address: string;
   symbol: string | null;
-  source: "paid" | "scout";
+  source: "paid" | "scout" | "sample";
   verdictAt: string;
   reason: string | null;
   t0PriceUsd: number;
@@ -246,6 +246,7 @@ export interface LedgerSummary {
   tokens: number;
   paidTokens?: number;
   scoutTokens?: number;
+  sampleTokens?: number;
   classes: ClassStats[];
   caughtRugs?: CaughtRug[];
 }
@@ -315,7 +316,7 @@ export function summarize(entries: VerdictEntry[], outcomes: Map<string, Outcome
         chain: e.chain,
         address: e.address,
         symbol: e.symbol ?? null,
-        source: e.source === "scout" ? "scout" : "paid",
+        source: e.source ?? "paid",
         verdictAt: e.at,
         reason: e.reason ?? null,
         t0PriceUsd: e.t0.priceUsd,
@@ -338,14 +339,16 @@ export function summarize(entries: VerdictEntry[], outcomes: Map<string, Outcome
   caughtRugs.sort((a, b) => b.verdictAt.localeCompare(a.verdictAt));
 
   const scoutCount = tokens.filter((t) => t.source === "scout").length;
+  const sampleCount = tokens.filter((t) => t.source === "sample").length;
   const order = ["AVOID", "CAUTION", "SAFE", "UNKNOWN"];
   return {
     updatedAt: now.toISOString(),
     since: tokens[0]?.at ?? null,
     entries: entries.length,
     tokens: tokens.length,
-    paidTokens: tokens.length - scoutCount,
+    paidTokens: tokens.length - scoutCount - sampleCount,
     scoutTokens: scoutCount,
+    sampleTokens: sampleCount,
     classes: [...classes.values()].sort((a, b) => order.indexOf(a.verdict) - order.indexOf(b.verdict)),
     caughtRugs: caughtRugs.slice(0, 15),
   };

@@ -4,6 +4,7 @@ import { PageHero } from "@/components/ui/PageHero";
 import { pageMetadata } from "@/lib/page-metadata";
 import { readSummary, HORIZONS } from "@/lib/verdict-ledger";
 import { snapshot } from "@/lib/snapshot";
+import { SAMPLE_MIN_LIQUIDITY_USD, SAMPLE_PER_FEED } from "@/lib/verdict-sample";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
     path: "/accuracy",
     title: "Verdict track record — x402 Bazaar",
     description:
-      "Did our token verdicts turn out right? Paid SAFE / CAUTION / AVOID verdicts are measured again 1, 7 and 30 days later, in public.",
+      "Did our token verdicts turn out right? SAFE / CAUTION / AVOID verdicts are measured again 1, 7 and 30 days later, in public.",
   }),
 };
 
@@ -36,12 +37,12 @@ export default async function AccuracyPage() {
         icon={Target}
         eyebrow="Track record"
         title="Did our verdicts turn out right?"
-        description="Paid token verdicts, measured again 1, 7 and 30 days later."
+        description="Our token verdicts, measured again 1, 7 and 30 days later."
       />
       <div className="legal-body">
         <p>
-          A paid token verdict is recorded together with the token&apos;s price and liquidity at that moment. Calls from
-          our own wallets are left out. A daily job measures the same token 1, 7 and 30 days later. A token counts as{" "}
+          Two kinds of verdict are recorded, each with the token&apos;s price and liquidity at that moment: the ones
+          agents paid for, and a small daily sample of our own. A daily job measures the same token 1, 7 and 30 days later. A token counts as{" "}
           <strong>collapsed</strong> when its price fell at least 80%, its liquidity fell at least 90%, or no trading
           pair is left.
         </p>
@@ -57,6 +58,7 @@ export default async function AccuracyPage() {
               {s.tokens} unique tokens ({s.entries} total snapshots
               {typeof s.scoutTokens === "number" && s.scoutTokens > 0 ? `, including ${s.scoutTokens} live Base launch captures` : ""}) since{" "}
               {s.since ? new Date(s.since).toUTCString().slice(5, 16) : "—"}. Updated {new Date(s.updatedAt).toUTCString()}.
+              {" "}{s.paidTokens ?? s.tokens} from paid calls, {s.sampleTokens ?? 0} from our daily sample.
               {" "}Machine-readable JSON: <a className="page-link" href="/api/accuracy">/api/accuracy</a>.
             </p>
             {s.tokens < SMALL_SAMPLE && (
@@ -161,6 +163,12 @@ export default async function AccuracyPage() {
         <H>How it is counted</H>
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>Each token counts once, with the first verdict we recorded for it (never retroactively edited).</li>
+          <li>
+            Our daily sample follows a fixed rule: up to {SAMPLE_PER_FEED} new and {SAMPLE_PER_FEED} trending Base tokens, in
+            the order GeckoTerminal lists them, with at least ${SAMPLE_MIN_LIQUIDITY_USD.toLocaleString("en-US")} of
+            liquidity and not recorded before. They get the same check customers buy, and every answer except UNKNOWN is
+            recorded, right or wrong.
+          </li>
           <li>Price and liquidity come from the token&apos;s deepest trading pair on DexScreener.</li>
           <li>Tokens with no trading pair at verdict time cannot be measured and are left out of the percentages.</li>
           {s?.scoutTokens ? (
