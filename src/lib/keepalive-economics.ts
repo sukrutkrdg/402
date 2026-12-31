@@ -249,6 +249,6 @@ export async function keepaliveEconomics(): Promise<KeepaliveEconomics | null> {
     verdict:
       days < 14
         ? `Too early to read: ${days.toFixed(0)} day(s) of data. The catalogue only began publishing runnable examples on 2026-09-14, so anything shorter than a couple of weeks is measuring the fix, not the market.`
-        : `Outside demand is $${externalUsd.toFixed(2)} over ${days.toFixed(0)} days. The keepalive USDC alongside it is circular — our own wallets, no facilitator cut, gas paid by the facilitator — so it is not a cost to weigh this against. The real cost of staying indexed is the upstream each refresh consumes: Anthropic on 11 services, Exa/Tavily on 5, nothing on the other 145.`,
+        : `Outside demand is $${externalUsd.toFixed(2)} over ${days.toFixed(0)} days. The keepalive USDC alongside it is circular — our own wallets, no facilitator cut, gas paid by the facilitator — so it is not a cost to weigh this against. The real cost of staying indexed is what each refresh uses upstream: Anthropic for the AI services, Exa and Tavily for search, close to nothing for the rest.`,
   };
 }
