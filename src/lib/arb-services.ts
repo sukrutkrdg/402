@@ -10,6 +10,7 @@ import { signedCardUrl } from "./verdict-card";
 import { createPublicClient, erc20Abi, getAddress, http } from "viem";
 import { getSiteUrl } from "./config";
 import { evmTokenSecurity, type ArbSecurity } from "./arbitrum/token-security";
+import { establishedOnChain } from "./established";
 import { bankrLaunch, top10Excluding, type BankrLaunch } from "./bankr-launch";
 
 /** The chain a token-safety read runs on: GoPlus chain id, response key, display name. */
@@ -38,6 +39,8 @@ function addressOf(params: Record<string, string>, chain: EvmTokenChain = ARBITR
 const now = () => new Date().toISOString();
 const unverified = (address: string, extra: Record<string, unknown>, chain: EvmTokenChain = ARBITRUM) =>
   ({ address, chain: chain.key, ...extra, receipt: { refundable: true }, checkedAt: now() });
+
+const LP_LINE = /% of LP is locked — rug setup$/;
 
 /** Build the AVOID / CAUTION / positives lists from a GoPlus Arbitrum security read. */
 function assess(s: ArbSecurity) {
@@ -152,6 +155,7 @@ export async function evmTokenVerdict(chain: EvmTokenChain, params: Record<strin
   if (fake) avoid.unshift(fake);
   const bankr = await bankrLaunch(chain.goplusId, address);
   const launchNotes = bankr ? applyBankrLaunch(bankr, s, caution, positives) : null;
+  const context = await settleLpWarning(chain, address, s, avoid, caution);
   const verdict: Verdict = avoid.length ? "AVOID" : caution.length ? "CAUTION" : "SAFE";
   const reasons = (avoid.length ? avoid : caution.length ? caution : positives).slice(0, 4);
   // No sell simulation (GoPlus left the taxes blank) is not a clean sell read.
@@ -183,6 +187,7 @@ export async function evmTokenVerdict(chain: EvmTokenChain, params: Record<strin
       top10Pct: s.top10Pct,
       holderCount: s.holderCount,
       positives,
+      ...(context ? { context } : {}),
       ...(launchNotes ? { launchpad: launchNotes } : {}),
     },
     card,
@@ -190,6 +195,20 @@ export async function evmTokenVerdict(chain: EvmTokenChain, params: Record<strin
     receipt: { confidence: { band: confidence }, refundable: false },
     checkedAt: now(),
   };
+}
+
+/**
+ * Unlocked liquidity is a rug signal on a launch, not on a token with many holders and deep pools.
+ * Takes that one line out of the cautions for such a token, and returns the note that replaces it.
+ */
+async function settleLpWarning(chain: EvmTokenChain, address: string, s: ArbSecurity, avoid: string[], caution: string[]): Promise<string | null> {
+  const at = caution.findIndex((c) => LP_LINE.test(c));
+  if (at < 0) return null;
+  const disqualified = [...(avoid.length ? ["terminal flag"] : []), ...(s.hiddenOwner ? ["hidden owner"] : []), ...(s.canTakeBackOwnership ? ["reclaimable ownership"] : [])];
+  const e = await establishedOnChain(chain.goplusId, chain.name, address, s.holderCount, disqualified);
+  if (!e.established) return null;
+  caution.splice(at, 1);
+  return `${s.lpLockedPct!.toFixed(0)}% of LP is locked, which is normal for a token like this (${e.basis})`;
 }
 
 /**

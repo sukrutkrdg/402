@@ -46,7 +46,7 @@ interface Pair {
 }
 
 /** Pure rule, exported for tests. */
-export function judgeEstablished(holders: number | null, liquidityUsd: number | null, disqualified: string[] = []): EstablishedContext {
+export function judgeEstablished(holders: number | null, liquidityUsd: number | null, disqualified: string[] = [], chainName = "Base"): EstablishedContext {
   if (disqualified.length > 0) {
     return { established: false, holders, liquidityUsd, basis: `not applied: ${disqualified.join(", ")}` };
   }
@@ -65,8 +65,8 @@ export function judgeEstablished(holders: number | null, liquidityUsd: number | 
     holders,
     liquidityUsd,
     basis: ok
-      ? `established: ${fmt(holders)} holders and $${fmt(liquidityUsd)} of Base DEX liquidity (thresholds ${fmt(ESTABLISHED_HOLDERS)} and $${fmt(ESTABLISHED_LIQUIDITY_USD)})`
-      : `not established: ${fmt(holders)} holders, $${fmt(liquidityUsd)} Base DEX liquidity (needs ${fmt(ESTABLISHED_HOLDERS)} and $${fmt(ESTABLISHED_LIQUIDITY_USD)})`,
+      ? `established: ${fmt(holders)} holders and $${fmt(liquidityUsd)} of ${chainName} DEX liquidity (thresholds ${fmt(ESTABLISHED_HOLDERS)} and $${fmt(ESTABLISHED_LIQUIDITY_USD)})`
+      : `not established: ${fmt(holders)} holders, $${fmt(liquidityUsd)} ${chainName} DEX liquidity (needs ${fmt(ESTABLISHED_HOLDERS)} and $${fmt(ESTABLISHED_LIQUIDITY_USD)})`,
   };
 }
 
@@ -102,4 +102,33 @@ export async function establishedContext(
     liq = null;
   }
   return judgeEstablished(holders, liq);
+}
+
+/** GoPlus chain id to DexScreener's name for the same chain. */
+const DEX_CHAIN: Record<string, string> = {
+  "1": "ethereum", "10": "optimism", "56": "bsc", "130": "unichain", "137": "polygon", "146": "sonic", "480": "worldchain",
+  "4663": "robinhood", "42161": "arbitrum", "43114": "avalanche", "59144": "linea", "80094": "berachain", "534352": "scroll",
+};
+
+/**
+ * The same rule for the other EVM chains. Their verdicts use it for one line only: unlocked
+ * liquidity, which is a rug signal on a launch and normal on a token like ARB.
+ */
+export async function establishedOnChain(chainId: string, chainName: string, address: string, holders: number | null, disqualified: string[] = []): Promise<EstablishedContext> {
+  const slug = DEX_CHAIN[chainId];
+  if (disqualified.length > 0 || !slug || holders === null || holders < ESTABLISHED_HOLDERS) return judgeEstablished(holders, null, disqualified, chainName);
+  const a = address.toLowerCase();
+  let liquidity: number | null = null;
+  try {
+    const r = await fetch(`https://api.dexscreener.com/token-pairs/v1/${slug}/${a}`, { signal: AbortSignal.timeout(5000) });
+    const pairs = r.ok ? ((await r.json()) as (Pair & { chainId?: string })[]) : null;
+    if (Array.isArray(pairs)) {
+      liquidity = pairs
+        .filter((p) => p.chainId === slug && (p.baseToken?.address?.toLowerCase() === a || p.quoteToken?.address?.toLowerCase() === a))
+        .reduce((t, p) => t + (Number(p.liquidity?.usd) || 0), 0);
+    }
+  } catch {
+    // No answer: not established, so the warning stays.
+  }
+  return judgeEstablished(holders, liquidity, [], chainName);
 }

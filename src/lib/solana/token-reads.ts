@@ -94,6 +94,20 @@ export async function jupiterSell(mint: string, decimals: number): Promise<{ sel
   }
 }
 
+/** Holders, pool liquidity and Jupiter's own verified mark for a mint. Secondary: null on any failure. */
+export async function jupiterToken(mint: string): Promise<{ holders: number | null; liquidityUsd: number | null; verified: boolean } | null> {
+  try {
+    const res = await fetch(`https://lite-api.jup.ag/tokens/v2/search?query=${mint}`, { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return null;
+    const t = ((await res.json()) as { id?: string; holderCount?: number; liquidity?: number; isVerified?: boolean }[]).find((x) => x.id === mint);
+    if (!t) return null;
+    const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+    return { holders: n(t.holderCount), liquidityUsd: n(t.liquidity), verified: t.isVerified === true };
+  } catch {
+    return null;
+  }
+}
+
 export interface TopHolders {
   /** % of supply held by the 10 largest token accounts (includes pools/CEX — a raw concentration signal). */
   top10Pct: number | null;

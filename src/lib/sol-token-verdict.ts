@@ -14,7 +14,8 @@
 import "server-only";
 import { signedCardUrl } from "./verdict-card";
 import { getSiteUrl } from "./config";
-import { readSplMint, rugcheckSummary, jupiterSell, jupiterShield, type SplMint } from "./solana/token-reads";
+import { judgeEstablished } from "./established";
+import { readSplMint, rugcheckSummary, jupiterSell, jupiterShield, jupiterToken, type SplMint } from "./solana/token-reads";
 
 type Verdict = "SAFE" | "CAUTION" | "AVOID" | "UNKNOWN";
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -84,9 +85,16 @@ export async function solTokenVerdict(params: Record<string, string>) {
   else positives.push("Mint authority renounced");
 
   // RugCheck aggregate.
+  let context: string | null = null;
   if (rug) {
-    if (typeof rug.lpLockedPct === "number" && rug.lpLockedPct < 50)
-      caution.push(`Only ${rug.lpLockedPct.toFixed(0)}% of LP is locked/burned — rug setup`);
+    if (typeof rug.lpLockedPct === "number" && rug.lpLockedPct < 50) {
+      // A rug signal on a launch, normal on a token like USDC or JUP. Holders are cheap to fake
+      // on Solana, so Jupiter must also have verified the token.
+      const t = avoid.length || !sell?.sellable ? null : await jupiterToken(mint);
+      const e = t?.verified ? judgeEstablished(t.holders, t.liquidityUsd, [], "Solana") : null;
+      if (e?.established) context = `${rug.lpLockedPct.toFixed(0)}% of LP is locked or burned, which is normal for a token like this (${e.basis})`;
+      else caution.push(`Only ${rug.lpLockedPct.toFixed(0)}% of LP is locked/burned — rug setup`);
+    }
     for (const r of rug.risks) {
       if (r.level === "danger") avoid.push(`[rugcheck] ${r.name}`);
       else if (r.name && !/mutable metadata/i.test(r.name)) caution.push(`[rugcheck] ${r.name}`);
@@ -141,6 +149,7 @@ export async function solTokenVerdict(params: Record<string, string>) {
       rugcheckScore: rug?.scoreNormalised ?? null,
       shieldWarnings: shield ?? null,
       positives,
+      ...(context ? { context } : {}),
     },
     card,
     cardUrl,
