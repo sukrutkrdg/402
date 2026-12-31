@@ -18,6 +18,7 @@ import { swapOn, type SwapChain } from "./base-swap";
 import { safeSwapOn, type SafeSwapChain } from "./safe-swap";
 import { evmTokenVerdict, evmSellability, evmTokenRisk, type EvmTokenChain } from "./arb-services";
 import { evmTokenSecurity } from "./arbitrum/token-security";
+import { swapVerdict } from "./onchain-sell-check";
 import { arbOwnerView } from "./arb-swap";
 import { EVM_CHAINS, type EvmChainDef } from "./evm-chains";
 
@@ -62,10 +63,11 @@ export function safeChainOf(def: EvmChainDef): SafeSwapChain {
     swap: (p) => swapOn(chain, p),
     usdStables: new Set(def.usdStables),
     verdictOf: async (address) => {
-      const [v, s] = await Promise.all([
+      const [raw, s] = await Promise.all([
         evmTokenVerdict(tokenChain, { address }) as Promise<{ verdict: "SAFE" | "CAUTION" | "AVOID" | "UNKNOWN"; confidence: string; reasons: string[]; recommendedMaxSizeUsd: number | null }>,
         evmTokenSecurity(def.goplusId, address),
       ]);
+      const v = swapVerdict(raw);
       return { verdict: v.verdict, confidence: v.confidence, reasons: v.reasons, recommendedMaxSizeUsd: v.recommendedMaxSizeUsd, ownerView: arbOwnerView(s), source: `${def.prefix}-token-verdict` };
     },
   };

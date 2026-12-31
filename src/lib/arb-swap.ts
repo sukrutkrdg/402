@@ -21,6 +21,7 @@ import { arbitrum } from "viem/chains";
 import { swapOn, type SwapChain } from "./base-swap";
 import { safeSwapOn, type OwnerView, type SafeSwapChain } from "./safe-swap";
 import { arbTokenVerdict } from "./arb-services";
+import { swapVerdict } from "./onchain-sell-check";
 import { arbTokenSecurity, type ArbSecurity } from "./arbitrum/token-security";
 
 const NATIVE = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE";
@@ -113,10 +114,11 @@ export const ARB_SAFE: SafeSwapChain = {
   swap: (p) => arbSwap(p),
   usdStables: new Set(["USDC", "USDC.E", "USDT", "DAI"]),
   verdictOf: async (address) => {
-    const [v, s] = await Promise.all([
+    const [raw, s] = await Promise.all([
       arbTokenVerdict({ address }) as Promise<{ verdict: "SAFE" | "CAUTION" | "AVOID" | "UNKNOWN"; confidence: string; reasons: string[]; recommendedMaxSizeUsd: number | null }>,
       arbTokenSecurity(address),
     ]);
+    const v = swapVerdict(raw);
     return { verdict: v.verdict, confidence: v.confidence, reasons: v.reasons, recommendedMaxSizeUsd: v.recommendedMaxSizeUsd, ownerView: arbOwnerView(s), source: "arb-token-verdict" };
   },
 };

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 
 const sec = vi.hoisted(() => ({ v: {} as Record<string, unknown> }));
-vi.mock("@/lib/arbitrum/token-security", () => ({ evmTokenSecurity: async () => sec.v, arbTokenSecurity: async () => sec.v }));
+vi.mock("@/lib/arbitrum/token-security", () => ({ evmTokenSecurity: async () => sec.v, untestedSecurity: () => null, arbTokenSecurity: async () => sec.v }));
 vi.mock("@/lib/bankr-launch", () => ({ bankrLaunch: async () => null, top10Excluding: () => null }));
 
 import { arbTokenVerdict } from "@/lib/arb-services";
