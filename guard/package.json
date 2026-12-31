@@ -1,6 +1,6 @@
 {
   "name": "402-guard",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Holds your AI agent's wallet key on your own computer and signs only what your policy allows. 14 EVM chains, X Layer and Solana.",
   "type": "module",
   "license": "MIT",

@@ -1,5 +1,5 @@
 /** The owner's policy for a Solana wallet. Same rules and names as on other chains. */
-import { only, price, slippage, usd } from "./policy.mjs";
+import { only, price, slippage, usd, yes } from "./policy.mjs";
 
 const base58 = (value, where) => {
   if (typeof value !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)) throw new Error(`${where}: not a Solana address`);
@@ -19,7 +19,7 @@ export function loadSolanaPolicy(raw) {
   }
   const limits = (o, where) => ({ maxUsd: usd(o.maxUsd, `${where}.maxUsd`), dailyUsd: usd(o.dailyUsd, `${where}.dailyUsd`) });
   const p = raw.payments && only(raw.payments, ["maxUsd", "dailyUsd"], "policy.payments");
-  const x = raw.x402 && only(raw.x402, ["token", "maxUsd", "dailyUsd"], "policy.x402");
+  const x = raw.x402 && only(raw.x402, ["token", "maxUsd", "dailyUsd", "requireSeller"], "policy.x402");
   const s = raw.swaps && only(raw.swaps, ["maxSlippageBps", "maxUsd", "dailyUsd"], "policy.swaps");
   const c = raw.tokenCheck && only(raw.tokenCheck, ["url"], "policy.tokenCheck");
   if (raw.payees?.length && !p) throw new Error("policy.payments: needed when payees are listed");
@@ -33,7 +33,7 @@ export function loadSolanaPolicy(raw) {
     nativePrice: price(raw, "policy", "nativeUsd", "nativeFeed"),
     payees: new Set((raw.payees ?? []).map((v, i) => base58(v, `policy.payees[${i}]`))),
     payments: p ? limits(p, "policy.payments") : null,
-    x402: x ? { token: x.token, ...limits(x, "policy.x402") } : null,
+    x402: x ? { token: x.token, ...limits(x, "policy.x402"), requireSeller: yes(x.requireSeller, "policy.x402.requireSeller") } : null,
     swaps: s ? { slippageBps: slippage(s.maxSlippageBps), ...limits(s, "policy.swaps") } : null,
     maxGasUsd: usd(raw.maxFeeUsd ?? 1, "policy.maxFeeUsd"),
     tokenCheck: c ? { url: c.url } : null,
