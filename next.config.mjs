@@ -65,7 +65,7 @@ const nextConfig = {
         source: "/api/x402/:service*",
         headers: [
           { key: "Access-Control-Allow-Origin", value: "*" },
-          { key: "Access-Control-Expose-Headers", value: "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE, X-CREDIT-BALANCE, X-PAID-VIA, X-REFUNDED" },
+          { key: "Access-Control-Expose-Headers", value: "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE, X-CREDIT-BALANCE, X-PAID-VIA, X-REFUNDED, X-REPLAYED, X-REPLAYED-FROM" },
           { key: "Access-Control-Allow-Headers", value: "PAYMENT-SIGNATURE, X-PAYMENT, X-CREDIT-TOKEN, X-402-FREE, X-X402-FORCE, CONTENT-TYPE, ACCEPT, ACCESS-CONTROL-EXPOSE-HEADERS" },
           { key: "Access-Control-Allow-Methods", value: "GET, POST, OPTIONS" },
           { key: "Access-Control-Max-Age", value: "86400" },

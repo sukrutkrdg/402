@@ -51,6 +51,7 @@ import { recordExternalRevenue, isOwnPayer } from "@/lib/keepalive-economics";
 import { withPaymentTerms } from "@/lib/challenge-terms";
 import { challengeInputFor, paymentPayloadHint } from "@/lib/challenge-input";
 import { payerFromHeaders, networkFromHeaders, paymentReplayId, rawPaymentHeader } from "@/lib/payer";
+import { keepPaidAnswer, replayPaidAnswer, requestFingerprint, REPLAY_SECONDS } from "@/lib/paid-replay";
 import { closePurchase, holdUnconfirmed, purchaseFromHeaders } from "@/lib/unconfirmed-purchase";
 import { getBuyerAddress } from "@/lib/x402-client";
 import { indexFreshKey, INDEX_FRESH_SECONDS, indexSeededKey, INDEX_SEEDED_SECONDS } from "@/lib/index-freshness";
@@ -883,12 +884,16 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
       hasPayment && replayId
         ? `x402:auth:${createHash("sha256").update(replayId).digest("hex").slice(0, 32)}`
         : null;
+    const replayPrint = candidateReplayKey ? requestFingerprint(service.id, req.url, rawPayHeader) : "";
     let replayKey: string | null = null;
     if (candidateReplayKey) {
-      const lock = await kvSetNxResult(candidateReplayKey, 900);
+      const lock = await kvSetNxResult(candidateReplayKey, REPLAY_SECONDS);
       if (lock === "acquired") {
         replayKey = candidateReplayKey;
       } else if (lock === "held") {
+        // Paid, settled, and the answer never arrived: give it again, uncharged.
+        const again = await replayPaidAnswer(candidateReplayKey, service.id, replayPrint);
+        if (again) return again;
         return NextResponse.json({ error: "This payment is already being processed or was already used." }, { status: 409 });
       } else if (service.id === "buy-credits") {
         return NextResponse.json({ error: "Payment storage temporarily unavailable — retry shortly (not charged)." }, { status: 503 });
@@ -921,6 +926,8 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
         try {
           const s = decodePaymentResponseHeader(settleHeader);
           if (s.success && s.transaction) {
+            // First, so nothing in the bookkeeping below can cost a buyer their retry.
+            if (replayKey) await keepPaidAnswer(replayKey, service.id, replayPrint, res, settleHeader);
             await recordSettlement({
               at: new Date().toISOString(),
               service: service.id,
