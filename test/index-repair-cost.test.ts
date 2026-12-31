@@ -150,6 +150,10 @@ describe("the refresh cron spends on whatever is closest to eviction", () => {
     expect(src).toMatch(/Number\.isFinite\(seededAt\) && seen \? seededAt : 0/);
   });
 
+  it("puts a service the index does not have ahead of one whose text changed", () => {
+    expect(src).toMatch(/missingNow\.has\(s\.id\) \? -2 : changed \? -1 : age/);
+  });
+
   it("dates the timestamp on a successful settlement", () => {
     expect(src).toMatch(/kvSet\(indexSeededKey\(s\.id\), String\(Date\.now\(\)\), INDEX_SEEDED_SECONDS\)/);
   });

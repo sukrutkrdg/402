@@ -244,8 +244,11 @@ Wallet: ${funds.address}`);
     }
     const seen = freshness[i * 3 + 1];
     const seededAt = Number(seen);
-    // A changed listing goes first: it is the one whose index entry is wrong now.
-    staleSet.push({ s, seededAt: changed ? -1 : Number.isFinite(seededAt) && seen ? seededAt : 0 });
+    // Absent from the index goes first: nobody can find it at all. A changed
+    // listing is next: its entry is out of date, but it is there. On 2026-12-31
+    // 35 reworded listings would have kept three absent services waiting days.
+    const age = Number.isFinite(seededAt) && seen ? seededAt : 0;
+    staleSet.push({ s, seededAt: missingNow.has(s.id) ? -2 : changed ? -1 : age });
   }
   staleSet.sort((a, b) => a.seededAt - b.seededAt);
 
