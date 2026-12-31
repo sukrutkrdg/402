@@ -288,12 +288,12 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
     },
   {
       id: "geocode",
-      // Hidden: the source (Nominatim) does not allow reselling of geocoding results.
-      hidden: true,
+      // Sold only with Geoapify, which allows it (business-geo.ts). The fallback, Nominatim, does not.
+      hidden: !process.env.GEOAPIFY_API_KEY?.trim(),
       name: "Geocode",
       tagline: "Address ↔ coordinates via OpenStreetMap",
       description:
-        "Forward geocode an address (q=) or reverse geocode lat=+lon= using OpenStreetMap Nominatim. Returns up to 5 hits with display name and address parts. Community map data — not a postal authority.",
+        "Geocode an address or place to coordinates (q=), or reverse geocode lat=+lon= to an address, worldwide. Returns up to 5 hits with display name and address parts. Powered by Geoapify, © OpenStreetMap contributors. Not a postal authority.",
       price: "$0.01",
       icon: "📍",
       category: "Business",

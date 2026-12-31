@@ -53,6 +53,7 @@ const SERVICE_TAGS: Record<string, string[]> = {
   "multi-chain-gas": ["gas-price", "gas-compare", "multichain", "gas-fee", "l2"],
   "contract-abi": ["contract-abi", "contract-verification", "verified-source", "abi", "solidity"],
   "whale-flow": ["whale-alerts", "whale-tracking", "large-transfers", "smart-money", "sell-pressure"],
+  "geocode": ["geocoding", "reverse-geocoding", "address", "coordinates", "maps"],
   "weather": ["weather", "weather-forecast", "temperature", "rain", "climate"],
   "prompt-injection-check": ["prompt-injection", "ai-safety", "jailbreak", "content-safety", "agent-security"],
   "url-risk": ["url-safety", "phishing-check", "phishing-url", "malicious-link", "scam-link"],

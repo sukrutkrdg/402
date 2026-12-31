@@ -15,6 +15,8 @@ const INDEXER_CUT_BYTES = 256 * 1024;
 
 describe("the x402 manifest stays readable by indexers", () => {
   it("is under the size budget, valid JSON and open to any origin", async () => {
+    // As in production, where the key puts geocode on the list.
+    vi.stubEnv("GEOAPIFY_API_KEY", "k-test");
     const { GET } = await import("@/app/api/catalog/route");
     const res = GET();
     const body = await res.text();
@@ -23,6 +25,7 @@ describe("the x402 manifest stays readable by indexers", () => {
     expect(MANIFEST_BUDGET_BYTES).toBeLessThan(INDEXER_CUT_BYTES);
     const j = JSON.parse(body) as { resources: unknown[]; services: unknown[]; parameterLocation?: string };
     expect(j.resources.length).toBe(j.services.length);
+    expect(body).toContain("/api/x402/geocode");
     expect(j.parameterLocation).toBe("query");
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
   }, 60_000);
