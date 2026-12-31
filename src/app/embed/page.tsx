@@ -61,6 +61,7 @@ export default function EmbedPage() {
           <li><strong className="text-[color:var(--text)]">LangChain</strong> — <code className="codechip">pip install langchain-x402bazaar</code></li>
           <li><strong className="text-[color:var(--text)]">CrewAI</strong> — <code className="codechip">pip install crewai-x402bazaar</code></li>
           <li><strong className="text-[color:var(--text)]">ElizaOS</strong> — <code className="codechip">npm i plugin-x402-bazaar</code></li>
+          <li><strong className="text-[color:var(--text)]">MetaMask Agent Wallet</strong> — <code className="codechip">mm plugins install mm-plugin-x402-bazaar</code> (beta, verdict only)</li>
           <li><strong className="text-[color:var(--text)]">MCP</strong> — <code className="codechip">npx x402-bazaar-mcp</code></li>
         </ul>
       </section>

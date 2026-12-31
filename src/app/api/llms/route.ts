@@ -51,6 +51,7 @@ export function GET() {
     "",
     "## Discovery",
     "- Agent frameworks: Coinbase AgentKit — `npm i x402-bazaar-agentkit` (x402BazaarActionProvider); LangChain — `pip install langchain-x402bazaar`; CrewAI — `pip install crewai-x402bazaar`; ElizaOS — `npm i @sukrutkrdg/plugin-x402-bazaar` (x402BazaarPlugin). All: pre-trade token verdict, swap on Base, cross-chain swap.",
+    "- MetaMask Agent Wallet (`mm` command line): `mm config set experimentalPlugins true`, then `mm plugins install mm-plugin-x402-bazaar`, then `mm bazaar check --chain <chain id or solana> --token <address>`. SAFE / CAUTION / AVOID before you buy; exit code 0 only for SAFE. No wallet permission, never signs or pays. An independent plugin, not made by MetaMask; their plugin system is in beta.",
     `- Demand: ${site}/api/leaderboard — services ranked by paid calls from outside payers (our own purchases excluded; counts only).`,
     `- Reliability: ${site}/api/status — per-endpoint success rate and latency over the last 7 days, measured on real calls.`,
     `- Radar (free, JSON): ${site}/api/radar — cross-DEX price spreads for a fixed watchlist of liquid Base tokens (same logic as dex-spread, cached 60s; unreadable tokens are marked no_data, not 0) plus price/liquidity alerts that actually fired and the latest token-scout scans. Live SSE feed of recorded paid calls, alert firings and scans: ${site}/api/events/live (closes after 55s; reconnect with Last-Event-ID).`,
