@@ -40,6 +40,7 @@ export interface EstablishedContext {
 }
 
 interface Pair {
+  pairAddress?: string;
   baseToken?: { address?: string };
   quoteToken?: { address?: string };
   liquidity?: { usd?: number };
@@ -110,25 +111,29 @@ const DEX_CHAIN: Record<string, string> = {
   "4663": "robinhood", "42161": "arbitrum", "43114": "avalanche", "59144": "linea", "80094": "berachain", "534352": "scroll",
 };
 
+/** The token's own pools on a chain (GoPlus chain id), or null when DexScreener did not answer or the chain is unknown. */
+export async function dexPairsOn(chainId: string, address: string): Promise<Pair[] | null> {
+  const slug = DEX_CHAIN[chainId];
+  if (!slug) return null;
+  const a = address.toLowerCase();
+  try {
+    const r = await fetch(`https://api.dexscreener.com/token-pairs/v1/${slug}/${a}`, { signal: AbortSignal.timeout(5000) });
+    const pairs = r.ok ? ((await r.json()) as (Pair & { chainId?: string })[]) : null;
+    if (!Array.isArray(pairs)) return null;
+    return pairs.filter((p) => p.chainId === slug && (p.baseToken?.address?.toLowerCase() === a || p.quoteToken?.address?.toLowerCase() === a));
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The same rule for the other EVM chains. Their verdicts use it for one line only: unlocked
  * liquidity, which is a rug signal on a launch and normal on a token like ARB.
  */
 export async function establishedOnChain(chainId: string, chainName: string, address: string, holders: number | null, disqualified: string[] = []): Promise<EstablishedContext> {
-  const slug = DEX_CHAIN[chainId];
-  if (disqualified.length > 0 || !slug || holders === null || holders < ESTABLISHED_HOLDERS) return judgeEstablished(holders, null, disqualified, chainName);
-  const a = address.toLowerCase();
-  let liquidity: number | null = null;
-  try {
-    const r = await fetch(`https://api.dexscreener.com/token-pairs/v1/${slug}/${a}`, { signal: AbortSignal.timeout(5000) });
-    const pairs = r.ok ? ((await r.json()) as (Pair & { chainId?: string })[]) : null;
-    if (Array.isArray(pairs)) {
-      liquidity = pairs
-        .filter((p) => p.chainId === slug && (p.baseToken?.address?.toLowerCase() === a || p.quoteToken?.address?.toLowerCase() === a))
-        .reduce((t, p) => t + (Number(p.liquidity?.usd) || 0), 0);
-    }
-  } catch {
-    // No answer: not established, so the warning stays.
-  }
+  if (disqualified.length > 0 || holders === null || holders < ESTABLISHED_HOLDERS) return judgeEstablished(holders, null, disqualified, chainName);
+  // No answer: not established, so the warning stays.
+  const pairs = await dexPairsOn(chainId, address);
+  const liquidity = pairs && pairs.reduce((t, p) => t + (Number(p.liquidity?.usd) || 0), 0);
   return judgeEstablished(holders, liquidity, [], chainName);
 }

@@ -56,6 +56,16 @@ export type EvmSecurity = ArbSecurity;
 /** GoPlus token_security on Arbitrum. Secondary — null on any failure (not fatal). */
 const inflight = new Map<string, Promise<ArbSecurity | null>>();
 
+/** Rows GoPlus returned without a honeypot result, kept briefly for the second source (onchain-sell-check.ts). */
+const untested = new Map<string, { at: number; row: EvmSecurity }>();
+const UNTESTED_MS = 60_000;
+
+/** What GoPlus does know about a token it could not test. Reads the last evmTokenSecurity call, never asks again. */
+export function untestedSecurity(chainId: string, addr: string): EvmSecurity | null {
+  const hit = untested.get(`${chainId}:${addr.toLowerCase()}`);
+  return hit && Date.now() - hit.at < UNTESTED_MS ? hit.row : null;
+}
+
 export async function arbTokenSecurity(addr: string): Promise<ArbSecurity | null> {
   return evmTokenSecurity(ARBITRUM_CHAIN_ID, addr);
 }
@@ -80,7 +90,7 @@ async function fetchArbTokenSecurity(addr: string, chainId: string = ARBITRUM_CH
     if (!j || (j.code !== 1 && j.code !== 2)) return null;
     // GoPlus keys the result by the lowercased address.
     const s = j.result?.[addr.toLowerCase()] ?? Object.values(j.result ?? {})[0];
-    if (!s || s.is_honeypot === undefined) return null;
+    if (!s) return null;
 
     const lp = Array.isArray(s.lp_holders) ? (s.lp_holders as Array<{ is_locked?: number; percent?: string }>) : [];
     const lpLocked = lp.filter((h) => h.is_locked === 1).reduce((n, h) => n + (Number(h.percent) || 0), 0) * 100;
@@ -88,7 +98,7 @@ async function fetchArbTokenSecurity(addr: string, chainId: string = ARBITRUM_CH
     const top10 = holders.slice(0, 10).reduce((n, h) => n + (Number(h.percent) || 0), 0) * 100;
     const owner = typeof s.owner_address === "string" ? s.owner_address.trim() : "";
 
-    return {
+    const row: EvmSecurity = {
       tokenName: typeof s.token_name === "string" ? s.token_name : null,
       tokenSymbol: typeof s.token_symbol === "string" ? s.token_symbol : null,
       isHoneypot: bool(s.is_honeypot),
@@ -113,6 +123,10 @@ async function fetchArbTokenSecurity(addr: string, chainId: string = ARBITRUM_CH
       top10Pct: holders.length ? top10 : null,
       topHolders: holders.slice(0, 10).map((h) => ({ address: String(h.address ?? "").toLowerCase(), percent: (Number(h.percent) || 0) * 100, isContract: h.is_contract === 1 })),
     };
+    if (s.is_honeypot !== undefined) return row;
+    if (untested.size >= 200) untested.clear();
+    untested.set(`${chainId}:${addr.toLowerCase()}`, { at: Date.now(), row });
+    return null;
   } catch {
     return null;
   }

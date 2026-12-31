@@ -9,7 +9,8 @@ import "server-only";
 import { signedCardUrl } from "./verdict-card";
 import { createPublicClient, erc20Abi, getAddress, http } from "viem";
 import { getSiteUrl } from "./config";
-import { evmTokenSecurity, type ArbSecurity } from "./arbitrum/token-security";
+import { evmTokenSecurity, untestedSecurity, type ArbSecurity } from "./arbitrum/token-security";
+import { onchainSellCheck, type SellCheck } from "./onchain-sell-check";
 import { establishedOnChain } from "./established";
 import { bankrLaunch, top10Excluding, type BankrLaunch } from "./bankr-launch";
 
@@ -43,7 +44,7 @@ const unverified = (address: string, extra: Record<string, unknown>, chain: EvmT
 const LP_LINE = /% of LP is locked — rug setup$/;
 
 /** Build the AVOID / CAUTION / positives lists from a GoPlus Arbitrum security read. */
-function assess(s: ArbSecurity) {
+function assess(s: ArbSecurity, sell: SellCheck | null = null) {
   const avoid: string[] = [];
   const caution: string[] = [];
   const positives: string[] = [];
@@ -66,8 +67,13 @@ function assess(s: ArbSecurity) {
   if (s.isProxy) caution.push("Upgradeable proxy — the logic can change after you buy");
   if (s.isOpenSource === false) caution.push("Contract is NOT verified/open-source");
   // A blank field is not a clean read: without these, "sellable, taxes sane" was never observed.
-  if (s.isHoneypot === null) caution.push("GoPlus did not say whether this is a honeypot — sellability is unconfirmed");
-  if (s.sellTaxPct === null) caution.push("Sell tax was not simulated for this token (no indexed pool) — it is unknown, not zero");
+  if (sell) {
+    const lost = sell.taxPct === null ? "the tax could not be measured" : `${sell.taxPct.toFixed(sell.taxPct % 1 ? 1 : 0)}% was lost to tax`;
+    if ((sell.taxPct ?? 0) >= 50) avoid.push(`Sending the token to its pool loses ${sell.taxPct!.toFixed(0)}% — an effective honeypot`);
+    // First, so the four-reason limit never drops it.
+    caution.unshift(`No full honeypot test for this token. Simulated on-chain, ${sell.passed} of ${sell.tested} large holders could send it to its main pool and ${lost}; other holders may be treated differently`);
+  } else if (s.isHoneypot === null) caution.push("GoPlus did not say whether this is a honeypot — sellability is unconfirmed");
+  if (!sell && s.sellTaxPct === null) caution.push("Sell tax was not simulated for this token (no indexed pool) — it is unknown, not zero");
   if (typeof s.lpLockedPct === "number" && s.lpLockedPct < 50) caution.push(`Only ${s.lpLockedPct.toFixed(0)}% of LP is locked — rug setup`);
   if (typeof s.top10Pct === "number" && s.top10Pct >= 50) caution.push(`Top-10 holders own ${s.top10Pct.toFixed(0)}% — concentrated`);
 
@@ -125,7 +131,7 @@ async function onchainNames(goplusId: string, address: string): Promise<{ symbol
 /** token-verdict for any EVM chain GoPlus covers. */
 export async function evmTokenVerdict(chain: EvmTokenChain, params: Record<string, string>) {
   const address = addressOf(params, chain);
-  const s = await evmTokenSecurity(chain.goplusId, address);
+  let s = await evmTokenSecurity(chain.goplusId, address);
   if (!s && STABLE_RULE_RPC[chain.goplusId]) {
     // No GoPlus data, but an impersonation is decided by name and address alone.
     const n = await onchainNames(chain.goplusId, address);
@@ -148,9 +154,15 @@ export async function evmTokenVerdict(chain: EvmTokenChain, params: Record<strin
       };
     }
   }
+  let sell: SellCheck | null = null;
+  if (!s) {
+    const known = untestedSecurity(chain.goplusId, address);
+    sell = known && (await onchainSellCheck(chain.goplusId, address, known).catch(() => null));
+    if (known && sell) s = { ...known, transferPausable: known.transferPausable ?? (sell.pausable || null), isBlacklisted: known.isBlacklisted ?? (sell.blacklist || null) };
+  }
   if (!s) return { ...unverified(address, { verdict: "UNKNOWN", confidence: "low", headline: HEADLINE.UNKNOWN, reasons: ["GoPlus gave no honeypot simulation for this token this call (it often has none for upgradeable proxies) — treat as UNVERIFIED, not safe."], recommendedMaxSizeUsd: null, detail: {} }, chain), card: `${address.slice(0, 6)}…${address.slice(-4)} → UNKNOWN`, cardUrl: signedCardUrl({ v: "UNKNOWN", addr: address }) };
 
-  const { avoid, caution, positives } = assess(s);
+  const { avoid, caution, positives } = assess(s, sell);
   const fake = impersonationFlag(chain.goplusId, address, s.tokenSymbol, s.tokenName);
   if (fake) avoid.unshift(fake);
   const bankr = await bankrLaunch(chain.goplusId, address);
@@ -188,6 +200,7 @@ export async function evmTokenVerdict(chain: EvmTokenChain, params: Record<strin
       holderCount: s.holderCount,
       positives,
       ...(context ? { context } : {}),
+      ...(sell ? { onchainSellCheck: { ...sell, note: "Used because GoPlus had no honeypot result. Owner powers were only partly read." } } : {}),
       ...(launchNotes ? { launchpad: launchNotes } : {}),
     },
     card,
