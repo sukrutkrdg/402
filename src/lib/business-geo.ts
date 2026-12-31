@@ -1,6 +1,10 @@
 /**
  * Address structure + geocoding over OpenStreetMap data: Geoapify when GEOAPIFY_API_KEY is
- * set (commercial use allowed), otherwise the public Nominatim server.
+ * set, otherwise the public Nominatim server.
+ *
+ * Geoapify confirmed by mail on 2026-12-31 that answering our own paying callers is allowed, on the
+ * free plan too (3,000 credits a day, 5 requests a second for the whole account), if the key stays
+ * with us and every answer carries both attributions below.
  */
 
 import "server-only";
@@ -10,6 +14,11 @@ const UA = "x402-bazaar/1.0 (+https://402.com.tr; paid API on behalf of a caller
 const TIMEOUT_MS = 10_000;
 
 const at = () => new Date().toISOString();
+
+const OSM = { text: "© OpenStreetMap contributors", url: "https://www.openstreetmap.org/copyright" };
+const GEOAPIFY = { text: "Powered by Geoapify", url: "https://www.geoapify.com/" };
+/** Must stay in every answer that uses the geocoder. */
+export const geoAttribution = () => (process.env.GEOAPIFY_API_KEY?.trim() ? [GEOAPIFY, OSM] : [OSM]);
 
 /** Cheap structural checks per country — not postal delivery proof. */
 export function addressCheck(params: Record<string, string>) {
@@ -148,9 +157,9 @@ export async function geocode(params: Record<string, string>) {
   if (mode === "reverse") {
     const h = data as Record<string, unknown>;
     if (!h || !h.lat) {
-      return { mode, found: false, result: null, note: "No reverse result", checkedAt: at(), source };
+      return { mode, found: false, result: null, note: "No reverse result", checkedAt: at(), source, attribution: geoAttribution() };
     }
-    return { mode, found: true, result: mapHit(h), note: "Reverse geocode", checkedAt: at(), source };
+    return { mode, found: true, result: mapHit(h), note: "Reverse geocode", checkedAt: at(), source, attribution: geoAttribution() };
   }
 
   const list = Array.isArray(data) ? data : [];
@@ -162,5 +171,6 @@ export async function geocode(params: Record<string, string>) {
     note: "Forward geocode — community data, not a postal authority",
     checkedAt: at(),
     source,
+    attribution: geoAttribution(),
   };
 }

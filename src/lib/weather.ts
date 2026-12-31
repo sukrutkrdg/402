@@ -9,7 +9,7 @@
  */
 
 import "server-only";
-import { geocode } from "./business-geo";
+import { geoAttribution, geocode } from "./business-geo";
 import { assertSafeUrl } from "./ssrf";
 
 const UA = "x402-bazaar/1.0 (+https://402.com.tr)";
@@ -144,5 +144,6 @@ export async function weather(params: Record<string, string>) {
     note: "Forecast values, not station measurements. Days are UTC; hoursCovered under 24 means a part day.",
     updatedAt,
     source: "MET Norway (CC BY 4.0)" + (place.name ? "; place lookup © OpenStreetMap contributors (ODbL)" : ""),
+    ...(place.name ? { attribution: geoAttribution() } : {}),
   };
 }

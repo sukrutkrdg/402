@@ -13,7 +13,20 @@ const reply = (body: unknown) => {
   return f;
 };
 
+/** Geoapify's condition for selling these answers: both, with links, in every one. */
+const BOTH = [
+  { text: "Powered by Geoapify", url: "https://www.geoapify.com/" },
+  { text: "© OpenStreetMap contributors", url: "https://www.openstreetmap.org/copyright" },
+];
+
 describe("geocode sources", () => {
+  it.each([["k-test", false], ["", true]])("is listed only while the Geoapify key is set (%s)", async (key, hidden) => {
+    vi.stubEnv("GEOAPIFY_API_KEY", key);
+    vi.resetModules();
+    const { SERVICES } = await import("@/lib/catalog");
+    expect(SERVICES.find((s) => s.id === "geocode")!.hidden).toBe(hidden);
+  }, 60_000);
+
   it("uses Nominatim without a key and asks once for a repeated question", async () => {
     const f = reply([{ display_name: "Gate", lat: "52.5", lon: "13.3", type: "x", address: { city: "Berlin" } }]);
     const a = await geocode({ q: "Gate A" });
@@ -31,9 +44,10 @@ describe("geocode sources", () => {
     expect(f.mock.calls[0][0]).toContain("api.geoapify.com");
     expect(a).toMatchObject({ found: true, results: [{ displayName: "Gate, Berlin", type: "building", importance: 0.7, address: { city: "Berlin", house_number: "1" } }] });
     expect(JSON.stringify(a)).not.toContain("k-test");
-    expect(await geocode({ lat: "1", lon: "2" })).toMatchObject({ mode: "reverse", found: true });
+    expect(a.attribution).toEqual(BOTH);
+    expect(await geocode({ lat: "1", lon: "2" })).toMatchObject({ mode: "reverse", found: true, attribution: BOTH });
     reply({ results: [] });
-    expect(await geocode({ lat: "3", lon: "4" })).toMatchObject({ mode: "reverse", found: false });
+    expect(await geocode({ lat: "3", lon: "4" })).toMatchObject({ mode: "reverse", found: false, attribution: BOTH });
   });
 
   it("never puts the key in an error", async () => {
