@@ -23,6 +23,7 @@ const ANSWERS = [
 const RULES = [
   ["Payments", "Only to the addresses you list, up to a limit per payment and per 24 hours."],
   ["x402 payments", "Small payments to paid APIs, with their own limits. These can go to any service, so keep the limits low."],
+  ["Seller's wallet", "When a site your agent paid before asks for the money at another wallet, the payment waits for you. The agent has to name the site it pays."],
   ["Swaps", "Through LCX Liberty DEX, 0x and Uniswap on supported EVM chains, and Jupiter on Solana. The worst result is compared with a market price before signing."],
   ["Tokenized stocks", "13 Coinbase stocks on Base, swapped through LiFi. Refused when the US market is closed, the token is paused or its price is stale."],
   ["Approvals", "Only for contracts you list, and never unlimited."],
@@ -85,7 +86,9 @@ const AGENT_RULES = `Your wallet is behind 402 Guard at http://127.0.0.1:8402. Y
 Send wallet requests there, with the header Authorization: Bearer <access token>.
 Error -32001 means the request waits for the owner. Tell the owner, and send the
 same request again after they approve it.
-Error -32000 means it was refused. Report the reason. Do not look for a way around it.`;
+Error -32000 means it was refused. Report the reason. Do not look for a way around it.
+For an x402 payment, add { "seller": "https://<the site you are calling>" } as the
+last parameter of the signing request, so a changed wallet is noticed.`;
 
 function External({ href, children }: { href: string; children: React.ReactNode }) {
   return (
@@ -112,7 +115,7 @@ export default function GuardPage() {
           </a>
         </div>
         <p className="page-small page-muted">
-          Free and open source (MIT). Version 0.3, with no outside audit yet: start with a wallet that holds little.
+          Free and open source (MIT). Version 0.4, with no outside audit yet: start with a wallet that holds little.
         </p>
       </PageHero>
 
@@ -216,7 +219,7 @@ export default function GuardPage() {
         <CodeBlock label="Add the guard to OWS (macOS, Linux)" code={OWS} />
         <p className="text-sm">
           Give your agent only the <code className="codechip">ows_key_...</code> token, never your passphrase: with the
-          passphrase, OWS signs without asking any policy. EVM chains only. We tested it with OWS 1.4.6 and an empty wallet,
+          passphrase, OWS signs without asking any policy. EVM chains only, and a seller&apos;s changed wallet is not noticed there. We tested it with OWS 1.4.6 and an empty wallet,
           without sending anything. This is our own add-on, not an official part of OWS. The{" "}
           <External href={GUIDE}>guide</External> lists its limits.
         </p>
