@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { challengeDescription } from "./challenge-descriptions";
 import { tagsFor } from "./tags";
 
 /**
@@ -24,7 +25,7 @@ export function listingFingerprint(service: {
   price: string;
   category?: string;
 }): string {
-  const shown = [service.name, service.description, service.price, tagsFor(service).join(",")];
+  const shown = [service.name, challengeDescription(service), service.price, tagsFor(service).join(",")];
   return createHash("sha256").update(shown.join("\u0000")).digest("hex").slice(0, 16);
 }
 
