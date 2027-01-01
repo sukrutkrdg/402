@@ -1,6 +1,7 @@
 /** llms.txt — tells AI crawlers/agents what this site offers and how to pay. Served at /llms.txt. */
 
 import { mppOn, tempoFundingLines } from "@/lib/mpp-info";
+import { ERROR_CODES } from "@/lib/error-codes";
 import { SERVICES } from "@/lib/services";
 import { getConfig, getSiteUrl } from "@/lib/config";
 import { freeLimit } from "@/lib/free-tier";
@@ -34,6 +35,9 @@ export function GET() {
     `Every endpoint returns HTTP 402 Payment Required with x402 payment details (USDC on Base, network eip155:8453, pay to ${cfg.payTo || "<seller>"}; the same challenge also offers USDC on Solana in its accepts list).${mppOn() ? " Money on Tempo? See Agents on Tempo (MPP) below." : ""} Use an x402 client such as @x402/fetch to pay automatically and retry. Free trial: ${freeLimit()} free call/day per service per IP, ON REQUEST — add ?free=1 (or the header x-402-free: 1); without it every endpoint answers with its payment challenge. AI and metered services are always paid. Prepaid credits: one settlement on /api/x402/buy-credits (tier=0.25|1|5|20|50|100|250) mints an x-credit-token that later calls debit — no per-call signature. Bigger packs carry a bigger bonus ($5 +10% → $250 +50%), so a high-frequency agent's effective per-call price drops as it commits — a $0.02 check lands at ~$0.013 on the $250 loop pack.`,
     "Inputs: every 402 body carries an `input` block — each query parameter's exact name, whether it is required, an example, and an exampleUrl that runs as-is. Names are per endpoint (token-risk takes ?address=, batch-risk takes ?addresses= comma-separated); a call rejected as bad input answers 400 and is not charged (settlement happens only on a success).",
     `Signing it yourself: ${EIP3009_PAYLOAD_FORMAT}`,
+    "",
+    "## Errors, and when you are charged",
+    ...Object.entries(ERROR_CODES).map(([code, meaning]) => `- ${code}: ${meaning}`),
     "",
     "## Trade: check, then swap",
     `Every chain served, with its safe-swap and token-verdict service ids, accepted token symbols (address, decimals, USD stable) and the only contracts a GO transaction may target: ${site}/api/chains (free, JSON).`,

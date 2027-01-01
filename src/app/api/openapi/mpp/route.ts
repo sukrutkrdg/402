@@ -5,6 +5,7 @@
  */
 
 import { soldOverMpp } from "@/lib/mpp-info";
+import { ERROR_CODES } from "@/lib/error-codes";
 import { MPP_HOST, mppCurrency } from "@/lib/mpp-pay";
 import { openApi200For } from "@/lib/morpho-health-output-contract";
 import { paymentPrice, queryParameters } from "@/lib/openapi-operation";
@@ -43,6 +44,7 @@ export function GET() {
         description:
           "Pay-per-call APIs for agents: token safety checks, guarded swaps, wallet audits, tokenized stocks, web search, business and format checks. Paid over MPP in USDC.e on Tempo. Errors and refusals are not charged.",
         contact: { name: "402.com.tr", url: "https://402.com.tr", email: "contact@402.com.tr" },
+        "x-errors": ERROR_CODES,
         "x-guidance":
           "Call any path with GET and its query parameters. The 402 answer carries the price and a worked example; pay it with an MPP client (method tempo, intent charge) and repeat the same request. A service has about 20 seconds to answer, and only a real answer is charged. Before buying a token start with token-verdict (Base) or sol-token-verdict (Solana).",
       },

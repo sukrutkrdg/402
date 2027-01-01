@@ -1,4 +1,5 @@
 import { tempoSnippet } from "@/lib/mpp-info";
+import { ERROR_CODES } from "@/lib/error-codes";
 import { SERVICES } from "@/lib/services";
 import { getSiteUrl } from "@/lib/config";
 import { nearCreditsOn } from "@/lib/near-funding";
@@ -161,6 +162,21 @@ console.log(await res.json());`}</Code>
           The agent wallet needs only USDC on Base — gas is paid by the facilitator (x402 is
           gasless for the payer).
         </p>
+      </section>
+
+      <section className="page-section flex flex-col gap-3">
+        <h2 className="page-section-title">Errors, and when you are charged</h2>
+        <p className="text-sm text-gray-400">
+          You pay for an answer, not for an attempt. When a data source does not reply and the result would be
+          &quot;unknown&quot;, the call ends with a 502 and your payment is not taken.
+        </p>
+        <ul className="flex flex-col gap-1 text-sm text-gray-400">
+          {Object.entries(ERROR_CODES).map(([code, meaning]) => (
+            <li key={code}>
+              <code className="codechip">{code}</code> {meaning}
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section className="page-section flex flex-col gap-3">

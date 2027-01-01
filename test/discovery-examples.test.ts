@@ -162,8 +162,8 @@ describe("declared examples are callable", () => {
   });
 });
 
-/** Answers we do not have a real capture of yet. */
-const NO_EXAMPLE_YET = new Set<string>(["gas-payer"]);
+/** Hidden on this machine because it has no storage keys, listed on the live site: they need an example too. */
+const LISTED_LIVE = new Set<string>(["file-publish", "file-slot"]);
 
 describe("static output examples", () => {
   it("belong to services that still exist", () => {
@@ -175,8 +175,8 @@ describe("static output examples", () => {
 
   it("exist for every service we list", () => {
     // 210 of 289 listings had none on 2027-01-01, and the searches buyers run ranked us below sellers that show one.
-    const without = SERVICES.filter((s) => !s.hidden && !staticOutputExample(s.id)).map((s) => s.id);
-    expect(without.filter((id) => !NO_EXAMPLE_YET.has(id)), "add a real answer to src/lib/output-examples.ts").toEqual([]);
+    const without = SERVICES.filter((s) => (!s.hidden || LISTED_LIVE.has(s.id)) && !staticOutputExample(s.id)).map((s) => s.id);
+    expect(without, "add a real answer to src/lib/output-examples.ts").toEqual([]);
   });
 
   it("stay short, and carry no transaction to sign and no long-lived secret", () => {
