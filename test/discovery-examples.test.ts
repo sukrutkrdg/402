@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { exampleInputFor, staticOutputExample, staticOutputExampleIds, type ExampleService } from "../src/lib/discovery-examples";
+import { SERVICES } from "../src/lib/services";
+import { EVM_CHAINS } from "../src/lib/evm-chains";
 
 /**
  * The declared example is the only instruction an agent gets before it pays, and
@@ -160,11 +162,38 @@ describe("declared examples are callable", () => {
   });
 });
 
+/** Answers we do not have a real capture of yet. */
+const NO_EXAMPLE_YET = new Set<string>(["spend-audit", "whale-flow", "wallet-activity", "wallet-nfts", "b20-portfolio", "b20-launch-radar", "ai-wallet-security", "nft-floor", "onramp-quote", "onramp-coverage", "log-analyze", "morpho-liquidatable", "gas-payer", "paymaster-check", "url-to-json", "web-search", "web-extract"]);
+
 describe("static output examples", () => {
   it("belong to services that still exist", () => {
-    const ids = new Set(parseServices().map((s) => s.id));
+    // The per-chain services come from a table, not from the registry source this file parses.
+    const ids = new Set([...parseServices().map((s) => s.id), ...EVM_CHAINS.flatMap((c) => [`${c.prefix}-token-verdict`, `${c.prefix}-safe-swap`])]);
     const orphans = staticOutputExampleIds().filter((id) => !ids.has(id));
     expect(orphans, `example for a service that is gone: ${orphans.join(", ")}`).toEqual([]);
+  });
+
+  it("exist for every service we list", () => {
+    // 210 of 289 listings had none on 2027-01-01, and the searches buyers run ranked us below sellers that show one.
+    const without = SERVICES.filter((s) => !s.hidden && !staticOutputExample(s.id)).map((s) => s.id);
+    expect(without.filter((id) => !NO_EXAMPLE_YET.has(id)), "add a real answer to src/lib/output-examples.ts").toEqual([]);
+  });
+
+  it("stay short, and carry no transaction to sign and no long-lived secret", () => {
+    for (const id of staticOutputExampleIds()) {
+      const text = JSON.stringify(staticOutputExample(id));
+      expect(text.length, `${id} is too long for a listing`).toBeLessThan(1200);
+      expect(text, `${id} carries calldata`).not.toMatch(/0x[0-9a-fA-F]{80,}/);
+      expect(text, `${id} carries a signed link`).not.toMatch(/X-Amz-|Signature=|sk_live|Bearer /);
+    }
+  });
+
+  it("never read like an instruction to the agent that finds them", () => {
+    // Coinbase removes a listing whose metadata could steer an agent.
+    for (const s of SERVICES) {
+      const text = JSON.stringify([staticOutputExample(s.id), exampleInputFor(s)]);
+      expect(text, s.id).not.toMatch(/ignore (all )?(previous|prior|your)|system prompt|disregard (all|the)/i);
+    }
   });
 
   it("carry no frozen timestamp", () => {

@@ -14,6 +14,7 @@
 import "server-only";
 import { kvGet, kvSet, kvSoftBudgetExceeded } from "./kv";
 import { toTeaser } from "./preview";
+import { staticOutputExample } from "./discovery-examples";
 
 // Services whose responses mint per-caller secrets or capabilities (credit
 // tokens, API tokens, monitor/watch ids, signed payloads) OR echo a specific
@@ -85,9 +86,12 @@ function headline(preview: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(ranked.slice(0, MAX_SAMPLE_KEYS));
 }
 
+/** Nothing to cache: the service has a fixed example in source, which the callers use. Saves KV, too. */
+const skip = (serviceId: string) => NO_SAMPLE.has(serviceId) || staticOutputExample(serviceId) !== undefined || Boolean(kvSoftBudgetExceeded?.());
+
 /** Cache a preview of a successful response as this service's shop-window sample. Best-effort. */
 export async function saveSample(serviceId: string, data: unknown): Promise<void> {
-  if (NO_SAMPLE.has(serviceId) || kvSoftBudgetExceeded?.()) return;
+  if (skip(serviceId)) return;
   try {
     // The teaser, not the preview: a sample must never carry the decision itself.
     const preview = headline(sanitize(toTeaser(data)));
@@ -108,7 +112,7 @@ const MEM_TTL_MS = 600_000;
 
 /** The cached sample for a service, or null when none has been captured yet. */
 export async function loadSample(serviceId: string): Promise<Record<string, unknown> | null> {
-  if (NO_SAMPLE.has(serviceId) || kvSoftBudgetExceeded?.()) return null;
+  if (skip(serviceId)) return null;
   const m = mem.get(serviceId);
   if (m && Date.now() - m.at < MEM_TTL_MS) return m.v;
   try {
