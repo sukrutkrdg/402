@@ -106,16 +106,40 @@ export function withBaseReceipt(data: unknown, endpoint: string, params: Record<
       endpoint,
       inputHash: inputHash(endpoint, params),
       policyVersion: `${endpoint}@${POLICY_VERSION[endpoint] ?? "1.0.0"}`,
+      // Said in the receipt too: an unbilled answer is delivered as its receipt.
+      ...(isUnanswered(d) ? { refusal: { reason: "upstream_data_unavailable", missing: [] }, refundable: true } : {}),
       ...existing,
     },
   };
 }
 
+/** The fields our services put their one-word answer in. */
+const MAIN_ANSWER = ["verdict", "decision", "reputation", "recommendation", "kya"] as const;
+
+/**
+ * True when the answer itself is "unknown": a source did not reply, so the
+ * question was not answered.
+ *
+ * The rule "no answer, no charge" used to depend on each service remembering to
+ * set `receipt.refundable`. A dozen did not: on 2027-01-01 gas-payer took $0.05
+ * to say "unknown" because one data read had timed out. It is decided here now,
+ * from the answer, so a new service cannot forget it. A service that sets
+ * `receipt.refundable` itself still has the last word.
+ */
+export function isUnanswered(data: unknown): boolean {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+  const d = data as Record<string, unknown>;
+  const unknown = (v: unknown) => typeof v === "string" && v.toLowerCase() === "unknown";
+  // A decision that was reached (GO, HOLD, STOP) is the answer, whatever else could not be read.
+  if (typeof d.decision === "string" && !unknown(d.decision)) return false;
+  return MAIN_ANSWER.some((k) => unknown(d[k]));
+}
+
 /** True when a handler output is a refusal that must not be billed — the gateway
  * auto-refunds the credit debit and stamps `x-refunded` (see `refundRule`). */
 export function isRefundable(data: unknown): boolean {
-  const r = (data as { receipt?: { refundable?: unknown } } | null)?.receipt;
-  return !!r && (r as { refundable?: unknown }).refundable === true;
+  const own = (data as { receipt?: { refundable?: unknown } } | null)?.receipt?.refundable;
+  return typeof own === "boolean" ? own : isUnanswered(data);
 }
 
 /** Canonical, stable hash of what a check actually evaluated — lets an agent

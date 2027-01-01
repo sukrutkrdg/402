@@ -103,6 +103,7 @@ describe("credit pack wallet picker", () => {
     expect(h.payMock).toHaveBeenLastCalledWith(
       "/api/x402/buy-credits?tier=100",
       expect.objectContaining({ uid: "wallet-1" }),
+      100, // the price on the button: the x402 client refuses more than $1 without it
     );
   });
 });

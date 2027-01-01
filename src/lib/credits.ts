@@ -53,7 +53,9 @@ export const CREDIT_TIERS: Record<string, { usd: number; credits: number }> = {
   "100": { usd: 100, credits: 14000 }, // $100 → 14000¢ (+40%) — heavy loop
   "250": { usd: 250, credits: 37500 }, // $250 → 37500¢ (+50%) — high-frequency: ~$0.0133/call vs $0.02
 };
-export const DEFAULT_TIER = "5";
+// What a call without tier= buys. It was "5", which no standard x402 client has
+// been willing to pay since August 2026 (spend-cap.ts).
+export const DEFAULT_TIER = "1";
 
 // 180-day balance TTL — long enough to feel like money in the bank, short enough
 // that abandoned balances don't accrue in KV forever.

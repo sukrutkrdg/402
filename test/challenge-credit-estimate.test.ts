@@ -39,6 +39,16 @@ describe("prepaid credit offer in payment challenges", () => {
     expect(offer.gives).toContain("Prepaid credits for paid services");
   });
 
+  it("says how to pay a pack above the $1 that standard clients allow, and only then", async () => {
+    const note = async (query: string) => {
+      const res = await GET(new NextRequest(`https://402.com.tr/api/x402/buy-credits${query}`), { params: Promise.resolve({ service: "buy-credits" }) });
+      return (await res.json()).spendLimit;
+    };
+    expect(await note("?tier=20")).toContain('maxAmountPerPayment: "$20"');
+    expect(await note("?tier=1")).toBeUndefined();
+    expect(await note("")).toBeUndefined();
+  });
+
   it("offers the MPP route for Tempo only where it sells, and only while it is on", async () => {
     const offered = async (service: string) => {
       const res = await GET(new NextRequest(`https://402.com.tr/api/x402/${service}?address=0x1`), { params: Promise.resolve({ service }) });

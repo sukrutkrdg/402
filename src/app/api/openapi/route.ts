@@ -1,6 +1,7 @@
 /** OpenAPI 3.1 spec of the paid endpoints — for agents/tools that import APIs. Served at /openapi.json. */
 
 import { mppOn } from "@/lib/mpp-info";
+import { ERROR_CODES } from "@/lib/error-codes";
 import { SERVICES } from "@/lib/services";
 import { getConfig, getSiteUrl } from "@/lib/config";
 import { nearCreditsOn } from "@/lib/near-funding";
@@ -247,6 +248,7 @@ export function GET() {
         // AgentCash, x402scan and MPPScan show this text to the agent before it picks a path.
         "x-guidance":
           "GET a path with its query parameters. The 402 answer carries the price, an example input and an example answer; pay it with an x402 client and repeat the same request. Most services give one free call a day with free=1. Errors are not charged. Before buying a token call token-verdict (Base) or sol-token-verdict (Solana); to check and swap in one call use safe-swap.",
+        "x-errors": ERROR_CODES,
         version: "1.0.0",
         description:
           `Pay-per-call APIs for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood, NEAR and Solana via the x402 protocol (settled in USDC on Base or Solana${mppOn() ? ", or over MPP in USDC.e on Tempo at /api/mpp/{service}" : ""}; credits can be bought from NEAR). Each endpoint returns HTTP 402 with payment requirements; an x402 client pays a USDC micro-payment and retries.`,

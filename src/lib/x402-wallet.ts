@@ -16,6 +16,7 @@ import { sdk } from "@farcaster/miniapp-sdk";
 import { x402Client, wrapFetchWithPayment } from "@x402/fetch";
 import { ExactEvmScheme } from "@x402/evm/exact/client";
 import { BuilderCodeClientExtension } from "@x402/extensions/builder-code";
+import { allowPrice } from "./spend-cap";
 
 type TypedData = {
   domain: Record<string, unknown>;
@@ -75,8 +76,10 @@ export function useX402Pay() {
    * Pay for and call an x402 resource. `path` is `/api/x402/<id>?<query>`.
    * Returns the fetch Response, or PICK_WALLET when a wallet choice is needed
    * (the caller shows `picker` and calls pay again with the chosen connector).
+   * `shownUsd` is the price on the button. Above $1 it is required: the client
+   * refuses such a payment otherwise (see spend-cap.ts).
    */
-  async function pay(path: string, chosenConnector?: Connector): Promise<Response | typeof PICK_WALLET> {
+  async function pay(path: string, chosenConnector?: Connector, shownUsd?: number): Promise<Response | typeof PICK_WALLET> {
     setPicker(null);
     if (connectors.length === 0) throw new Error("No wallet connector available.");
 
@@ -146,6 +149,7 @@ export function useX402Pay() {
     }
 
     const client = new x402Client();
+    allowPrice(client, shownUsd);
     client.register("eip155:8453", new ExactEvmScheme(makeSigner(provider, acct, () => setStep("Approve the signature in your wallet…"))));
     client.registerExtension(new BuilderCodeClientExtension("bc_pa0gqlv1"));
     const payingFetch = wrapFetchWithPayment(fetch, client);

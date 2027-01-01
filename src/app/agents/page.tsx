@@ -1,4 +1,5 @@
 import { tempoSnippet } from "@/lib/mpp-info";
+import { ERROR_CODES } from "@/lib/error-codes";
 import { SERVICES } from "@/lib/services";
 import { getSiteUrl } from "@/lib/config";
 import { nearCreditsOn } from "@/lib/near-funding";
@@ -164,6 +165,21 @@ console.log(await res.json());`}</Code>
       </section>
 
       <section className="page-section flex flex-col gap-3">
+        <h2 className="page-section-title">Errors, and when you are charged</h2>
+        <p className="text-sm text-gray-400">
+          You pay for an answer, not for an attempt. When a data source does not reply and the result would be
+          &quot;unknown&quot;, the call ends with a 502 and your payment is not taken.
+        </p>
+        <ul className="flex flex-col gap-1 text-sm text-gray-400">
+          {Object.entries(ERROR_CODES).map(([code, meaning]) => (
+            <li key={code}>
+              <code className="codechip">{code}</code> {meaning}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="page-section flex flex-col gap-3">
         <h2 className="page-section-title">2b. Or prepay credits — no signature per call</h2>
         <p className="text-sm text-gray-400">
           Pay once with x402 on <code className="codechip">buy-credits</code> (tier ={" "}
@@ -187,7 +203,9 @@ const res = await fetch(
 ); // response header x-credit-balance = remaining cents`}</Code>
         <p className="text-xs text-gray-500">
           One settlement mints the pack ({BONUS_TEXT} carry a bonus); after that the agent runs
-          walletless. Balance lasts 180 days.
+          walletless. Balance lasts 180 days. Standard x402 clients refuse a single payment above $1, so
+          for a larger pack raise that limit first:{" "}
+          <code className="codechip">{`client.setSpendControls({ maxAmountPerPayment: "$5" })`}</code>.
         </p>
       </section>
 

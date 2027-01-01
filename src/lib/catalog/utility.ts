@@ -506,10 +506,10 @@ export const UTILITY_SERVICES: ServiceDef[] = [
       tagline: "Pay once, then call without per-request settlement",
       description:
         "Buy a prepaid balance in a single x402 settlement and get a secret credit token. Send it as the `x-credit-token` header on any paid service and each call debits its price — no per-call signature or settlement latency. Built for agents firing many checks a minute: bigger packs carry a bigger bonus, so the more you commit the lower your per-call cost. Tiers $0.25–$250, bonus +10%→+50%. Token shown once; balance lasts 180 days.",
-      price: "$5.00",
+      price: "$1.00",
       icon: "🎟️",
       category: "Utility",
-      params: [{ name: "tier", label: "Pack: 0.25, 1, 5, 20, 50, 100 or 250 (USD)", placeholder: "5" }],
+      params: [{ name: "tier", label: "Pack: 0.25, 1, 5, 20, 50, 100 or 250 (USD), default 1", placeholder: "1" }],
       handler: buyCredits,
       noFreeTier: true,
     },

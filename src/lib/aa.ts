@@ -88,6 +88,18 @@ function nativeAaCaveat(live: boolean | null, subject: "wallet" | "paymaster"): 
 // known:false rather than risk a wrong label. Extend as sponsors are identified.
 const KNOWN_PAYMASTERS: Record<string, string> = {};
 
+/**
+ * One more try after a failed read. These queries answer in one to two seconds;
+ * when one fails it is a passing timeout, and a second try is cheaper than
+ * telling the caller "unknown".
+ */
+async function readTwice<T>(sql: string): Promise<T[] | null> {
+  const first = await cdpSql<T>(sql);
+  if (first !== null) return first;
+  await new Promise((r) => setTimeout(r, 400));
+  return cdpSql<T>(sql);
+}
+
 interface AggRow {
   pm?: string;
   n?: string;
@@ -120,7 +132,7 @@ export async function gasSponsor(params: Record<string, string>) {
   // a smart account at all.
   const unreadEntryPoints: string[] = [];
   for (const ep of ENTRYPOINTS) {
-    const rows = await cdpSql<AggRow>(
+    const rows = await readTwice<AggRow>(
       `SELECT parameters['paymaster'] AS pm, count() AS n, countIf(toString(parameters['success'])='true') AS ok, sum(toUInt256OrZero(toString(parameters['actualGasCost']))) AS gas FROM base.events WHERE address='${ep.addr}' AND event_name='UserOperationEvent' AND parameters['sender']='${wl}' AND block_timestamp > now() - INTERVAL ${days} DAY GROUP BY pm ORDER BY n DESC`,
     );
     if (rows === null) {
@@ -257,7 +269,7 @@ export async function paymasterAudit(params: Record<string, string>) {
   const days = Math.min(90, Math.max(1, parseInt(params.days || "30", 10) || 30));
   const eps = ENTRYPOINTS.map((e) => `'${e.addr}'`).join(",");
 
-  const agg = await cdpSql<{ ops?: string; senders?: string; ok?: string; gas?: string }>(
+  const agg = await readTwice<{ ops?: string; senders?: string; ok?: string; gas?: string }>(
     `SELECT count() AS ops, uniqExact(toString(parameters['sender'])) AS senders, countIf(toString(parameters['success'])='true') AS ok, sum(toUInt256OrZero(toString(parameters['actualGasCost']))) AS gas FROM base.events WHERE address IN (${eps}) AND event_name='UserOperationEvent' AND parameters['paymaster']='${pl}' AND block_timestamp > now() - INTERVAL ${days} DAY`,
   );
   if (agg === null) throw new Error("Account-abstraction data unavailable (data provider) — try again shortly");
@@ -293,7 +305,7 @@ export async function paymasterAudit(params: Record<string, string>) {
   try { gas = BigInt(String(a.gas ?? "0")); } catch { /* keep 0 */ }
   const successPct = +((100 * ok) / ops).toFixed(1);
 
-  const top = await cdpSql<{ sender?: string; n?: string }>(
+  const top = await readTwice<{ sender?: string; n?: string }>(
     `SELECT parameters['sender'] AS sender, count() AS n FROM base.events WHERE address IN (${eps}) AND event_name='UserOperationEvent' AND parameters['paymaster']='${pl}' AND block_timestamp > now() - INTERVAL ${days} DAY GROUP BY sender ORDER BY n DESC LIMIT 10`,
   );
   // A failed concentration query used to fall through to 0, which reads as
