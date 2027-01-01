@@ -7,6 +7,14 @@ import { openApi200For } from "@/lib/morpho-health-output-contract";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Some directories stop reading a file at 256 KB, so this one stays under
+ * 245,000 bytes (test/openapi-size.test.ts). Say a thing once: leave out values
+ * that equal the OpenAPI default, and put what is the same for every service at
+ * the top. Do not move inputs or prices behind $ref: simple importers do not
+ * follow it and would show a service without its input fields.
+ */
+
 /** Services whose price depends on the request; the bounds follow effectivePriceFor. */
 const PRICE_RANGE: Record<string, [string, string]> = {
   "buy-credits": ["0.25", "250"],
@@ -36,24 +44,26 @@ export function GET() {
         operationId: s.id.replace(/-/g, "_"),
         summary: s.name,
         description: `${s.tagline || s.description} (${s.price} USDC on Base via x402)`,
-        "x-openai-isConsequential": s.id === "buy-credits",
+        // A GET without this flag counts as not consequential.
+        ...(s.id === "buy-credits" ? { "x-openai-isConsequential": true } : {}),
         parameters: s.params.map((p) => ({
           name: p.name,
           in: "query",
-          required: Boolean(p.required),
+          ...(p.required ? { required: true } : {}),
           description: p.label,
           schema: { type: "string" },
         })),
         responses: {
           "200": openApi200For(s.id),
-          "402": { description: "Payment Required — pay via x402 and retry" },
+          "402": { description: "Payment Required" },
         },
         // Marketplaces that import this file (vAPI, AgentCash) read the price here.
         "x-payment-info": {
           protocols: ["x402"],
           price: paymentPrice(s),
         },
-        "x-x402": { price: s.price, network: "eip155:8453", asset: "USDC", payTo: cfg.payTo || null },
+        // Network, asset and payTo are the same for all: see x-x402 at the top.
+        "x-x402": { price: s.price },
       },
     };
   }
@@ -259,6 +269,7 @@ export function GET() {
           "Pay-per-call APIs for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood, NEAR and Solana via the x402 protocol (settled in USDC on Base; credits can be bought from NEAR). Each endpoint returns HTTP 402 with payment requirements; an x402 client pays a USDC micro-payment and retries.",
       },
       servers: [{ url: site }],
+      "x-x402": { network: "eip155:8453", asset: "USDC", payTo: cfg.payTo || null },
       paths,
     },
     { headers: { "cache-control": "public, max-age=300", "access-control-allow-origin": "*" } },
