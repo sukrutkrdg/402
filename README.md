@@ -14,7 +14,7 @@
 - **Public verdict record (`/accuracy`), started 25 December 2026:** paid token verdicts, and a small daily sample of our own chosen by a published rule, are recorded with an Ed25519-signed timestamp and measured again 1, 7 and 30 days later (AVOID also after 12 hours). The sample is still small, so it does not show how accurate the verdicts are yet — [402.com.tr/accuracy](https://402.com.tr/accuracy) · [B2B Wallet Partner Kit](https://402.com.tr/partners).
 
 Install via **MCP** ([`npx -y x402-bazaar-mcp`](https://www.npmjs.com/package/x402-bazaar-mcp)), **Coinbase AgentKit** ([`x402-bazaar-agentkit`](https://www.npmjs.com/package/x402-bazaar-agentkit) / [`coinbase/agentkit#1661`](https://github.com/coinbase/agentkit/pull/1661)), **Python SDK** (`sdk/python`), **LangChain**, **ElizaOS**, or plain HTTP over **x402**.
-289 public services ([live catalogue](https://402.com.tr/api/catalog) is the source of truth) — token safety,
+288 public services ([live catalogue](https://402.com.tr/api/catalog) is the source of truth) — token safety,
 a 30-tool B20 protection suite incl. real-time seizure alerts and cover for all of Coinbase's
 tokenized equities, Cobalt coverage (validity/conditional swaps, composite policies, scheduled
 multiplier), a full x402 agent-trust suite (seller & payer reputation, Know-Your-Agent identity,
