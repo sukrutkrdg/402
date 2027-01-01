@@ -142,7 +142,7 @@ describe("the refresh cron spends on whatever is closest to eviction", () => {
    * what left ten endpoints inside their last ten days.
    */
   it("sorts the stale set by when each last settled", () => {
-    expect(src).toMatch(/staleSet\.sort\(\(a, b\) => a\.seededAt - b\.seededAt \|\| a\.age - b\.age\)/);
+    expect(src).toMatch(/staleSet\.sort\(\(a, b\) => a\.seededAt - b\.seededAt \|\| late\(a\) - late\(b\) \|\| a\.age - b\.age\)/);
     expect(src.indexOf("staleSet.sort")).toBeLessThan(src.indexOf("for (const { s } of staleSet)"));
   });
 

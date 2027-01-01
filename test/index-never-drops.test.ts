@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
  * empty quota looks like, and the job must not depend on it.
  */
 const DAY = 86_400_000;
-const m = vi.hoisted(() => ({ index: new Map<string, number>(), stale: new Set<string>(), dead: new Set<string>(), cents: 0, up: true }));
+const m = vi.hoisted(() => ({ index: new Map<string, number>(), stale: new Set<string>(), mispriced: new Set<string>(), dead: new Set<string>(), cents: 0, up: true }));
 
 vi.mock("@/lib/kv", () => ({ kvGet: async () => null, kvGetMany: async (k: string[]) => k.map(() => null), kvSet: async () => {} }));
 vi.mock("@/lib/config", async (orig) => ({ ...(await orig<object>()), getConfig: () => ({ enableBuyer: true, payTo: "0xA" }) }));
@@ -21,6 +21,7 @@ vi.mock("@/lib/x402-client", () => ({
     if (m.dead.has(id)) return { ok: false, status: 502 };
     m.index.set(id, Date.now());
     m.stale.delete(id);
+    m.mispriced.delete(id);
     const tier = url.searchParams.get("tier");
     m.cents += priceCents(tier ? `$${tier}` : SERVICES.find((s) => s.id === id)!.price);
     return { ok: true, status: 200 };
@@ -32,6 +33,7 @@ vi.mock("@/lib/index-health", () => ({
     degraded: false,
     missing: SERVICES.filter((s) => !s.hidden && !m.index.has(s.id)).map((s) => ({ id: s.id })),
     outdated: [...m.stale].filter((id) => m.index.has(id)).map((id) => ({ id })),
+    stalePrice: [...m.mispriced].filter((id) => m.index.has(id)).map((id) => ({ id })),
     settledAt: Object.fromEntries([...m.index].map(([id, t]) => [id, new Date(t).toISOString()])),
   }),
 }));
@@ -67,7 +69,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(START);
   vi.stubEnv("CRON_SECRET", "s");
-  m.index.clear(); m.stale.clear(); m.dead.clear();
+  m.index.clear(); m.stale.clear(); m.mispriced.clear(); m.dead.clear();
   // The live spread of 2027-01-01: most on one day, the rest over the week after it.
   kept.forEach((s, i) => m.index.set(s.id, START - (i % 10 < 7 ? 7.4 : (i % 10) - 6.5) * DAY));
   for (const s of kept) m.stale.add(s.id);
@@ -90,6 +92,26 @@ describe("the nightly refresh", () => {
     for (const s of kept.slice(0, 15)) m.dead.add(s.id);
     const r = await nights(75);
     expect(r.left.filter((id) => !m.dead.has(id))).toEqual([]);
+  });
+
+  it("shows a changed price within two nights, before listings that only lack an example", async () => {
+    // Every listing is out of date. The ones with a wrong price are the youngest, so age alone puts them last.
+    const cut = kept.filter((s) => priceCents(s.price) <= 1 && s.id !== "buy-credits").slice(-30);
+    expect(cut).toHaveLength(30);
+    for (const s of cut) { m.mispriced.add(s.id); m.index.set(s.id, START - 3.5 * DAY); }
+    await nights(1);
+    expect(m.mispriced.size).toBe(10);
+    await nights(2, (d) => d === 0);
+    expect(m.mispriced.size).toBe(0);
+  });
+
+  it("does not pay again every night while the index still shows the old price", async () => {
+    const s = kept.find((x) => priceCents(x.price) <= 1)!;
+    m.stale.clear();
+    for (const k of kept) m.index.set(k.id, START);
+    m.stale.add(s.id); m.mispriced.add(s.id);
+    const r = await nights(3);
+    expect(r.perNight).toEqual([0, 0, 0]);
   });
 
   it("costs cents a night once every listing is up to date", async () => {

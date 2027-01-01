@@ -242,6 +242,7 @@ Wallet: ${funds.address}`);
   );
   const missingNow = indexRead ? new Set(index!.missing.map((m) => m.id)) : written[0];
   const outdatedNow = indexRead ? new Set(index!.outdated.map((m) => m.id)) : written[1];
+  const mispricedNow = new Set(indexRead ? index!.stalePrice.map((m) => m.id) : []);
 
   const freshness = await kvGetMany(
     pool.flatMap((s) => [indexFreshKey(s.id), indexSeededKey(s.id), listingFpKey(s.id)]),
@@ -268,8 +269,9 @@ Wallet: ${funds.address}`);
     const notDue = theirs ? Date.now() - age < INDEX_FRESH_SECONDS * 1000 : Boolean(fresh);
     const changed =
       (Boolean(seenFp) && seenFp !== fp) ||
-      // The index itself shows an old text. Not again within a week of paying for it.
-      (outdatedNow.has(s.id) && Date.now() - age > OUTDATED_RETRY_MS);
+      // The index itself shows an old text. Not again within a week of paying for it,
+      // or for a wrong price, only the days a payment may take to show there.
+      (outdatedNow.has(s.id) && Date.now() - age > (mispricedNow.has(s.id) ? INDEX_LAG_MS : OUTDATED_RETRY_MS));
     if (!seenFp && fresh && !dryRun) await kvSet(listingFpKey(s.id), fp, LISTING_FP_SECONDS);
     if (!only.length && !missingNow.has(s.id) && notDue && !changed) {
       results.push({ service: s.id, status: "fresh" });
@@ -286,7 +288,11 @@ Wallet: ${funds.address}`);
     staleSet.push({ s, seededAt: first ? -4 : urgent ? -3 : missing ? -2 : changed ? -1 : age, age });
   }
   // Within a group, the one settled longest ago is the closest to falling out.
-  staleSet.sort((a, b) => a.seededAt - b.seededAt || a.age - b.age);
+  // Except that among the changed ones a wrong price goes first: on 2027-01-01 we cut 22
+  // prices, up to tenfold, and buyers in the index would have read the old ones for ten
+  // more nights, behind listings that only lacked an example.
+  const late = (x: (typeof staleSet)[number]) => (x.seededAt === -1 && !mispricedNow.has(x.s.id) ? 1 : 0);
+  staleSet.sort((a, b) => a.seededAt - b.seededAt || late(a) - late(b) || a.age - b.age);
 
   for (const { s } of staleSet) {
     stale++;
