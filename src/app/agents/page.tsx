@@ -203,7 +203,9 @@ const res = await fetch(
 ); // response header x-credit-balance = remaining cents`}</Code>
         <p className="text-xs text-gray-500">
           One settlement mints the pack ({BONUS_TEXT} carry a bonus); after that the agent runs
-          walletless. Balance lasts 180 days.
+          walletless. Balance lasts 180 days. Standard x402 clients refuse a single payment above $1, so
+          for a larger pack raise that limit first:{" "}
+          <code className="codechip">{`client.setSpendControls({ maxAmountPerPayment: "$5" })`}</code>.
         </p>
       </section>
 

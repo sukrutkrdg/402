@@ -84,7 +84,9 @@ export default function CreditsPage() {
         </p>
         <p className="text-xs text-gray-500">
           Prefer to script it? The same purchase works headlessly over x402:{" "}
-          <code className="text-sky-300">/api/x402/buy-credits?tier=0.25|1|5|20|50|100|250</code>
+          <code className="text-sky-300">/api/x402/buy-credits?tier=0.25|1|5|20|50|100|250</code>{" "}
+          (for a pack above $1 allow it in your client first:{" "}
+          <code className="text-sky-300">{`client.setSpendControls({ maxAmountPerPayment: "$5" })`}</code>)
           {ethCreditsOn() && (
             <>
               , from Ethereum mainnet with a single USDC transfer at{" "}

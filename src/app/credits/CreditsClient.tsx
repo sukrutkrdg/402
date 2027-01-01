@@ -106,7 +106,7 @@ export default function CreditsClient({ tiers }: { tiers: Tier[] }) {
     setPendingTier(tier);
     setError(null);
     try {
-      const r = await pay(`/api/x402/buy-credits?tier=${encodeURIComponent(tier)}`, connector);
+      const r = await pay(`/api/x402/buy-credits?tier=${encodeURIComponent(tier)}`, connector, tiers.find((t) => t.tier === tier)?.usd);
       if (r === PICK_WALLET) return; // picker is showing; the user will choose
       const text = await r.text();
       if (!r.ok) {

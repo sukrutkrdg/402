@@ -62,6 +62,7 @@ import { challengeDescription } from "@/lib/challenge-descriptions";
 import { tagsFor } from "@/lib/tags";
 import { returningCallerNote } from "@/lib/repeat-caller";
 import { loadPreview, savePreview } from "@/lib/preview-cache";
+import { spendCapHint } from "@/lib/spend-cap";
 
 /**
  * What a fleet child is told about its own limits on every response. The hourly
@@ -1037,6 +1038,9 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
         // shows an output; for text-transform tools the PAIR is what sells.
         const example = CHALLENGE_EXAMPLES[service.id];
         if (example) body.example = example;
+        // A pack above $1 is refused by the buyer's own client, silently as far as we can see.
+        const capHint = spendCapHint(Number(String(effectivePrice).replace("$", "")));
+        if (capHint) body.spendLimit = capHint;
         body.prepaidCredits =
           "One x402 settlement on /api/x402/buy-credits?tier=0.25|1|5|20|50|100|250 (bigger packs carry a bigger bonus, +10%→+50%) mints a bearer credit token; send it as the x-credit-token header and later calls debit the balance — no wallet or signature per call after that first purchase.";
         // Machine-readable on-ramps (x402 clients read `accepts` and stop; this
