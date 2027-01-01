@@ -104,7 +104,7 @@ export const UTILITY_SERVICES: ServiceDef[] = [
       name: "Gas Sponsor Check",
       tagline: "Who pays this wallet's gas? Is it a sponsored smart account?",
       description:
-        "🆕 A smart account's gas can be paid by a PAYMASTER instead of the account itself — invisible to every 'does this wallet spend ETH' heuristic. Reads a wallet's UserOperationEvents across BOTH EntryPoints (v0.6 + v0.7): is it a smart account, its op count and success rate, and WHO sponsors its gas (self vs which paymaster, per-sponsor share). A fully-sponsored account is typically app- or agent-operated. wallet= required, days= optional (default 30, max 90). Not financial advice.",
+        "🆕 A smart account's gas can be paid by a PAYMASTER instead of the account itself — invisible to every 'does this wallet spend ETH' heuristic. Reads a wallet's UserOperationEvents across BOTH EntryPoints (v0.6 + v0.7): is it a smart account, its op count and success rate, and WHO sponsors its gas (self vs which paymaster, per-sponsor share). A fully-sponsored account is typically app- or agent-operated. Pass wallet=; days= up to 90. Not financial advice.",
       price: "$0.05",
       icon: "⛽",
       category: "Accounts",
@@ -152,7 +152,7 @@ export const UTILITY_SERVICES: ServiceDef[] = [
       name: "x402 Market Intelligence",
       tagline: "What the Bazaar holds for a capability, and the real demand behind it",
       description:
-        "Reads the CDP discovery index (what agents search) and reports real demand from the index's own 30-day calls + unique payers. Two modes: query=<capability> → matching services, distinct sellers, price range, networks and demand (add payTo to scope to one seller); snapshot=1 → a whole-Bazaar snapshot: services seen, total/median 30-day calls, the price split that clears (sub-$0.10 vs premium), and which capabilities are crowded vs open. Index under-reports, so counts are a floor. Not advice.",
+        "Reads the CDP discovery index and reports real demand from its 30-day calls + unique payers. Two modes: query=<capability> → matching services, distinct sellers, price range, networks and demand (add payTo to scope to one seller); snapshot=1 → a whole-Bazaar snapshot: services seen, total/median 30-day calls, the price split that clears (sub-$0.10 vs premium), and which capabilities are crowded vs open. Index under-reports, so counts are a floor. Not advice.",
       price: "$0.02",
       icon: "📈",
       category: "Utility",

@@ -110,7 +110,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       name: "Pre-Trade Bundle",
       tagline: "Five pre-trade checks, one GO / HOLD / STOP",
       description:
-        "Runs pre-trade-gate (risk, sellability, route, deployer), b20-gate (seize/freeze/pause; N/A for non-B20 tokens), owner-powers and dump-risk in parallel on a Base token, with clanker-token-audit as provenance that never moves the verdict. Returns GO/HOLD/STOP, what each check saw, an unverified list, a max size held to 2% impact on the exit-liquidity read, and a receipt. GO only if every applicable check ran clean; if a gating check could not run there is no GO and no charge.",
+        "Runs pre-trade-gate (risk, sellability, route, deployer), b20-gate (seize/freeze/pause; N/A for non-B20 tokens), owner-powers and dump-risk in parallel on a Base token, with clanker-token-audit as provenance that never moves the verdict. Returns GO/HOLD/STOP, what each check saw, an unverified list, a max size held to 2% impact on the exit-liquidity read, and a receipt. GO only if every applicable check ran clean; if a gating check could not run, no GO and no charge.",
       price: "$0.15",
       icon: "🧰",
       category: "Onchain",
@@ -708,7 +708,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       name: "Base Swap",
       tagline: "Swap on Base at the best price — a ready-to-sign transaction",
       description:
-        "An executable swap on Base. Routing by 0x + LCX Liberty DEX (dex.lcx.com): both are quoted at once across Uniswap, Aerodrome, Balancer, Curve and more, and the better net output is served. Returns the transaction for your own wallet to sign, plus the approval step if needed, minimum out, route and fees. We never hold funds. Name tokens as ETH, USDC, WETH, cbBTC, AERO… or a 0x address; buying an unknown token runs a sellability check first and refuses a honeypot unless force=1.",
+        "An executable swap on Base. Routing by 0x + LCX Liberty DEX (dex.lcx.com): both are quoted at once across Uniswap, Aerodrome, Balancer, Curve and more, and the better net output is served. Returns the transaction for your own wallet to sign, plus the approval step if needed, minimum out, route and fees. We never hold funds. Name tokens as ETH, USDC, cbBTC… or a 0x address; buying an unknown token runs a sellability check first and refuses a honeypot unless force=1.",
       price: "$0.01",
       icon: "🔁",
       category: "Onchain",
@@ -772,7 +772,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       name: "Cross-Chain Bridge Route",
       tagline: "The safe route to move funds across chains — best bridge, fees, ready tx",
       description:
-        "The best cross-chain route via the LiFi aggregator: which bridge, how much arrives, est. time, gas + bridge fees in USD, and the ready-to-send tx. 13 EVM chains by name (base, arbitrum, ethereum, optimism, bsc, polygon, avalanche, linea, unichain, sonic, scroll, berachain, worldchain) or id. Tokens by symbol (USDC/USDT/ETH/WETH/DAI; decimals read per chain) or 0x address + amountUnits. A quote: re-quote with your own sender before executing; we never hold keys. Not financial advice.",
+        "The best cross-chain route via the LiFi aggregator: which bridge, how much arrives, est. time, gas + bridge fees in USD, and the ready-to-send tx. 13 EVM chains by name (base, arbitrum, ethereum, optimism, bsc, polygon, avalanche, linea, unichain, sonic, scroll, berachain, worldchain) or id. Tokens by symbol (USDC/USDT/ETH/WETH/DAI) or 0x address + amountUnits. A quote: re-quote with your own sender before executing; we never hold keys. Not financial advice.",
       price: "$0.02",
       icon: "🌉",
       category: "Onchain",
@@ -909,7 +909,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       name: "Wallet Risk Check (Drain Watch)",
       tagline: "The three ways an agent wallet gets emptied, in one verdict",
       description:
-        "Wallet risk check: one GO/REVIEW/STOP across every drain vector: EIP-7702 delegation (a hostile delegate is total takeover), Base Account spend permissions (unbounded, non-expiring pulls), and ERC-20 approvals (unlimited allowance to unknown spenders). Composes wallet-delegation + spend-audit + approval-advisor so an agent checks its whole surface in one call instead of three; drill into each vector for detail. A vector that could not be read is 'unknown', never clear. Not financial advice.",
+        "Wallet risk check: one GO/REVIEW/STOP across every drain vector: EIP-7702 delegation (a hostile delegate is total takeover), Base Account spend permissions (unbounded, non-expiring pulls), and ERC-20 approvals (unlimited allowance to unknown spenders). Composes wallet-delegation + spend-audit + approval-advisor so an agent checks its whole surface in one call instead of three. A vector that could not be read is 'unknown', never clear. Not financial advice.",
       price: "$0.06",
       icon: "🩸",
       category: "Onchain",
@@ -936,7 +936,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       name: "Know Your Agent (KYA)",
       tagline: "Who is this agent wallet — the identity half of agent trust",
       description:
-        "x402 proves payment; this answers whether the wallet should be recognised. Resolves a wallet's onchain identity — Coinbase verification (a KYC'd attestation), Basename, and an ERC-8004 registry entry when configured — and corroborates with its payment track record. One verdict: recognised / named / anonymous / unknown. The identity leg alongside x402-seller-check (endpoint) and agent-reputation (behaviour). Identity is not intent; a degraded read is 'unknown'. Not financial advice.",
+        "x402 proves payment; this answers whether the wallet should be recognised. Resolves a wallet's onchain identity — Coinbase verification (a KYC'd attestation), Basename, and an ERC-8004 registry entry when configured — and corroborates with its payment track record. One verdict: recognised / named / anonymous / unknown. Pairs with agent-reputation (behaviour). Identity is not intent; a degraded read is 'unknown'. Not financial advice.",
       price: "$0.04",
       icon: "🪆",
       category: "Onchain",

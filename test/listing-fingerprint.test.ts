@@ -14,7 +14,7 @@ describe("listing fingerprint", () => {
     const fp = listingFingerprint(base);
     expect(listingFingerprint({ ...base, name: "Token Risk Check" })).not.toBe(fp);
     // token-risk has a short text for the challenge, so test this on a service without one.
-    const plain = { ...base, id: "url-risk" };
+    const plain = { ...base, id: "token-age" };
     expect(listingFingerprint({ ...plain, description: "Other." })).not.toBe(listingFingerprint(plain));
     expect(listingFingerprint({ ...base, price: "$0.02" })).not.toBe(fp);
     // Tags come from the id, so another id is another tag list.

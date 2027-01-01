@@ -36,6 +36,7 @@ import { signResponse } from "@/lib/response-signature";
 import { getService } from "@/lib/services";
 import { recordSettlement } from "@/lib/settlement-log";
 import { logUsage, srcHash } from "@/lib/usage";
+import { withWhenToUse } from "@/lib/when-to-use";
 
 export const dynamic = "force-dynamic";
 /** Check, run the service, then send the transfer and wait for the chain (30 s at most). */
@@ -120,7 +121,7 @@ async function handle(req: NextRequest, ctx: Ctx): Promise<Response> {
       ...problem,
       service: id,
       price,
-      about: service.description,
+      about: withWhenToUse(service.id, service.description),
       input: JSON.parse(JSON.stringify(input).replaceAll("/api/x402/", "/api/mpp/")),
     };
     const headers = new Headers(res.headers);
