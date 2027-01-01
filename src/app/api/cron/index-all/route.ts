@@ -34,6 +34,7 @@ import { exampleInputFor } from "@/lib/discovery-examples";
 import { priceCents } from "@/lib/price";
 import { indexFreshKey, INDEX_FRESH_SECONDS, indexSeededKey, INDEX_SEEDED_SECONDS, MISSING_KEY, OUTDATED_KEY, OUTDATED_RETRY_MS } from "@/lib/index-freshness";
 import { listingFingerprint, listingFpKey, LISTING_FP_SECONDS } from "@/lib/listing-fingerprint";
+import { startEarly } from "@/lib/refresh-pace";
 import { probeAi } from "@/lib/ai-probe";
 import { alertOwner, clearAlert } from "@/lib/alert-owner";
 import { checkSurfaces, edgeClientCheck } from "@/lib/surface-check";
@@ -71,6 +72,9 @@ const URGENT_DAYS = 7;
 /** Our own record of a payment counts for this long although the index does not
  *  show it yet. After that the index is right and the payment left no mark. */
 const INDEX_LAG_MS = 3 * DAY_MS;
+/** An extra round (cron/index-catchup) leaves this much for the nightly one, which is
+ *  the one that keeps listings from leaving. */
+const EXTRA_ROUND_MIN_USD = 1.2;
 
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -94,6 +98,8 @@ export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const only = (url.searchParams.get("only") || "").split(",").map((s) => s.trim()).filter(Boolean);
   const dryRun = url.searchParams.get("dry") === "1";
+  // An extra round of cron/index-catchup: out of date, missing or about to leave, nothing else.
+  const extra = url.searchParams.get("extra") === "1";
 
   const pool = only.length ? SERVICES.filter((s) => only.includes(s.id)) : SERVICES.filter((s) => !s.hidden);
 
@@ -148,8 +154,13 @@ Wallet: ${funds.address}`);
     await clearAlert("buyer-funds", `Keepalive buyer wallet is funded again ($${funds.usdc.toFixed(2)}).`);
   }
 
+  if (extra && funds && funds.usdc < EXTRA_ROUND_MIN_USD) {
+    return NextResponse.json({ skipped: `extra round: $${funds.usdc.toFixed(2)} is kept for the nightly one`, refreshed: 0 });
+  }
+
+  // The daily checks belong to the nightly round.
   let edge: Awaited<ReturnType<typeof edgeClientCheck>> | undefined;
-  if (!dryRun) {
+  if (!dryRun && !extra) {
     edge = await edgeClientCheck();
     // Its own incident kind, so the daily check and the weekly surfaces sweep
     // cannot overwrite each other's verdict about different things.
@@ -179,7 +190,7 @@ Wallet: ${funds.address}`);
    * so there is nothing to recover from.
    */
   let repeat: Awaited<ReturnType<typeof checkRepeatBuyers>> | undefined;
-  if (!dryRun) {
+  if (!dryRun && !extra) {
     repeat = await checkRepeatBuyers().catch(() => null);
     if (repeat && !repeat.degraded && repeat.returning.length) {
       await alertOwner("repeat-buyer", repeatBuyerMessage(repeat));
@@ -187,7 +198,7 @@ Wallet: ${funds.address}`);
   }
 
   let surfaces: Awaited<ReturnType<typeof checkSurfaces>> | undefined;
-  if (!dryRun && !(await kvGet("surfaces:checked"))) {
+  if (!dryRun && !extra && !(await kvGet("surfaces:checked"))) {
     await kvSet("surfaces:checked", "1", 60 * 60 * 24 * 7);
     surfaces = await checkSurfaces(getConfig().payTo);
     const broken = surfaces.filter((s) => !s.ok);
@@ -237,6 +248,8 @@ Wallet: ${funds.address}`);
    */
   const index = await checkIndexHealth(getConfig().payTo ?? "", ORIGIN).catch(() => null);
   const indexRead = Boolean(index && !index.degraded);
+  // Without the index an extra round could pay again for what the last one just paid for.
+  if (extra && !indexRead) return NextResponse.json({ skipped: "extra round: the index could not be read", refreshed: 0 });
   const written = (await kvGetMany([MISSING_KEY, OUTDATED_KEY])).map(
     (list) => new Set((list ?? "").split(",").map((s) => s.trim()).filter(Boolean)),
   );
@@ -248,6 +261,9 @@ Wallet: ${funds.address}`);
     pool.flatMap((s) => [indexFreshKey(s.id), indexSeededKey(s.id), listingFpKey(s.id)]),
   );
   const staleSet: Array<{ s: (typeof pool)[number]; seededAt: number; age: number }> = [];
+  /** Not due yet: paid for tonight only if the queue would otherwise be too long. */
+  const waiting: typeof staleSet = [];
+  const queue: Array<{ daysLeft: number; cents: number }> = [];
   for (const [i, s] of pool.entries()) {
     // Fresh already — either this cron settled it recently, or, better, a real
     // customer did. Unless discovery says it is not there at all, in which case
@@ -273,8 +289,9 @@ Wallet: ${funds.address}`);
       // or for a wrong price, only the days a payment may take to show there.
       (outdatedNow.has(s.id) && Date.now() - age > (mispricedNow.has(s.id) ? INDEX_LAG_MS : OUTDATED_RETRY_MS));
     if (!seenFp && fresh && !dryRun) await kvSet(listingFpKey(s.id), fp, LISTING_FP_SECONDS);
+    if (theirs) queue.push({ daysLeft, cents: priceCents(s.id === "buy-credits" ? "$0.25" : s.price) });
     if (!only.length && !missingNow.has(s.id) && notDue && !changed) {
-      results.push({ service: s.id, status: "fresh" });
+      waiting.push({ s, seededAt: age, age });
       continue;
     }
     // About to leave goes first: 207 changed listings at 20 a night would have kept
@@ -282,11 +299,20 @@ Wallet: ${funds.address}`);
     // nobody can find at all, then the changed ones, which are out of date but there.
     const missing = missingNow.has(s.id);
     const urgent = !missing && Boolean(theirs) && daysLeft <= URGENT_DAYS;
+    // An extra round comes six hours after the last one, so what that one paid for is
+    // left alone for a day, also when the index does not show it yet.
+    if (extra && (!(missing || urgent || changed) || Date.now() - ours < DAY_MS)) {
+      results.push({ service: s.id, status: "left-to-the-nightly-round" });
+      continue;
+    }
     // Above the ceiling a service is only bought as the first of a run, so an
     // urgent one has to be first or it is put off every night until it is gone.
     const first = urgent && s.id !== "buy-credits" && priceCents(s.price) > MAX_SPEND_CENTS;
     staleSet.push({ s, seededAt: first ? -4 : urgent ? -3 : missing ? -2 : changed ? -1 : age, age });
   }
+  const early = !extra && !only.length && startEarly(queue, { count: MAX_PER_RUN, cents: MAX_SPEND_CENTS });
+  if (early) staleSet.push(...waiting);
+  else results.push(...waiting.map(({ s }) => ({ service: s.id, status: "fresh" })));
   // Within a group, the one settled longest ago is the closest to falling out.
   // Except that among the changed ones a wrong price goes first: on 2027-01-01 we cut 22
   // prices, up to tenfold, and buyers in the index would have read the old ones for ten
@@ -405,6 +431,7 @@ Wallet: ${funds.address}`);
   return NextResponse.json({
     refreshed,
     indexRead,
+    startedEarly: early,
     staleFound: stale,
     spentCents: spent,
     capCents: MAX_SPEND_CENTS,
