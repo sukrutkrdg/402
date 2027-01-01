@@ -52,7 +52,7 @@ import { withPaymentTerms } from "@/lib/challenge-terms";
 import { challengeInputFor, paymentPayloadHint } from "@/lib/challenge-input";
 import { payerFromHeaders, networkFromHeaders, paymentReplayId, rawPaymentHeader } from "@/lib/payer";
 import { keepPaidAnswer, replayPaidAnswer, requestFingerprint, REPLAY_SECONDS } from "@/lib/paid-replay";
-import { claimLocally, releaseLocally } from "@/lib/local-payment-lock";
+import { claimLocally, goOnWithoutKv, lockReachedKv, refuseAfterOutage, releaseLocally } from "@/lib/local-payment-lock";
 import { closePurchase, holdUnconfirmed, purchaseFromHeaders } from "@/lib/unconfirmed-purchase";
 import { getBuyerAddress } from "@/lib/x402-client";
 import { indexFreshKey, INDEX_FRESH_SECONDS, indexSeededKey, INDEX_SEEDED_SECONDS } from "@/lib/index-freshness";
@@ -890,15 +890,25 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
     let replayKey: string | null = null;
     // Claimed before KV is asked, so a copy that meets the outage finds this call.
     const localOwner = candidateReplayKey ? claimLocally(candidateReplayKey, REPLAY_SECONDS) : false;
+    // A copy refused after KV came back left this call's lock there: it is ours to release or to fill.
+    const adoptKvLock = () => {
+      if (localOwner && candidateReplayKey && lockReachedKv(candidateReplayKey)) replayKey = candidateReplayKey;
+    };
     const releaseLocal = () => {
+      adoptKvLock();
       if (localOwner && candidateReplayKey) releaseLocally(candidateReplayKey);
     };
     if (candidateReplayKey) {
       const lock = await kvSetNxResult(candidateReplayKey, REPLAY_SECONDS);
-      if (lock === "acquired") {
+      const refused =
+        lock === "held" ||
+        (lock === "acquired"
+          ? !localOwner && refuseAfterOutage(candidateReplayKey)
+          : service.id !== "buy-credits" && !(localOwner && goOnWithoutKv(candidateReplayKey)));
+      if (lock === "acquired" && !refused) {
         replayKey = candidateReplayKey;
-      } else if (lock === "held" || (!localOwner && service.id !== "buy-credits")) {
-        if (lock === "held") releaseLocal(); // KV has the say
+      } else if (refused) {
+        releaseLocal(); // only if it is ours: another call has the say
         // Paid, settled, and the answer never arrived: give it again, uncharged.
         const again = await replayPaidAnswer(candidateReplayKey, service.id, replayPrint);
         if (again) return again;
@@ -937,6 +947,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
         try {
           const s = decodePaymentResponseHeader(settleHeader);
           if (s.success && s.transaction) {
+            adoptKvLock();
             // First, so nothing in the bookkeeping below can cost a buyer their retry.
             if (replayKey) await keepPaidAnswer(replayKey, service.id, replayPrint, res, settleHeader);
             await recordSettlement({

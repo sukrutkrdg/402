@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import { NextRequest } from "next/server";
 
 /**
  * With KV down the payment lock lives in this instance's memory: a paying
  * customer is still served, and copies of one payment do not each get a run.
  */
-const h = vi.hoisted(() => ({ runs: 0, settled: 0, settleOk: true, big: false, kvDown: true, fail: false }));
+const h = vi.hoisted(() => ({ runs: 0, settled: 0, settleOk: true, big: false, kvDown: true, fail: false, kvWait: null as Promise<void> | null }));
 
 vi.mock("@/lib/kv", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -14,7 +15,7 @@ vi.mock("@/lib/kv", async (importOriginal) => {
   return {
     ...actual,
     ...kvBackedBy(store),
-    kvSetNxResult: async (k: string, ttl: number) => h.kvDown ? "error" : (store.command(["SET", k, "1", "NX", "EX", ttl]) !== null ? "acquired" : "held"),
+    kvSetNxResult: async (k: string, ttl: number) => h.kvWait ? (await h.kvWait, "error") : h.kvDown ? "error" : (store.command(["SET", k, "1", "NX", "EX", ttl]) !== null ? "acquired" : "held"),
     __store: store,
   };
 });
@@ -44,19 +45,22 @@ vi.mock("@/lib/services", async (importOriginal) => {
 });
 
 import { GET, POST } from "@/app/api/x402/[service]/route";
-import { claimLocally, releaseLocally } from "@/lib/local-payment-lock";
+import { claimLocally, goOnWithoutKv, lockReachedKv, refuseAfterOutage, releaseLocally } from "@/lib/local-payment-lock";
+import { paymentReplayId } from "@/lib/payer";
 import * as kvModule from "@/lib/kv";
 const store = (kvModule as unknown as { __store: { reset(): void } }).__store;
 
 const pay = (n: number, indent?: number) =>
   Buffer.from(JSON.stringify({ x402Version: 2, accepted: { scheme: "exact", network: "eip155:8453" }, payload: { signature: "0x99", authorization: { from: "0x" + "cd".repeat(20), nonce: "0x" + String(n).padStart(64, "0") } } }, null, indent)).toString("base64");
+const forgetLocal = (payment: string) =>
+  releaseLocally(`x402:auth:${createHash("sha256").update(paymentReplayId(new Headers({ "payment-signature": payment }))!).digest("hex").slice(0, 32)}`);
 const ctx = (service: string) => ({ params: Promise.resolve({ service }) });
 const call = (service: string, qs: string, payment: string) =>
   GET(new NextRequest(`https://402.test/api/x402/${service}?${qs}`, { headers: { "payment-signature": payment, "x-real-ip": "198.51.100.9" } }), ctx(service));
 
 beforeEach(() => {
   store.reset();
-  Object.assign(h, { runs: 0, settled: 0, settleOk: true, big: false, kvDown: true, fail: false });
+  Object.assign(h, { runs: 0, settled: 0, settleOk: true, big: false, kvDown: true, fail: false, kvWait: null });
   vi.useRealTimers();
 });
 
@@ -92,10 +96,58 @@ describe("payments while KV is down", () => {
     expect(h.runs).toBe(1);
   });
 
-  it("leaves the decision to KV as soon as it answers", async () => {
+  it("still refuses a payment served in the outage once KV is back, here and on other servers", async () => {
     expect((await call("hash", "input=a", pay(107))).status).toBe(200);
     h.kvDown = false;
-    expect((await call("hash", "input=a", pay(107))).status).toBe(200);
+    expect((await call("hash", "input=a", pay(107))).status).toBe(409);
+    forgetLocal(pay(107)); // what another server knows: only KV
+    expect((await call("hash", "input=b", pay(107))).status).toBe(409);
+    expect([h.runs, h.settled]).toEqual([1, 1]);
+  });
+
+  it("KV back while the first call runs: the copy is refused and the buyer can fetch the answer again", async () => {
+    const first = call("hash", "input=a", pay(111));
+    await new Promise((r) => setTimeout(r, 5));
+    h.kvDown = false;
+    expect((await call("hash", "input=a", pay(111))).status).toBe(409);
+    expect((await first).status).toBe(200);
+    const again = await call("hash", "input=a", pay(111));
+    expect([again.status, again.headers.get("x-replayed")]).toEqual([200, "true"]);
+    expect([h.runs, h.settled]).toEqual([1, 1]);
+  });
+
+  it("KV back while a call that then fails runs: the buyer can retry", async () => {
+    h.fail = true;
+    const first = call("hash", "input=a", pay(112));
+    await new Promise((r) => setTimeout(r, 5));
+    h.kvDown = false;
+    expect((await call("hash", "input=a", pay(112))).status).toBe(409);
+    expect((await first).status).toBeGreaterThanOrEqual(400);
+    h.fail = false;
+    expect((await call("hash", "input=a", pay(112))).status).toBe(200);
+  });
+
+  it("a copy that gets the KV lock while the first call still waits for KV is the only one to run", async () => {
+    let giveUp = () => {};
+    h.kvWait = new Promise<void>((r) => (giveUp = r));
+    const first = call("hash", "input=a", pay(113));
+    await new Promise((r) => setTimeout(r, 5));
+    h.kvWait = null;
+    h.kvDown = false;
+    const copy = call("hash", "input=a", pay(113));
+    await new Promise((r) => setTimeout(r, 5));
+    giveUp();
+    expect((await copy).status).toBe(200);
+    expect((await first).status).toBe(409);
+    expect([h.runs, h.settled]).toEqual([1, 1]);
+  });
+
+  it("with KV up, serves a payment once and gives its answer again", async () => {
+    h.kvDown = false;
+    const r = await Promise.all(Array.from({ length: 5 }, () => call("hash", "input=a", pay(114))));
+    expect(r.filter((x) => x.status === 200)).toHaveLength(1);
+    expect((await call("hash", "input=a", pay(114))).headers.get("x-replayed")).toBe("true");
+    expect(h.runs).toBe(1);
   });
 
   it("still refuses to sell credits, every time", async () => {
@@ -106,6 +158,16 @@ describe("payments while KV is down", () => {
 });
 
 describe("claimLocally", () => {
+  it("forgets an outage together with the claim it belonged to", () => {
+    expect(claimLocally("o", 10, 1000)).toBe(true);
+    expect(goOnWithoutKv("o")).toBe(true);
+    expect(refuseAfterOutage("o", 1000)).toBe(true);
+    expect(lockReachedKv("o")).toBe(true);
+    expect(refuseAfterOutage("o", 11_000)).toBe(false); // expired
+    expect(claimLocally("o", 10, 11_000)).toBe(true);
+    expect(refuseAfterOutage("o", 11_000)).toBe(false); // a new claim, no outage
+  });
+
   it("expires, can be released, and stays bounded", () => {
     expect(claimLocally("k", 10, 1000)).toBe(true);
     expect(claimLocally("k", 10, 10_999)).toBe(false);
