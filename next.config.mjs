@@ -12,7 +12,9 @@ const nextConfig = {
   // every request logs "Failed to load bazaar extension: Cannot find package".
   // Keeping it external makes Next trace it into node_modules instead of
   // bundling it away.
-  serverExternalPackages: ["@x402/extensions"],
+  // mppx (src/lib/mpp-pay.ts) imports the optional MCP SDK in a branch we never
+  // reach; bundling it fails the build on that missing package.
+  serverExternalPackages: ["@x402/extensions", "mppx"],
   async rewrites() {
     return [
       // Serve the Farcaster Mini App manifest at the well-known path.
@@ -67,6 +69,16 @@ const nextConfig = {
           { key: "Access-Control-Allow-Origin", value: "*" },
           { key: "Access-Control-Expose-Headers", value: "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE, X-CREDIT-BALANCE, X-PAID-VIA, X-REFUNDED, X-REPLAYED, X-REPLAYED-FROM" },
           { key: "Access-Control-Allow-Headers", value: "PAYMENT-SIGNATURE, X-PAYMENT, X-CREDIT-TOKEN, X-402-FREE, X-X402-FORCE, CONTENT-TYPE, ACCEPT, ACCESS-CONTROL-EXPOSE-HEADERS" },
+          { key: "Access-Control-Allow-Methods", value: "GET, POST, OPTIONS" },
+          { key: "Access-Control-Max-Age", value: "86400" },
+        ],
+      },
+      {
+        source: "/api/mpp/:service*",
+        headers: [
+          { key: "Access-Control-Allow-Origin", value: "*" },
+          { key: "Access-Control-Expose-Headers", value: "WWW-Authenticate, Payment-Receipt" },
+          { key: "Access-Control-Allow-Headers", value: "AUTHORIZATION, CONTENT-TYPE, ACCEPT" },
           { key: "Access-Control-Allow-Methods", value: "GET, POST, OPTIONS" },
           { key: "Access-Control-Max-Age", value: "86400" },
         ],

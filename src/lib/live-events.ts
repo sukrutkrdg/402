@@ -53,7 +53,7 @@ export interface PaidCallEvent {
   priceUsd: number;
   at: string;
   /** Which chain settled it. Absent on legacy events (pre-Solana) = Base. */
-  network?: "base" | "solana" | "xlayer";
+  network?: "base" | "solana" | "xlayer" | "tempo";
 }
 
 export interface AlertEvent {
@@ -126,7 +126,7 @@ export function eventTimeMs(id: string): number {
 const finite = (n: unknown): number | null => (typeof n === "number" && Number.isFinite(n) ? n : null);
 
 /** Record one paid call by an outside payer. No payer, no request data — service, price, time. */
-export async function recordPaidCall(serviceId: string, mills: number, now = Date.now(), network?: "base" | "solana" | "xlayer"): Promise<void> {
+export async function recordPaidCall(serviceId: string, mills: number, now = Date.now(), network?: "base" | "solana" | "xlayer" | "tempo"): Promise<void> {
   try {
     if (kvSoftBudgetExceeded?.()) return;
     if (!SERVICE_ID.test(serviceId) || !Number.isFinite(mills) || mills <= 0) return;

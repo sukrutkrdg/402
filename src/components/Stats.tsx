@@ -231,7 +231,7 @@ interface SettlementRow {
   payer: string;
   tx: string;
   network: string;
-  rail: "x402" | "onchain";
+  rail: "x402" | "onchain" | "mpp";
   ours: boolean;
   txUrl: string;
   payerUrl: string | null;
@@ -980,7 +980,7 @@ export default function Stats() {
               {payers.byChain!.map((c) => (
                 <div key={c.chain} className="flex items-baseline gap-2">
                   <span className={c.chain === "solana" ? "text-violet-300" : c.chain === "near" ? "text-emerald-300" : "text-sky-300"}>
-                    {c.chain === "solana" ? "◎ Solana" : c.chain === "base" ? "⬡ Base" : c.chain === "near" ? "Ⓝ NEAR" : c.chain === "xlayer" ? "X Layer" : c.chain}
+                    {c.chain === "solana" ? "◎ Solana" : c.chain === "base" ? "⬡ Base" : c.chain === "near" ? "Ⓝ NEAR" : c.chain === "xlayer" ? "X Layer" : c.chain === "tempo" ? "Tempo" : c.chain}
                   </span>
                   <span className="font-mono text-lg font-bold">{c.calls}</span>
                   <span className="text-xs text-gray-500">call{c.calls === 1 ? "" : "s"} · ${c.usd.toFixed(3)}</span>
