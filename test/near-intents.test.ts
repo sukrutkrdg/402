@@ -348,6 +348,16 @@ describe("checkNearOrder", () => {
     expect(r.creditToken).toMatch(/^ck_/);
   });
 
+  it("mints nothing while the lock cannot be extended, then mints once", async () => {
+    const o = await order();
+    statusReply = { status: "SUCCESS", ...matchingEcho() };
+    kvMock.kvSetChecked.mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce({ ok: false });
+    await expect(checkNearOrder(o.orderId, o.orderSecret)).rejects.toMatchObject({ status: 503 });
+    expect(mintMock).not.toHaveBeenCalled();
+    expect(((await checkNearOrder(o.orderId, o.orderSecret)) as { status: string }).status).toBe("SUCCESS");
+    expect(mintMock).toHaveBeenCalledTimes(1);
+  });
+
   it("reports a refund without minting", async () => {
     const o = await order();
     statusReply = { status: "REFUNDED", ...matchingEcho(), swapDetails: { refundedAmountFormatted: "2.0", refundReason: "late" } };

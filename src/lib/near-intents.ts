@@ -422,7 +422,7 @@ export async function checkNearOrder(orderId: string, secret: string) {
 
   // One mint per order, however many polls race here. Short at first, so a
   // function that dies before minting does not leave a paid order answering
-  // PROCESSING for two weeks; extended to the order's life once minted.
+  // PROCESSING for two weeks; extended to the order's life right before minting.
   const won = await kvSetNx(mintLockKey(orderId), MINT_LOCK_SECONDS);
   if (!won) {
     return {
@@ -438,6 +438,15 @@ export async function checkNearOrder(orderId: string, secret: string) {
       ? Math.round(Number(s.swapDetails.amountOut) / 10_000)
       : Math.round(pack.usd * 100);
 
+  // The lock must outlive the order before credits exist: when this came after the
+  // mint and failed, the short lock lapsed and a later poll minted again.
+  const extend = () => kvSetChecked(mintLockKey(orderId), "1", ORDER_TTL).then((r) => r.ok).catch(() => false);
+  if (!(await extend()) && !(await extend())) {
+    console.error(`[near-credits] order ${orderId}: the mint lock was not extended, nothing minted`);
+    await kvDel(mintLockKey(orderId));
+    throw new NearOrderError("Swap settled but credits are temporarily unavailable (storage error) — poll again in a few minutes", 503);
+  }
+
   let minted: Awaited<ReturnType<typeof mintCredits>>;
   try {
     minted = await mintCredits(pack.credits, receivedCents / 100);
@@ -446,13 +455,6 @@ export async function checkNearOrder(orderId: string, secret: string) {
     // let the next poll try again rather than leaving a paid order stuck.
     await kvDel(mintLockKey(orderId));
     throw new NearOrderError(`Swap settled but minting failed — poll again shortly (${(err as Error).message})`, 503);
-  }
-  // Minted: from here the lock must outlive the order, or a later poll mints again.
-  // A failed extension would let the 120 s lock lapse and a later poll mint twice: retry once,
-  // and say so loudly if it still fails (audit 2026-12-24).
-  const extend = () => kvSetChecked(mintLockKey(orderId), "1", ORDER_TTL).then((r) => r.ok).catch(() => false);
-  if (!(await extend()) && !(await extend())) {
-    console.error(`[near-credits] order ${orderId}: minted but the mint lock was not extended`);
   }
   rec.sealedToken = seal(minted.creditToken, secret);
   const stored = (await kvSetChecked(orderKey(orderId), JSON.stringify(rec), ORDER_TTL)).ok;

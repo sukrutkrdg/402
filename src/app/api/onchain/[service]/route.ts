@@ -110,7 +110,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
   // The first hold is short (RESERVE_SEC, longer than maxDuration): if the
   // function is killed mid-call the release below never runs, and a 30-day hold
   // would burn a valid payment. It is extended to 30 days once the report is
-  // delivered.
+  // ready, before it is handed over.
   const usedKey = `onchain:tx:${txHash}`;
   const lock = await kvSetNxResult(usedKey, RESERVE_SEC);
   if (lock === "error") {
@@ -120,6 +120,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
     return NextResponse.json({ error: "This payment was already redeemed (or is being redeemed) — you were not charged again." }, { status: 409 });
   }
 
+  // True once the hash is marked spent for good: nothing may open it again.
+  let spent = false;
   try {
     const client = createPublicClient({ chain: base, transport: baseTransport(8000) });
 
@@ -334,14 +336,34 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
       );
     }
 
-    // Delivered: keep the hash spent for 30 days. If this write fails the short
-    // hold still blocks an immediate replay; the report itself is already paid.
-    // Retried once: if it never lands, the 180 s hold lapses and the hash could be redeemed again.
-    const spent = () => kvSetChecked(usedKey, "1", USED_SEC).then((r) => r.ok).catch(() => false);
-    if (!(await spent()) && !(await spent())) console.error(`[onchain] ${txHash}: delivered but the 30-day spent mark was not written`);
-    if (viaOrder) await consumeOnchainOrder(viaOrder);
-    await saveSample(service.id, data);
-    await recordSettlement({
+    const answer = NextResponse.json({
+      service: service.id,
+      builderCode: cfg.appBuilderCode,
+      data: withBaseReceipt(data, service.id, callParams),
+      paidVia: "onchain",
+      txHash,
+    });
+
+    // Spent for 30 days, written while the report is ready and not yet handed over.
+    // Handing it over unmarked let the 180 s hold lapse and the hash buy a second
+    // report. Marking before the handler would cost a payer their money whenever
+    // the function is killed in a slow report: the hash would outlast its 2 h window.
+    const markSpent = () => kvSetChecked(usedKey, "1", USED_SEC).then((r) => r.ok).catch(() => false);
+    if (!(await markSpent()) && !(await markSpent())) {
+      // If a write did land and the release below does not, this hash needs a hand.
+      console.error(`[onchain] ${txHash}: the spent mark was not confirmed, report not delivered`);
+      await giveCouponBack();
+      await kvDel(usedKey);
+      return NextResponse.json({ error: "Redemption is temporarily unavailable (storage error): retry in a few minutes (not consumed)." }, { status: 503 });
+    }
+    spent = true;
+
+    // Bookkeeping: the payer's only copy of the report is `answer`, so nothing here may cost them it.
+    const book = (what: string, p: Promise<unknown>) =>
+      p.catch((err) => console.error(`[onchain] ${txHash}: ${what} failed: ${(err as Error).message}`));
+    if (viaOrder) await book("order cleanup", consumeOnchainOrder(viaOrder));
+    await book("sample", saveSample(service.id, data));
+    await book("settlement log", recordSettlement({
       at: new Date().toISOString(),
       service: service.id,
       serviceName: service.name,
@@ -350,8 +372,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
       tx: txHash,
       network: "eip155:8453",
       rail: "onchain",
-    });
-    await logUsage(
+    }));
+    await book("usage", logUsage(
       service.id,
       true,
       srcHash(clientIp(req)),
@@ -361,17 +383,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ service: s
       false,
       false,
       payer && /^0x[0-9a-f]{40}$/.test(payer) ? srcHash(payer) : "",
-    );
+    ));
 
-    return NextResponse.json({
-      service: service.id,
-      builderCode: cfg.appBuilderCode,
-      data: withBaseReceipt(data, service.id, callParams),
-      paidVia: "onchain",
-      txHash,
-    });
+    return answer;
   } catch (err) {
-    await kvDel(usedKey);
+    if (!spent) await kvDel(usedKey);
     const message = err instanceof Error ? err.message : "Server error";
     return NextResponse.json({ error: message }, { status: 500 });
   }
