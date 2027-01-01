@@ -52,6 +52,7 @@ import { withPaymentTerms } from "@/lib/challenge-terms";
 import { challengeInputFor, paymentPayloadHint } from "@/lib/challenge-input";
 import { payerFromHeaders, networkFromHeaders, paymentReplayId, rawPaymentHeader } from "@/lib/payer";
 import { keepPaidAnswer, replayPaidAnswer, requestFingerprint, REPLAY_SECONDS } from "@/lib/paid-replay";
+import { claimLocally, releaseLocally } from "@/lib/local-payment-lock";
 import { closePurchase, holdUnconfirmed, purchaseFromHeaders } from "@/lib/unconfirmed-purchase";
 import { getBuyerAddress } from "@/lib/x402-client";
 import { indexFreshKey, INDEX_FRESH_SECONDS, indexSeededKey, INDEX_SEEDED_SECONDS } from "@/lib/index-freshness";
@@ -874,7 +875,8 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
     // Held for the duration of the call and kept only if the payment settled, so
     // an honest retry after a failure still works.
     // buy-credits fails closed on KV error (cannot mint without durable storage);
-    // other services never block a paying customer on a transient KV outage.
+    // other services never block a paying customer on a transient KV outage: they
+    // fall back to a lock in this instance's memory (src/lib/local-payment-lock.ts).
     // Keyed on what the payment IS (payer + nonce, or the Solana transaction),
     // not on the header's bytes: a re-serialised copy or the other header name
     // is the same payment. An undecodable header keeps the raw-bytes key.
@@ -886,16 +888,23 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
         : null;
     const replayPrint = candidateReplayKey ? requestFingerprint(service.id, req.url, rawPayHeader) : "";
     let replayKey: string | null = null;
+    // Claimed before KV is asked, so a copy that meets the outage finds this call.
+    const localOwner = candidateReplayKey ? claimLocally(candidateReplayKey, REPLAY_SECONDS) : false;
+    const releaseLocal = () => {
+      if (localOwner && candidateReplayKey) releaseLocally(candidateReplayKey);
+    };
     if (candidateReplayKey) {
       const lock = await kvSetNxResult(candidateReplayKey, REPLAY_SECONDS);
       if (lock === "acquired") {
         replayKey = candidateReplayKey;
-      } else if (lock === "held") {
+      } else if (lock === "held" || (!localOwner && service.id !== "buy-credits")) {
+        if (lock === "held") releaseLocal(); // KV has the say
         // Paid, settled, and the answer never arrived: give it again, uncharged.
         const again = await replayPaidAnswer(candidateReplayKey, service.id, replayPrint);
         if (again) return again;
         return NextResponse.json({ error: "This payment is already being processed or was already used." }, { status: 409 });
       } else if (service.id === "buy-credits") {
+        releaseLocal();
         return NextResponse.json({ error: "Payment storage temporarily unavailable — retry shortly (not charged)." }, { status: 503 });
       }
     }
@@ -906,6 +915,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
       const heldOnThrow = mint.pending ? await holdFailedPurchase(req, mint.pending) : null;
       if (mint.pending) await voidCredits(mint.pending.token).catch(() => {});
       if (couponHeld.key) await kvSet(couponHeld.key, "1", 3600).catch(() => {});
+      if (!heldOnThrow) releaseLocal();
       if (replayKey && !heldOnThrow) await kvDel(replayKey).catch(() => {});
       throw err;
     }
@@ -918,6 +928,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
       const id = purchaseFromHeaders(req.headers, mint.pending.tier, mint.pending.payer || "")?.id;
       if (id) await closePurchase(id).catch(() => false);
     }
+    if (res.status >= 400 && !heldPurchase) releaseLocal();
     if (replayKey && res.status >= 400 && !heldPurchase) await kvDel(replayKey).catch(() => {});
     // Who bought what: the settlement header names the tx and the payer; we add the service.
     if (hasPayment && res.status < 400) {
