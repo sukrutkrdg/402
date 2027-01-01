@@ -163,7 +163,7 @@ describe("declared examples are callable", () => {
 });
 
 /** Answers we do not have a real capture of yet. */
-const NO_EXAMPLE_YET = new Set<string>(["spend-audit", "whale-flow", "wallet-activity", "wallet-nfts", "b20-portfolio", "b20-launch-radar", "ai-wallet-security", "nft-floor", "onramp-quote", "onramp-coverage", "log-analyze", "morpho-liquidatable", "gas-payer", "paymaster-check", "url-to-json", "web-search", "web-extract"]);
+const NO_EXAMPLE_YET = new Set<string>(["log-analyze", "gas-payer"]);
 
 describe("static output examples", () => {
   it("belong to services that still exist", () => {

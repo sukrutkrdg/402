@@ -90,7 +90,7 @@ export const CHALLENGE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   "crypto-markets":
     "Crypto prices for the top coins by market cap: price, market cap, 24h change and volume from CoinGecko. limit= up to 100, vs= usd, eur and more. The whole market in one call. Not financial advice.",
   "yield-scout":
-    "USDC yield comparison on Base: live stablecoin supply rates from Aave v3, Moonwell, Morpho and Upshift, the best DeFi yield first, with yearly earnings for amount=. Not financial advice.",
+    "USDC yield comparison on Base: live stablecoin supply rates from Aave v3, Moonwell and Base Earn vaults, the best DeFi yield first, with yearly earnings for amount=. Not financial advice.",
   "polymarket-odds":
     "Polymarket odds for a prediction market: Yes/No probability, 24h volume, liquidity and resolution date. Search with query= (fed, btc) or a market slug. A probability, not financial advice.",
   "perp-funding":
