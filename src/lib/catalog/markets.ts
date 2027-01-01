@@ -152,7 +152,7 @@ export const MARKETS_SERVICES: ServiceDef[] = [
       name: "Market Pulse (trading-grade)",
       tagline: "Mood + attention + leverage, in one read",
       description:
-        "One trading-grade read where the single Fear & Greed number isn't enough. Combines three independent angles: mood (Fear & Greed), attention (what's trending), and leverage (OI-weighted perp funding tilt market-wide). The edge is the combination — greed + crowded longs = froth/long-squeeze risk; fear + crowded shorts = capitulation/short-squeeze setup. Returns a stance (frothy / capitulation_setup / risk_on / risk_off / neutral). One call, no key. A gauge, not a signal. Not financial advice.",
+        "One trading-grade read where the single Fear & Greed number isn't enough. Combines three independent angles: mood (Fear & Greed), attention (what's trending), and leverage (OI-weighted perp funding tilt market-wide). Greed + crowded longs = froth/long-squeeze risk; fear + crowded shorts = capitulation/short-squeeze setup. Returns a stance (frothy / capitulation_setup / risk_on / risk_off / neutral). A gauge, not a signal. Not financial advice.",
       price: "$0.03",
       icon: "🌡️",
       category: "Markets",
@@ -164,7 +164,7 @@ export const MARKETS_SERVICES: ServiceDef[] = [
       name: "Multi-Chain Gas Price Compare",
       tagline: "Which chain is cheapest to operate on right now",
       description:
-        "Live gas price on 13 EVM chains (Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain) turned into the USD cost of a transfer and a DEX swap at live native-token prices, ranked with the cheapest chain picked: one call instead of thirteen RPC reads. L2 L1-data fees are not included. A chain it could not read is 'unknown' and left out of the pick, never guessed. Gas units are typical estimates. Not financial advice.",
+        "Live gas price on 13 EVM chains (Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain) turned into the USD cost of a transfer and a DEX swap at live native-token prices, ranked with the cheapest chain picked. L2 L1-data fees are not included. A chain it could not read is 'unknown' and left out of the pick, never guessed. Gas units are typical estimates. Not financial advice.",
       price: "$0.002",
       icon: "⛽",
       category: "Markets",

@@ -52,7 +52,7 @@ export const ARBITRUM_SERVICES: ServiceDef[] = [
     name: "Arbitrum Safe Swap",
     tagline: "Check, then swap on Arbitrum: verdict, your policy and a guarded transaction in one call",
     description:
-      "safe-swap for Arbitrum (chain 42161). Runs arb-token-verdict on the token you buy, refuses it if the owner can still block selling (raisable tax, pause, blacklist), applies your policy (minVerdict, maxTradeUsd, maxSlippageBps, allowTokens), then returns the better of 0x and LCX Liberty DEX with its transaction guarded: known swap contract, approval only for it, exactly the amount asked. GO carries a ready-to-sign transaction; STOP names the failed rule. We never hold funds.",
+      "safe-swap for Arbitrum (chain 42161). Runs arb-token-verdict on the token you buy, refuses it if the owner can still block selling (raisable tax, pause, blacklist), applies your policy (minVerdict, maxTradeUsd, maxSlippageBps, allowTokens), then returns the better of 0x and LCX Liberty DEX with its transaction guarded: known swap contract, approval only for it, exactly the amount asked. GO = ready-to-sign transaction; STOP = the failed rule. We never hold funds.",
     price: "$0.04",
     icon: "🛡️",
     category: "Arbitrum",

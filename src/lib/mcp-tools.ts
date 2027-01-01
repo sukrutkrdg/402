@@ -25,6 +25,7 @@
  */
 
 import { SERVICES } from "./services";
+import { withWhenToUse } from "./when-to-use";
 
 export interface McpTool {
   name: string;
@@ -81,7 +82,7 @@ export function mcpToolList(): McpTool[] {
     // blurb (stripped of the 🆕 marker) + explicit required inputs + how it is
     // paid. Registries score description quality, and an agent choosing between
     // 137 tools has nothing else to go on.
-    const blurb = s.description.replace(/^\s*🆕\s*/u, "").trim();
+    const blurb = withWhenToUse(s.id, s.description.replace(/^\s*🆕\s*/u, "").trim());
     const reqNote = required.length ? ` Required input${required.length > 1 ? "s" : ""}: ${required.join(", ")}.` : "";
 
     // Nearly every endpoint is a read: it answers from live chain or third-party
