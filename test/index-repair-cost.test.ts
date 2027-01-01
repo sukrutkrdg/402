@@ -35,6 +35,7 @@ const base: IndexHealth = {
   expiringSoon: [],
   wrongPayTo: [],
   outdated: [],
+  settledAt: {},
   orphansSeen: [],
   note: "",
 };
@@ -149,11 +150,11 @@ describe("the refresh cron spends on whatever is closest to eviction", () => {
     // Number("") is 0 and Number(null) is 0, but Number(undefined) is NaN —
     // a NaN here would sort unpredictably and could park a never-settled
     // service at the back forever.
-    expect(src).toMatch(/Number\.isFinite\(settledAt\) && seen \? settledAt : 0/);
+    expect(src).toMatch(/seen && Number\.isFinite\(Number\(seen\)\) \? Number\(seen\) : 0/);
   });
 
   it("puts a service the index does not have ahead of one whose text changed", () => {
-    expect(src).toMatch(/missingNow\.has\(s\.id\) \? -2 : changed \? -1 : age/);
+    expect(src).toMatch(/urgent \? -3 : missing \? -2 : changed \? -1 : age/);
   });
 
   it("dates the timestamp on a successful settlement", () => {
@@ -313,7 +314,7 @@ describe("the conveyor can see what the index says, not only what we recorded", 
   it("treats absence from discovery as stale, whatever our own key says", () => {
     expect(cron).toMatch(/kvGetMany\(\s*pool\.flatMap/);
     expect(cron).toMatch(/const fresh = freshness\[i \* 3\]/);
-    expect(cron).toMatch(/!missingNow\.has\(s\.id\) && fresh/);
+    expect(cron).toMatch(/!missingNow\.has\(s\.id\) && notDue/);
   });
 
   it("reads the list the gap check writes, through one shared key", () => {

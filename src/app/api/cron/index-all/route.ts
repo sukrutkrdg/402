@@ -40,6 +40,7 @@ import { checkSurfaces, edgeClientCheck } from "@/lib/surface-check";
 import { recordKeepaliveSpend } from "@/lib/keepalive-economics";
 import { checkRepeatBuyers, repeatBuyerMessage } from "@/lib/repeat-buyers";
 import { checkBuyerFunds } from "@/lib/buyer-funds";
+import { checkIndexHealth, EVICTION_DAYS } from "@/lib/index-health";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -57,6 +58,19 @@ const MAX_PER_RUN = 20;
 /** Hard ceiling per invocation, in cents. A cap that cannot be exceeded matters
  *  more than the exact number: this route is the only scheduled thing that spends. */
 const MAX_SPEND_CENTS = 60;
+/** Calls that fail buy nothing, so they do not use up a settlement. This bounds
+ *  them: some services have nothing to sell on a given night (safe-earn with no
+ *  vault open), and a handful of those must not push out the ones that can pay. */
+const MAX_ATTEMPTS = 40;
+/** Stop starting new calls here, so the run always ends and reports. */
+const STOP_AFTER_MS = 230_000;
+
+const DAY_MS = 86_400_000;
+/** A listing this close to leaving goes before everything else. */
+const URGENT_DAYS = 7;
+/** Our own record of a payment counts for this long although the index does not
+ *  show it yet. After that the index is right and the payment left no mark. */
+const INDEX_LAG_MS = 3 * DAY_MS;
 
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -76,6 +90,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ skipped: "BUYER_PRIVATE_KEY not configured" });
   }
 
+  const startedAt = Date.now();
   const url = new URL(req.url);
   const only = (url.searchParams.get("only") || "").split(",").map((s) => s.trim()).filter(Boolean);
   const dryRun = url.searchParams.get("dry") === "1";
@@ -216,12 +231,17 @@ Wallet: ${funds.address}`);
    * so this cron was never going to touch them: we had paid to keep them alive,
    * the payment had kept nothing alive, and nothing would ever have retried.
    *
-   * cron/index-gap measures this four times a day and writes the list down.
-   * Reading it turns a permanent blind spot into one extra settlement.
+   * So the run asks the index itself, which costs three free requests and works
+   * when KV is out of quota. The list cron/index-gap wrote down is the fallback
+   * for a night the index cannot be read.
    */
-  const [missingNow, outdatedNow] = (await kvGetMany([MISSING_KEY, OUTDATED_KEY])).map(
+  const index = await checkIndexHealth(getConfig().payTo ?? "", ORIGIN).catch(() => null);
+  const indexRead = Boolean(index && !index.degraded);
+  const written = (await kvGetMany([MISSING_KEY, OUTDATED_KEY])).map(
     (list) => new Set((list ?? "").split(",").map((s) => s.trim()).filter(Boolean)),
   );
+  const missingNow = indexRead ? new Set(index!.missing.map((m) => m.id)) : written[0];
+  const outdatedNow = indexRead ? new Set(index!.outdated.map((m) => m.id)) : written[1];
 
   const freshness = await kvGetMany(
     pool.flatMap((s) => [indexFreshKey(s.id), indexSeededKey(s.id), listingFpKey(s.id)]),
@@ -239,21 +259,31 @@ Wallet: ${funds.address}`);
     const fp = listingFingerprint(s);
     const seenFp = freshness[i * 3 + 2];
     const seen = freshness[i * 3 + 1];
-    const settledAt = Number(seen);
-    const age = Number.isFinite(settledAt) && seen ? settledAt : 0;
+    const ours = seen && Number.isFinite(Number(seen)) ? Number(seen) : 0;
+    const theirs = Date.parse(index?.settledAt[s.id] ?? "") || 0;
+    // The index's own date decides, because its 30 days count from it. Ours only
+    // stands in while a payment is too recent to show there, or with no date from it.
+    const age = !theirs ? ours : Date.now() - ours < INDEX_LAG_MS ? Math.max(ours, theirs) : theirs;
+    const daysLeft = age ? EVICTION_DAYS - (Date.now() - age) / DAY_MS : 0;
+    const notDue = theirs ? Date.now() - age < INDEX_FRESH_SECONDS * 1000 : Boolean(fresh);
     const changed =
       (Boolean(seenFp) && seenFp !== fp) ||
       // The index itself shows an old text. Not again within a week of paying for it.
       (outdatedNow.has(s.id) && Date.now() - age > OUTDATED_RETRY_MS);
     if (!seenFp && fresh && !dryRun) await kvSet(listingFpKey(s.id), fp, LISTING_FP_SECONDS);
-    if (!only.length && !missingNow.has(s.id) && fresh && !changed) {
+    if (!only.length && !missingNow.has(s.id) && notDue && !changed) {
       results.push({ service: s.id, status: "fresh" });
       continue;
     }
-    // Absent from the index goes first: nobody can find it at all. A changed
-    // listing is next: its entry is out of date, but it is there. On 2026-12-31
-    // 35 reworded listings would have kept three absent services waiting days.
-    staleSet.push({ s, seededAt: missingNow.has(s.id) ? -2 : changed ? -1 : age, age });
+    // About to leave goes first: 207 changed listings at 20 a night would have kept
+    // a due one waiting for longer than it had left. Then the absent ones, which
+    // nobody can find at all, then the changed ones, which are out of date but there.
+    const missing = missingNow.has(s.id);
+    const urgent = !missing && Boolean(theirs) && daysLeft <= URGENT_DAYS;
+    // Above the ceiling a service is only bought as the first of a run, so an
+    // urgent one has to be first or it is put off every night until it is gone.
+    const first = urgent && s.id !== "buy-credits" && priceCents(s.price) > MAX_SPEND_CENTS;
+    staleSet.push({ s, seededAt: first ? -4 : urgent ? -3 : missing ? -2 : changed ? -1 : age, age });
   }
   // Within a group, the one settled longest ago is the closest to falling out.
   staleSet.sort((a, b) => a.seededAt - b.seededAt || a.age - b.age);
@@ -267,7 +297,11 @@ Wallet: ${funds.address}`);
       results.push({ service: s.id, status: "skipped-ai-unavailable" });
       continue;
     }
-    const cents = priceCents(s.price);
+    // Credit packs are kept listed with the smallest pack: the money reaches our own
+    // payout wallet and the credit is thrown away. The listed $5.00 pack would take
+    // more than a week of this budget.
+    const pack = s.id === "buy-credits" ? "0.25" : null;
+    const cents = priceCents(pack ? `$${pack}` : s.price);
     // The cap bounds a run; it must not make an endpoint unbuyable. Our two
     // $0.75 reports cost more than the whole per-run budget, so `spent + cents >
     // cap` was true for them at spent = 0 — they were deferred every single run,
@@ -292,18 +326,12 @@ Wallet: ${funds.address}`);
     // cap plus one price.
     const exempt = spent === 0 && exempted === 0 && cents > MAX_SPEND_CENTS;
     const overCap = !exempt && spent + cents > MAX_SPEND_CENTS;
-    if (attempts >= MAX_PER_RUN || overCap) {
+    const settled = dryRun ? attempts : refreshed;
+    if (settled >= MAX_PER_RUN || attempts >= MAX_ATTEMPTS || overCap || Date.now() - startedAt > STOP_AFTER_MS) {
       results.push({ service: s.id, status: "deferred-next-run" });
       continue;
     }
-    // buy-credits mints spendable balance; refreshing it would be buying our own
-    // credit with our own money for nothing.
-    if (s.id === "buy-credits") {
-      results.push({ service: s.id, status: "skipped-mints-credit" });
-      continue;
-    }
-
-    const params = exampleInputFor(s) ?? {};
+    const params = pack ? { tier: pack } : (exampleInputFor(s) ?? {});
     const missingRequired = s.params.filter((p) => p.required && !params[p.name]).map((p) => p.name);
     if (missingRequired.length) {
       // The declaration cannot produce a runnable call, so neither can an agent.
@@ -340,6 +368,9 @@ Wallet: ${funds.address}`);
         await kvSet(listingFpKey(s.id), listingFingerprint(s), LISTING_FP_SECONDS);
       }
     } catch (e) {
+      // No answer is not proof of no payment, so it counts against the money ceiling.
+      if (exempt) exempted = cents;
+      else spent += cents;
       results.push({ service: s.id, status: e instanceof Error ? e.message.slice(0, 60) : "error" });
     }
   }
@@ -367,6 +398,7 @@ Wallet: ${funds.address}`);
 
   return NextResponse.json({
     refreshed,
+    indexRead,
     staleFound: stale,
     spentCents: spent,
     capCents: MAX_SPEND_CENTS,

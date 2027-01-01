@@ -176,6 +176,8 @@ export interface IndexHealth {
   wrongPayTo: Array<{ id: string; indexedPayTo: string }>;
   /** Listed with a text we no longer publish, or without the example answer we do publish. */
   outdated: Array<{ id: string; why: string[]; lastUpdated: string }>;
+  /** When the index last saw a payment for each row it holds. This is what its 30 days count from. */
+  settledAt: Record<string, string>;
   orphansSeen: string[];
   note: string;
 }
@@ -254,7 +256,8 @@ export async function checkIndexHealth(payTo: string, siteUrl: string): Promise<
       }
       continue;
     }
-    const liveMicro = priceToMicro(s.price);
+    // Credit packs have no single price: the index shows the pack that was bought last.
+    const liveMicro = s.id === "buy-credits" ? null : priceToMicro(s.price);
     const idxMicro = rec.accept.amount ? Number(rec.accept.amount) : null;
     if (liveMicro !== null && idxMicro !== null && idxMicro !== liveMicro) {
       stalePrice.push({
@@ -338,6 +341,7 @@ export async function checkIndexHealth(payTo: string, siteUrl: string): Promise<
     expiringSoon: expiringSoon.sort((a, b) => a.daysLeft - b.daysLeft),
     wrongPayTo,
     outdated: outdated.sort((a, b) => (a.id < b.id ? -1 : 1)),
+    settledAt: Object.fromEntries([...seen].flatMap(([id, r]) => (r.lastCalledAt ? [[id, r.lastCalledAt]] : []))),
     orphansSeen,
     note:
       "Discovery records refresh only on a new successful settlement. After a price change, " +

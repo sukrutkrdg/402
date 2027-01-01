@@ -40,6 +40,7 @@ const base: IndexHealth = {
   expiringSoon: [],
   wrongPayTo: [],
   outdated: [],
+  settledAt: {},
   orphansSeen: [],
   note: "",
 };

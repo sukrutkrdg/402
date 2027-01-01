@@ -36,7 +36,7 @@ export const MARKETS_SERVICES: ServiceDef[] = [
       tagline: "The futures side of a trade — funding, OI, basis, crowding",
       description:
         "Choosing between spot and a perp? This is the data that choice needs. Aggregate OI-weighted perpetual funding, open interest and basis for a coin across venues (CoinGecko, no key): who pays whom (longs crowded vs shorts crowded), the carry you earn or bleed holding the perp, and contango vs backwardation. Verdict neutral / elevated / extreme. Pass symbol=BTC. Funding annualised as an estimate (8h intervals assumed). A market-structure signal, not a price call. Not financial advice.",
-      price: "$0.04",
+      price: "$0.005",
       icon: "📑",
       category: "Markets",
       params: [{ name: "symbol", label: "Coin symbol (BTC, ETH, SOL…)", placeholder: "BTC", required: true }],
@@ -165,7 +165,7 @@ export const MARKETS_SERVICES: ServiceDef[] = [
       tagline: "Which chain is cheapest to operate on right now",
       description:
         "Live gas price on 13 EVM chains (Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain) turned into the USD cost of a transfer and a DEX swap at live native-token prices, ranked with the cheapest chain picked: one call instead of thirteen RPC reads. L2 L1-data fees are not included. A chain it could not read is 'unknown' and left out of the pick, never guessed. Gas units are typical estimates. Not financial advice.",
-      price: "$0.01",
+      price: "$0.002",
       icon: "⛽",
       category: "Markets",
       params: [],
@@ -282,7 +282,7 @@ export const MARKETS_SERVICES: ServiceDef[] = [
       tagline: "All DEX pools for a token, deepest first",
       description:
         "Lists every DEX pool for a Base token (pair address, DEX, quote symbol, price, liquidity, 24h volume), sorted by liquidity. Tells agents where — and how deep — a token can be traded.",
-      price: "$0.02",
+      price: "$0.005",
       icon: "🏊",
       category: "Markets",
       params: [{ name: "address", label: "Token contract address", placeholder: "0x… token", required: true }],
@@ -334,7 +334,7 @@ export const MARKETS_SERVICES: ServiceDef[] = [
       tagline: "Name, logo, website & socials for a token",
       description:
         "Metadata for a Base token: name, symbol, logo image, official website and social links (X/Telegram/etc.) plus price & liquidity — from DexScreener. For agents and UIs enriching a token.",
-      price: "$0.01",
+      price: "$0.005",
       icon: "🪪",
       category: "Markets",
       params: [{ name: "address", label: "Token contract address", placeholder: "0x… token", required: true }],
@@ -359,7 +359,7 @@ export const MARKETS_SERVICES: ServiceDef[] = [
       tagline: "Top DeFi protocols by TVL, filterable by chain & category",
       description:
         "Top DeFi protocols ranked by total value locked (DefiLlama), with 1d/7d change — CEX/Chain/Bridge excluded so this is real DeFi. Pass chain= (e.g. base) to filter to protocols active on it, category= (e.g. Lending, Dexes) to narrow, limit= up to 50. tvlUsd is the protocol's GLOBAL TVL; chain filters presence, not per-chain TVL. The DeFi-rankings commodity, served cheap. Not financial advice.",
-      price: "$0.01",
+      price: "$0.002",
       icon: "🏦",
       category: "Markets",
       params: [
@@ -438,7 +438,7 @@ export const MARKETS_SERVICES: ServiceDef[] = [
       tagline: "Event prediction probabilities & consensus odds from Polymarket",
       description:
         "🆕 Queries Polymarket's Gamma CLOB for active prediction markets. Resolves event outcome probabilities (Yes/No %), 24h volume, liquidity, and resolution date in one call. Designed for AI agents that need a real-world reality check before trading, hedging, or rebalancing treasury. Pass query= (e.g. 'fed', 'btc', 'kraken-ipo-in-2025'). A probabilistic signal, not financial advice.",
-      price: "$0.02",
+      price: "$0.005",
       icon: "🔮",
       category: "Markets",
       params: [{ name: "query", label: "Market topic, question or slug", placeholder: "fed", required: true }],
