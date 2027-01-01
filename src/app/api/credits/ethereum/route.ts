@@ -134,7 +134,11 @@ export async function POST(req: NextRequest) {
       { status: 409 },
     );
   }
-  const release = () => kvDel(usedKey).catch(() => {});
+  let sold = false;
+  // Once credits exist for this hash, nothing may open it again.
+  const release = async () => {
+    if (!sold) await kvDel(usedKey).catch(() => {});
+  };
 
   try {
     const c = client();
@@ -227,15 +231,24 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Marked before minting: when this came after it and failed, the short hold ran
+    // out and the same payment could be claimed a second time.
+    const mark = () => kvSetChecked(usedKey, "1", CLAIMED_SEC).then((r) => r.ok).catch(() => false);
+    if (!(await mark()) && !(await mark())) {
+      // If the write did land and the release below does not, this hash needs a hand.
+      console.error(`[eth-credits] ${txHash}: the claimed mark was not confirmed, nothing minted`);
+      await release();
+      return NextResponse.json({ error: "Credits are temporarily unavailable (storage error): retry in a few minutes (not consumed)." }, { status: 503 });
+    }
+
     let minted;
     try {
       minted = await mintCredits(credit.cents, credit.paidUsd);
+      sold = true;
     } catch (err) {
       await release();
       return NextResponse.json({ error: (err as Error).message }, { status: 503 });
     }
-    const mark = () => kvSetChecked(usedKey, "1", CLAIMED_SEC).then((r) => r.ok).catch(() => false);
-    if (!(await mark()) && !(await mark())) console.error(`[eth-credits] ${txHash}: minted but the claimed mark was not written`);
     if (viaOrder) {
       await Promise.all([
         kvDel(`ethcredit:order:${viaOrder.orderId}`).catch(() => {}),
@@ -282,6 +295,6 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     await release();
     console.error("[eth-credits]", (err as Error).message);
-    return NextResponse.json({ error: "Could not complete the claim: retry (not consumed)." }, { status: 500 });
+    return NextResponse.json({ error: sold ? "The credits were issued but the answer failed: get the token with POST /api/credits/recover, signed by the paying wallet." : "Could not complete the claim: retry (not consumed)." }, { status: 500 });
   }
 }

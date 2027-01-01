@@ -197,12 +197,24 @@ describe("POST /api/credits/ethereum", () => {
     expect(kvMock.kvDel).toHaveBeenCalledTimes(3);
   });
 
-  it("still returns 200 if writing the claimed mark fails twice after minting", async () => {
+  it("mints nothing when the claimed mark cannot be written, and frees the payment for a retry", async () => {
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     kvMock.kvSetChecked.mockResolvedValue({ ok: false });
     const signature = await account.signMessage({ message: ethCreditClaimMessage(HASH) });
-    expect((await post({ txHash: HASH, signature })).status).toBe(200);
+    expect((await post({ txHash: HASH, signature })).status).toBe(503);
+    expect(creditsMock.mintCredits).not.toHaveBeenCalled();
+    expect(kvMock.kvDel).toHaveBeenCalledWith(`ethcredit:tx:${HASH}`);
     expect(errSpy).toHaveBeenCalled();
+    errSpy.mockRestore();
+  });
+
+  it("marks the payment as claimed before it mints, and never frees it afterwards", async () => {
+    settleMock.mockRejectedValueOnce(new Error("late failure"));
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const signature = await account.signMessage({ message: ethCreditClaimMessage(HASH) });
+    expect((await post({ txHash: HASH, signature })).status).toBe(500);
+    expect(kvMock.kvSetChecked.mock.invocationCallOrder[0]).toBeLessThan(creditsMock.mintCredits.mock.invocationCallOrder[0]);
+    expect(kvMock.kvDel).not.toHaveBeenCalled();
     errSpy.mockRestore();
   });
 

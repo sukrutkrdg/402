@@ -469,6 +469,54 @@ export function childRefusalMessage(
   }
 }
 
+/** KEYS: child record, today's spend, this hour's spend, parent balance, parent remainder. Read only. */
+const PRECHECK_LUA = `
+local h = redis.call('HMGET', KEYS[1], 'status', 'allow', 'max', 'cap', 'hcap')
+return {h[1] or '', h[2] or '', h[3] or '0', h[4] or '0', h[5] or '0', redis.call('GET', KEYS[2]) or '0', redis.call('GET', KEYS[3]) or '0', redis.call('GET', KEYS[4]) or '', redis.call('GET', KEYS[5]) or '0'}
+`;
+
+export type RunPrecheck = { ok: true } | { ok: false; status: number; error: string };
+
+/**
+ * Could this child token pay for all of these calls? Null when it is not a child.
+ *
+ * A child has no balance, so a workflow that looked at the token's own balance
+ * refused every one. This reads what each call will be held to, so a run that
+ * cannot finish is refused before its first step is charged. It decides nothing
+ * else: every step is still charged, and refused, by the debit script. The
+ * parent's balance is never stated, only that it is too low.
+ */
+export async function childRunPrecheck(token: string, calls: Array<{ service: string; mills: number }>): Promise<RunPrecheck | null> {
+  const t = (token || "").trim();
+  if (!kvConfigured() || !isCreditTokenShape(t)) return null;
+  const id = creditHandle(t);
+  const parentHandle = await childParent(id);
+  if (!parentHandle) return null;
+  const bal = `credit:${parentHandle}`;
+  const r = await kvEval<string[]>(PRECHECK_LUA, [recordKey(id), spendKey(id), hourSpendKey(id), bal, `${bal}:mills`], []);
+  if (!Array.isArray(r)) return { ok: false, status: 503, error: "This fleet token's limits could not be read. Nothing was charged; retry shortly." };
+  const [status, allow, max, cap, hcap, spent, hspent, cents, rest] = r.map(String);
+  const no = (reason: ChildRefusal): RunPrecheck => ({ ok: false, ...childRefusalMessage(reason, Number(spent), Number(cap)) });
+  if (!status) return no("revoked");
+  if (status !== "active") return no("paused");
+  for (const c of calls) {
+    if (allow && !allow.includes(`,${c.service},`)) return { ok: false, status: 403, error: `This fleet token is not allowed to call ${c.service}. Nothing was charged.` };
+    if (Number(max) > 0 && c.mills > Number(max)) return { ok: false, status: 403, error: `${c.service} costs more than this fleet token's per-call maximum. Nothing was charged.` };
+  }
+  const total = calls.reduce((sum, c) => sum + c.mills, 0);
+  const left = (limit: string, used: string) => Math.max(0, Number(limit) - Number(used));
+  const over = (room: number, when: string): RunPrecheck => ({
+    ok: false,
+    status: 403,
+    error: `This workflow costs $${usd(total)} and this fleet token can spend $${usd(room)} more ${when} (UTC). Nothing was charged.`,
+  });
+  if (total > left(cap, spent)) return over(left(cap, spent), "today");
+  if (Number(hcap) > 0 && total > left(hcap, hspent)) return over(left(hcap, hspent), "this hour");
+  if (cents === "") return no("parent_gone");
+  if (Number(cents) * 10 - Number(rest) < total) return { ok: false, status: 402, error: "The balance this fleet token spends from is too low for this workflow. Nothing was charged." };
+  return { ok: true };
+}
+
 // ---------------------------------------------------------------- swap policy
 //
 // A parent can bind trading rules to a child: the weakest verdict it may buy,

@@ -14,6 +14,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { GET as paidServiceGET } from "@/app/api/x402/[service]/route";
 import { planWorkflow, quotePlan, runPlan, type PaidCaller } from "@/lib/workflows";
 import { creditBalance, isCreditTokenShape } from "@/lib/credits";
+import { childRunPrecheck } from "@/lib/fleet";
+import { priceMills } from "@/lib/price";
 import { clientIp, rateLimitKv } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -49,16 +51,24 @@ export async function POST(req: NextRequest) {
   const { plan } = planned;
   const quote = await quotePlan(plan, req);
   const token = (req.headers.get("x-credit-token") || "").trim();
+  // A fleet child has no balance of its own: it spends its parent's, within its
+  // limits. Asked only for a token without a balance, so others cost no extra read.
+  const childCheck = () => childRunPrecheck(token, quote.steps.map((s) => ({ service: s.service, mills: priceMills(s.price) })));
 
   if (dryRun) {
     const balanceCents = isCreditTokenShape(token) ? await creditBalance(token) : null;
+    const child = balanceCents !== null && balanceCents <= 0 ? await childCheck() : null;
     return NextResponse.json({
       dryRun: true,
       charged: false,
       workflow: plan.name,
       stopOnStop: plan.stopOnStop,
       quote,
-      ...(balanceCents !== null ? { creditBalanceUsd: balanceCents / 100, sufficient: balanceCents * 10 >= quote.totalMills } : {}),
+      ...(child
+        ? { fleetChild: true, sufficient: child.ok, ...(child.ok ? {} : { reason: child.error }) }
+        : balanceCents !== null
+          ? { creditBalanceUsd: balanceCents / 100, sufficient: balanceCents * 10 >= quote.totalMills }
+          : {}),
     });
   }
 
@@ -76,7 +86,9 @@ export async function POST(req: NextRequest) {
   // Refuse up front when the balance cannot cover the quote, rather than
   // charging the first steps of a run that cannot finish.
   const balanceCents = await creditBalance(token);
-  if (balanceCents * 10 < quote.totalMills) {
+  const child = balanceCents <= 0 ? await childCheck() : null;
+  if (child && !child.ok) return NextResponse.json({ error: child.error, quote, fleetChild: true }, { status: child.status });
+  if (!child && balanceCents * 10 < quote.totalMills) {
     return NextResponse.json(
       {
         error: `Insufficient credits for this workflow: it costs $${quote.totalUsd.toFixed(3)} and the balance is $${(balanceCents / 100).toFixed(2)}. Nothing was charged.`,
