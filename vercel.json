@@ -18,6 +18,10 @@
       "schedule": "0 3 * * *"
     },
     {
+      "path": "/api/cron/index-catchup",
+      "schedule": "0 9,15,21 * * *"
+    },
+    {
       "path": "/api/cron/index-gap",
       "schedule": "0 6,18 * * *"
     },
