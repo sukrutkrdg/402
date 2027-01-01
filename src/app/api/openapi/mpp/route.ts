@@ -4,7 +4,8 @@
  * main file has no room for every service twice.
  */
 
-import { MPP_HOST, mppCurrency, soldOverMpp } from "@/lib/mpp-pay";
+import { soldOverMpp } from "@/lib/mpp-info";
+import { MPP_HOST, mppCurrency } from "@/lib/mpp-pay";
 import { openApi200For } from "@/lib/morpho-health-output-contract";
 import { paymentPrice, queryParameters } from "@/lib/openapi-operation";
 import { SERVICES } from "@/lib/services";

@@ -47,7 +47,7 @@ export default async function Home({
           <div className="home-micro">
             <span>No account</span>
             <span>No API key</span>
-            <span>USDC settlement</span>
+            <span>USDC on Base, Solana or Tempo</span>
           </div>
         </div>
         <div className="home-hero-pulse">
@@ -56,7 +56,7 @@ export default async function Home({
       </section>
 
       <div className="home-trust" aria-label="Protocol properties">
-        <span><BadgeCheck size={14} aria-hidden="true" /> x402 v2</span>
+        <span><BadgeCheck size={14} aria-hidden="true" /> x402 v2 and MPP</span>
         <span><Blocks size={14} aria-hidden="true" /> Builder Codes</span>
         <span><FileCheck2 size={14} aria-hidden="true" /> Signed responses</span>
         <span><KeyRound size={14} aria-hidden="true" /> MCP ready</span>

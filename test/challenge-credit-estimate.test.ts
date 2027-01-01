@@ -38,4 +38,17 @@ describe("prepaid credit offer in payment challenges", () => {
     const offer = body.alternatives.find((a: { action: string }) => a.action === "buy-credits");
     expect(offer.gives).toContain("Prepaid credits for paid services");
   });
+
+  it("offers the MPP route for Tempo only where it sells, and only while it is on", async () => {
+    const offered = async (service: string) => {
+      const res = await GET(new NextRequest(`https://402.com.tr/api/x402/${service}?address=0x1`), { params: Promise.resolve({ service }) });
+      return (await res.json()).alternatives.find((a: { action: string }) => a.action === "pay-mpp")?.url;
+    };
+    vi.stubEnv("MPP_SECRET_KEY", "");
+    expect(await offered("token-risk")).toBeUndefined();
+    vi.stubEnv("MPP_SECRET_KEY", "k".repeat(32));
+    expect(await offered("token-risk")).toBe("https://402.com.tr/api/mpp/token-risk?address=0x1");
+    expect(await offered("buy-credits")).toBeUndefined();
+    vi.unstubAllEnvs();
+  });
 });

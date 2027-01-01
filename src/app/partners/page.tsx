@@ -144,6 +144,10 @@ x-credit-token: ck_PARENT_TREASURY_TOKEN
             .
           </li>
           <li>
+            <strong className="text-gray-200">Your agents hold money on Tempo:</strong> the same services are sold at{" "}
+            <code className="codechip">/api/mpp/&lt;service&gt;</code> for USDC.e over MPP, at the same prices.
+          </li>
+          <li>
             <strong className="text-gray-200">Embedded wallet &amp; volume partners:</strong> On-chain swap integrator
             fee revenue share (bps settled directly inside the swap transaction) + dedicated SLA/RPC capacity.
           </li>

@@ -14,6 +14,7 @@
  * parts) and v1.0 (`SendMessage`, oneof parts, ROLE_* enums).
  */
 
+import { mppOn } from "@/lib/mpp-info";
 import { getService } from "./catalog";
 
 export const A2A_PATH = "/api/a2a";
@@ -138,7 +139,7 @@ export function agentCard(origin: string) {
     supportedInterfaces: [{ url, protocolBinding: "JSONRPC", protocolVersion: "1.0" }],
     name: "x402 Bazaar",
     description:
-      "Token safety and guarded swaps for AI agents across Base, Ethereum, Arbitrum, Optimism, Solana and 10 more chains — paid per call in USDC over x402 on Base and Solana, or funded once with USDC/USDT on Ethereum mainnet (POST /api/credits/ethereum → prepaid x-credit-token, zero per-call gas or signature). Honeypot / rug-pull / scam checks, pre-trade gates, tokenized stocks and swaps checked before you sign. This A2A agent is a free concierge: tell it what you need and it returns the exact paid endpoint, price and how to pay.",
+      `Token safety and guarded swaps for AI agents across Base, Ethereum, Arbitrum, Optimism, Solana and 10 more chains — paid per call in USDC over x402 on Base and Solana${mppOn() ? " or in USDC.e over MPP on Tempo (/api/mpp/{service})" : ""}, or funded once with USDC/USDT on Ethereum mainnet (POST /api/credits/ethereum → prepaid x-credit-token, zero per-call gas or signature). Honeypot / rug-pull / scam checks, pre-trade gates, tokenized stocks and swaps checked before you sign. This A2A agent is a free concierge: tell it what you need and it returns the exact paid endpoint, price and how to pay.`,
     provider: { organization: "x402 Bazaar", url: origin },
     iconUrl: `${origin}/icon`,
     version: "1.0.0",

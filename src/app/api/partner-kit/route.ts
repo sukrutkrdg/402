@@ -7,6 +7,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { mppOn, tempoFunding } from "@/lib/mpp-info";
 import { getConfig, getSiteUrl } from "@/lib/config";
 import { CREDIT_TIERS } from "@/lib/credits";
 import { EVM_CHAINS } from "@/lib/evm-chains";
@@ -65,6 +66,7 @@ export function GET() {
             unusedPrincipalRefund: `${site}/api/credits/refund`,
             basePurchase: `${site}/api/x402/buy-credits`,
           },
+          ...(mppOn() ? { payPerCallOnTempo: tempoFunding(site) } : {}),
           swapIntegratorFeeShare: {
             summary:
               "For embedded wallet partners, swaps routed through 0x or LCX Liberty DEX support an on-chain integrator fee (bps) settled inside the swap transaction itself — aligning revenue with protected swap volume rather than API call counts.",

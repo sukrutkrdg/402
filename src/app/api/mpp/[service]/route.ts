@@ -23,13 +23,12 @@ import {
   mppChallenge,
   mppNetwork,
   mppRealm,
-  mppSecret,
   paymentProblem,
   settleMppPayment,
-  soldOverMpp,
   unknownOutcome,
   type CheckedPayment,
 } from "@/lib/mpp-pay";
+import { mppSecret, soldOverMpp } from "@/lib/mpp-info";
 import { refusalView } from "@/lib/preview";
 import { priceMills } from "@/lib/price";
 import { clientIp, rateLimit, rateLimitKv } from "@/lib/rate-limit";

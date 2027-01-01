@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { soldOverMpp, tempoSnippet } from "@/lib/mpp-info";
 import type { ServiceMeta } from "./service-types";
 
 interface ServiceCodeModalProps {
@@ -16,7 +17,7 @@ export default function ServiceCodeModal({
   isOpen,
   onClose,
 }: ServiceCodeModalProps) {
-  const [tab, setTab] = useState<"ts" | "py" | "mcp" | "curl">("ts");
+  const [tab, setTab] = useState<"ts" | "tempo" | "py" | "mcp" | "curl">("ts");
   const [copied, setCopied] = useState(false);
 
   if (!isOpen || !service) return null;
@@ -36,12 +37,16 @@ export default function ServiceCodeModal({
 
   // TypeScript Snippet
   const tsSnippet = `// ⚡ Call ${service.name} from TypeScript / Node.js
-import { wrapFetchWithPayment } from "@x402/fetch";
+// npm i @x402/fetch @x402/evm viem
+import { x402Client, wrapFetchWithPayment } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
 import { privateKeyToAccount } from "viem/accounts";
 
 // 1. Setup payment client (Base L2 USDC)
 const account = privateKeyToAccount(process.env.AGENT_PRIVATE_KEY as \`0x\${string}\`);
-const paidFetch = wrapFetchWithPayment(fetch, { account });
+const client = new x402Client();
+client.register("eip155:8453", new ExactEvmScheme(account));
+const paidFetch = wrapFetchWithPayment(fetch, client);
 
 // 2. Call x402 Bazaar endpoint
 async function query${service.id.replace(/[^a-zA-Z0-9]/g, "")}() {
@@ -73,7 +78,7 @@ if res.status_code == 200:
     data = res.json()
     print("✓ Success:", data)
 elif res.status_code == 402:
-    print("x402 Payment Required:", res.headers.get("x402-payment-required"))
+    print("x402 Payment Required:", res.headers.get("payment-required"))
     # Pay with any x402 client (https://docs.cdp.coinbase.com/x402), then retry
 `;
 
@@ -106,6 +111,7 @@ ${service.params.map((p) => `      "${p.name}": { "type": "string", "description
 
   const snippets = {
     ts: tsSnippet,
+    tempo: tempoSnippet(fullUrl.replace("/api/x402/", "/api/mpp/")),
     py: pySnippet,
     mcp: mcpSnippet,
     curl: curlSnippet,
@@ -157,6 +163,7 @@ ${service.params.map((p) => `      "${p.name}": { "type": "string", "description
           {(
             [
               { id: "ts", label: "TypeScript / Node" },
+              ...(soldOverMpp(service.id) ? [{ id: "tempo", label: "Pay on Tempo (MPP)" } as const] : []),
               { id: "py", label: "Python" },
               { id: "mcp", label: "MCP Tool" },
               { id: "curl", label: "cURL" },
@@ -191,7 +198,7 @@ ${service.params.map((p) => `      "${p.name}": { "type": "string", "description
 
         {/* Footer */}
         <div className="flex items-center justify-between text-xs text-gray-400 pt-1">
-          <span>Gasless Base L2 settlement · Builder Code attributed</span>
+          <span>{tab === "tempo" ? "USDC.e on Tempo, same price" : "Gasless Base L2 settlement · Builder Code attributed"}</span>
           <button onClick={onClose} className="btn-ghost !py-1.5 !px-4 text-xs cursor-pointer">
             Close
           </button>

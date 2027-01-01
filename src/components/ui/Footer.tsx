@@ -14,7 +14,7 @@ export function SiteFooter() {
               <span className="brand-mark">402</span>
               <span className="brand-copy"><strong>x402 Bazaar</strong><small>Agent API network</small></span>
             </Link>
-            <p>Pay-per-call APIs for agents. USDC settlement over x402 with onchain attribution.</p>
+            <p>Pay-per-call APIs for agents. Paid in USDC over x402 on Base and Solana, or over MPP on Tempo.</p>
           </div>
           {FOOTER_LINKS.map((group) => (
             <div key={group.title}>

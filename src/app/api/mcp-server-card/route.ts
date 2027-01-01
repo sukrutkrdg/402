@@ -8,6 +8,7 @@
  * live from the same catalog the running server registers, so it never drifts.
  */
 
+import { tempoHint } from "@/lib/mpp-info";
 import { mcpToolList } from "@/lib/mcp-tools";
 import { getSiteUrl } from "@/lib/config";
 import { nearCreditHint } from "@/lib/near-funding";
@@ -71,7 +72,8 @@ export function GET() {
       instructions:
         "Guarded swaps (safe-swap, stock-safe-swap, sol-safe-swap, near-swap: checked before the agent signs) plus pay-per-call onchain-safety, wallet-intel & AI tools. Free tier: 1 call/day/service then a preview. For unlimited paid calls set X402_CREDIT_TOKEN (prepaid, no wallet) or AGENT_PRIVATE_KEY. Install: npx -y x402-bazaar-mcp." +
         ethCreditHint(getSiteUrl()) +
-        nearCreditHint(getSiteUrl()),
+        nearCreditHint(getSiteUrl()) +
+        tempoHint(getSiteUrl()),
       tools,
       _meta: {
         npm: "https://www.npmjs.com/package/x402-bazaar-mcp",

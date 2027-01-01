@@ -1,6 +1,7 @@
 # Development notes
 
-Pay-per-call API marketplace on Base (402.com.tr): services sold over x402 in USDC on Base,
+Pay-per-call API marketplace on Base (402.com.tr): services sold over x402 in USDC on Base
+and Solana, and over MPP in USDC.e on Tempo (`/api/mpp/*`),
 settled by the Coinbase CDP facilitator, with Builder Code attribution. Next.js on Vercel, Upstash
 Redis (KV) for counters, credits and state. See README.md for the architecture.
 

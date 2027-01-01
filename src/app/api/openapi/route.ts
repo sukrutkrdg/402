@@ -1,5 +1,6 @@
 /** OpenAPI 3.1 spec of the paid endpoints — for agents/tools that import APIs. Served at /openapi.json. */
 
+import { mppOn } from "@/lib/mpp-info";
 import { SERVICES } from "@/lib/services";
 import { getConfig, getSiteUrl } from "@/lib/config";
 import { nearCreditsOn } from "@/lib/near-funding";
@@ -244,7 +245,7 @@ export function GET() {
         title: "x402 Bazaar",
         version: "1.0.0",
         description:
-          "Pay-per-call APIs for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood, NEAR and Solana via the x402 protocol (settled in USDC on Base; credits can be bought from NEAR). Each endpoint returns HTTP 402 with payment requirements; an x402 client pays a USDC micro-payment and retries.",
+          `Pay-per-call APIs for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood, NEAR and Solana via the x402 protocol (settled in USDC on Base or Solana${mppOn() ? ", or over MPP in USDC.e on Tempo at /api/mpp/{service}" : ""}; credits can be bought from NEAR). Each endpoint returns HTTP 402 with payment requirements; an x402 client pays a USDC micro-payment and retries.`,
       },
       servers: [{ url: site }],
       "x-x402": { network: "eip155:8453", asset: "USDC", payTo: cfg.payTo || null },
