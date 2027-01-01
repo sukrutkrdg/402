@@ -79,6 +79,34 @@ export const CHALLENGE_DESCRIPTIONS: Readonly<Record<string, string>> = {
     "Add business days to a date, or count them between two dates, for ~110 countries. Uses each country's weekend and national holidays and names every skipped day. Regional holidays listed apart.",
   "phone-check":
     "Phone number validation to E.164: cleans spacing, 00 prefix and trunk zero. Returns country, calling code, national number and length check. Offline: not proof the number is assigned or reachable.",
+
+  // Everyday searches (2027-01-01). None of these came up in the first 20 results
+  // for what it does ("web search", "funding rate", "translate text"), because the
+  // text began with a pitch. They begin with the words a buyer types now.
+  "web-search":
+    "Web search API: pass query= and get ranked live results (title, URL, snippet, score) plus a one-paragraph answer built from them. 1-20 results. For facts newer than the model's training.",
+  "web-extract":
+    "Scrape web pages to clean text: up to 5 URLs per call, JavaScript rendered, so web apps and dashboards work too. Failed pages are listed with the reason; no charge if every URL fails.",
+  "crypto-markets":
+    "Crypto prices for the top coins by market cap: price, market cap, 24h change and volume from CoinGecko. limit= up to 100, vs= usd, eur and more. The whole market in one call. Not financial advice.",
+  "yield-scout":
+    "USDC yield comparison on Base: live stablecoin supply rates from Aave v3, Moonwell and Base Earn vaults, the best DeFi yield first, with yearly earnings for amount=. Not financial advice.",
+  "polymarket-odds":
+    "Polymarket odds for a prediction market: Yes/No probability, 24h volume, liquidity and resolution date. Search with query= (fed, btc) or a market slug. A probability, not financial advice.",
+  "perp-funding":
+    "Funding rate and open interest for a perpetual future across venues: symbol=BTC gives the weighted funding rate, who pays whom, basis and a neutral / elevated / extreme verdict. Not financial advice.",
+  "wallet-tokens":
+    "Wallet balance check on Base: ETH, WETH, USDC, USDbC, DAI and cbETH balances of any address with live USD values and a total. Only non-zero holdings are returned.",
+  "tx-decode":
+    "Transaction lookup on Base by hash: from, to, ETH value, status, gas used, block, method selector and nonce, straight from the Base RPC.",
+  "base-block":
+    "Block number and block data on Base: latest, finalized, safe, or any height or hash. Returns hash, timestamp, age, transaction count, gas used and base fee. Not mined yet: found:false.",
+  "ai-translate":
+    "Translate text to any language: up to 6,000 characters, and only the translation comes back. $0.03 up to 2,000 characters, $0.08 above; the 402 quotes the price for your text.",
+  "ai-summarize":
+    "Summarize text: articles, transcripts, email threads or reports of up to 16,000 characters become 3-5 precise bullet points as clean JSON. Send text=.",
+  "file-convert":
+    "Convert CSV to JSON, JSON to CSV, TSV, CSV to a Markdown table, or Markdown to HTML. Handles quoted fields; numbers and booleans get real types (typed=false turns it off). No model call.",
 };
 
 /** What the 402 challenge says about a service: the short text if there is one. */

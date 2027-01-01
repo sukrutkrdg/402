@@ -3,18 +3,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 /**
  * The check that tells us whether anyone can find us must not invent a delisting.
  *
- * This used to page the full ~15k-row sweep, an instrument with a measured way
- * of lying: `limit` rounds to the nearest ten, paging keys on
- * `offset // effective_limit`, and a stride that disagrees with the effective
- * page size skips whole pages whose rows then read as absent. Our stride was
- * aligned by luck rather than by design.
+ * It first paged the full catalogue, where a stride that disagrees with the page
+ * size skips rows. Then it asked one search per service, and with 289 services
+ * Coinbase refused 177 of 378 requests (429, measured 2027-01-01), so the check
+ * could no longer conclude anything. `merchant?payTo=` lists our own rows with a
+ * total, in three pages.
  *
- * `search?payTo=` cannot skip a page, but it cannot enumerate either — measured:
- * limit caps at 20, 21 is a 400, offset is ignored, and meta.searchToken is
- * regenerated per request rather than being a cursor. So the route asks one
- * narrow question per service, and the failure that matters is a question that
- * did not get an answer: reporting that as `missing` would turn an outage into a
- * delisting and send the keepalive cron out to pay for re-seeds nothing needed.
+ * The failure that matters is still a request that got no answer: reporting that
+ * as `missing` would turn an outage into a delisting and send the keepalive cron
+ * out to pay for re-seeds nothing needed.
  */
 const { cfgMock, servicesMock } = vi.hoisted(() => ({
   cfgMock: {
@@ -26,9 +23,9 @@ const { cfgMock, servicesMock } = vi.hoisted(() => ({
   },
   servicesMock: {
     SERVICES: [
-      { id: "token-risk", price: "$0.02" },
-      { id: "safe-to-send", price: "$0.01" },
-      { id: "ai-translate", price: "$0.03" },
+      { id: "token-risk", name: "Token Safety", description: "Live text.", price: "$0.02" },
+      { id: "safe-to-send", name: "Safe To Send", description: "Live text.", price: "$0.01" },
+      { id: "ai-translate", name: "Translate", description: "Live text.", price: "$0.03" },
     ],
   },
 }));
@@ -55,33 +52,65 @@ const ago = (days: number) => new Date(Date.now() - days * 86400_000).toISOStrin
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.unstubAllGlobals());
 
-describe("index-health via search?payTo", () => {
-  it("asks one targeted query per service and never pages an offset", async () => {
-    const f = vi.fn(async () => ok([]));
-    vi.stubGlobal("fetch", f);
-    await GET(req());
-
-    expect(f).toHaveBeenCalledTimes(3);
-    for (const [url] of f.mock.calls as unknown as Array<[string]>) {
-      expect(url).toContain("/discovery/search?");
-      expect(url).toContain("payTo=");
-      expect(url, "offset is ignored on this path — using it would be a lie to ourselves").not.toContain("offset=");
-    }
-    const queried = (f.mock.calls as unknown as Array<[string]>).map(([u]) => decodeURIComponent(u.split("query=")[1] ?? ""));
-    expect(queried.sort()).toEqual(["ai-translate", "safe-to-send", "token-risk"]);
+/** The seller list: `all` cut into pages of 100, with the true total. */
+const pages = (all: unknown[], total = all.length, refuse: (offset: number) => boolean = () => false) =>
+  vi.fn(async (url: string) => {
+    const offset = Number(new URL(String(url)).searchParams.get("offset"));
+    if (refuse(offset)) return { ok: false, status: 429, json: async () => ({}) };
+    return { ok: true, json: async () => ({ resources: all.slice(offset, offset + 100), pagination: { limit: 100, offset, total } }) };
   });
+const fill = (n: number) => Array.from({ length: n }, (_, i) => row(`other-${i}`, "10000", ago(1)));
 
-  it("reports a service whose query FAILED as unchecked, not as missing", async () => {
-    // The whole point. A 502 from the discovery API is not evidence of delisting.
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) => (String(url).includes("safe-to-send") ? { ok: false, json: async () => ({}) } : ok([]))),
-    );
+describe("index-health via merchant?payTo", () => {
+  it("reads every page of our own rows, and asks nothing per service", async () => {
+    const f = pages([...fill(230), row("token-risk", "20000", ago(1)), row("safe-to-send", "10000", ago(1)), row("ai-translate", "30000", ago(1))]);
+    vi.stubGlobal("fetch", f);
     const body = await (await GET(req())).json();
 
-    expect(body.unchecked).toEqual(["safe-to-send"]);
-    expect(body.missing.map((m: { id: string }) => m.id), "an unanswered query must not become a delisting").not.toContain("safe-to-send");
+    const urls = (f.mock.calls as unknown as Array<[string]>).map(([u]) => new URL(u));
+    expect(urls.map((u) => u.searchParams.get("offset"))).toEqual(["0", "100", "200"]);
+    for (const u of urls) {
+      expect(u.pathname).toMatch(/\/discovery\/merchant$/);
+      expect(u.searchParams.get("payTo")).toBe("0xAAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaA");
+    }
+    expect(body.queries).toBe(3);
+    expect(body.missingCount, "all three sit on the last page").toBe(0);
+    expect(body.degraded).toBe(false);
+  });
+
+  it("reports the services of a page that did NOT arrive as unchecked, not as missing", async () => {
+    // The whole point. A 429 from the discovery API is not evidence of delisting.
+    vi.stubGlobal("fetch", pages([row("token-risk", "20000", ago(1)), ...fill(199)], 200, (o) => o === 100));
+    const body = await (await GET(req())).json();
+    expect(body.unchecked).toEqual(["safe-to-send", "ai-translate"]);
+    expect(body.missingCount, "an unanswered page must not become a delisting").toBe(0);
     expect(body.degraded).toBe(true);
+  });
+
+  it("does not trust a list that is shorter than its own total", async () => {
+    vi.stubGlobal("fetch", pages([row("token-risk", "20000", ago(1))], 3));
+    const body = await (await GET(req())).json();
+    expect(body.degraded).toBe(true);
+    expect(body.missingCount).toBe(0);
+  });
+
+  it("tries a refused page again before giving up", async () => {
+    let first = true;
+    vi.stubGlobal("fetch", pages([row("token-risk", "20000", ago(1))], 1, () => first && !(first = false)));
+    const body = await (await GET(req())).json();
+    expect(body.degraded).toBe(false);
+    expect(body.indexedSeen).toBe(1);
+  });
+
+  it("names a listing that shows a text we no longer publish", async () => {
+    const listed = (id: string, extra: object) => ({ ...row(id, "20000", ago(1)), ...extra });
+    vi.stubGlobal("fetch", pages([
+      listed("token-risk", { description: "An old text.", serviceName: "Token Risk" }),
+      listed("safe-to-send", { description: "Live text.", serviceName: "Safe To Send", accepts: [{ amount: "10000" }], extensions: { bazaar: { info: { output: { example: { verdict: "GO" } } } } } }),
+    ]));
+    const body = await (await GET(req())).json();
+    expect(body.outdated.map((o: { id: string }) => o.id), "the one that matches stays out of the list").toEqual(["token-risk"]);
+    expect(body.outdated[0].why).toEqual(["description", "name", "example"]);
   });
 
   it("still reports a genuinely absent service as missing", async () => {
@@ -90,22 +119,6 @@ describe("index-health via search?payTo", () => {
     const body = await (await GET(req())).json();
     expect(body.missingCount).toBe(3);
     expect(body.degraded).toBe(false);
-  });
-
-  it("folds in a query's by-catch, because every returned row is ours", async () => {
-    // The payTo filter means neighbours in a fuzzy result are our other services.
-    // One query answering for three is the point of not enumerating.
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) =>
-        String(url).includes("token-risk")
-          ? ok([row("token-risk", "20000", ago(1)), row("safe-to-send", "10000", ago(1)), row("ai-translate", "30000", ago(1))])
-          : ok([]),
-      ),
-    );
-    const body = await (await GET(req())).json();
-    expect(body.indexedSeen).toBe(3);
-    expect(body.missingCount).toBe(0);
   });
 
   it("flags a price the index quotes below what we charge", async () => {
@@ -139,11 +152,10 @@ describe("index-health via search?payTo", () => {
     expect(body.expiringSoonCount).toBe(0);
   });
 
-  it("calls the orphan list what it is — a floor, not an inventory", async () => {
+  it("lists rows that are still indexed for a service we no longer have", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ok([row("retired-thing", "20000", ago(1))])));
     const body = await (await GET(req())).json();
     expect(body.orphansSeen).toContain("retired-thing");
-    expect(body.orphans, "the enumerable name is gone — search cannot enumerate").toBeUndefined();
   });
 
   it("stays locked to the owner", async () => {

@@ -14,7 +14,7 @@ import { indexHealthRepair, indexHealthProblems, EXPIRING_ALERT_DAYS, type Index
 
 const base: IndexHealth = {
   checkedAt: "2026-09-05T04:00:00.000Z",
-  method: "discovery/search?payTo — one targeted query per service",
+  method: "discovery/merchant?payTo, every row we have, 100 per page",
   queries: 142,
   catalog: 142,
   indexedSeen: 142,
@@ -25,6 +25,7 @@ const base: IndexHealth = {
   underQuotedCount: 0,
   staleNetworksCount: 0,
   expiringSoonCount: 0,
+  outdatedCount: 0,
   serve: ["eip155:8453"],
   reseedCount: 0,
   reseedCostUsd: 0,
@@ -33,6 +34,7 @@ const base: IndexHealth = {
   staleNetworks: [],
   expiringSoon: [],
   wrongPayTo: [],
+  outdated: [],
   orphansSeen: [],
   note: "",
 };
@@ -139,7 +141,7 @@ describe("the refresh cron spends on whatever is closest to eviction", () => {
    * what left ten endpoints inside their last ten days.
    */
   it("sorts the stale set by when each last settled", () => {
-    expect(src).toMatch(/staleSet\.sort\(\(a, b\) => a\.seededAt - b\.seededAt\)/);
+    expect(src).toMatch(/staleSet\.sort\(\(a, b\) => a\.seededAt - b\.seededAt \|\| a\.age - b\.age\)/);
     expect(src.indexOf("staleSet.sort")).toBeLessThan(src.indexOf("for (const { s } of staleSet)"));
   });
 
@@ -147,7 +149,7 @@ describe("the refresh cron spends on whatever is closest to eviction", () => {
     // Number("") is 0 and Number(null) is 0, but Number(undefined) is NaN —
     // a NaN here would sort unpredictably and could park a never-settled
     // service at the back forever.
-    expect(src).toMatch(/Number\.isFinite\(seededAt\) && seen \? seededAt : 0/);
+    expect(src).toMatch(/Number\.isFinite\(settledAt\) && seen \? settledAt : 0/);
   });
 
   it("puts a service the index does not have ahead of one whose text changed", () => {
@@ -247,7 +249,6 @@ describe("a withdrawn service is not a discovery failure", () => {
 
   it("counts, queries and compares against that same set", () => {
     expect(src).toMatch(/catalog: catalogue\.length/);
-    expect(src).toMatch(/for \(let i = 0; i < catalogue\.length; i \+= BATCH\)/);
     expect(src).toMatch(/for \(const s of catalogue\)/);
     // Orphan detection too: a hidden service still indexed from an earlier life
     // is a real orphan, and comparing against the unfiltered list would hide it.
@@ -317,7 +318,7 @@ describe("the conveyor can see what the index says, not only what we recorded", 
 
   it("reads the list the gap check writes, through one shared key", () => {
     expect(gap).toMatch(/kvSet\(MISSING_KEY/);
-    expect(cron).toMatch(/kvGet\(MISSING_KEY\)/);
+    expect(cron).toMatch(/kvGetMany\(\[MISSING_KEY, OUTDATED_KEY\]\)/);
     // Same constant on both sides — two string literals would drift silently.
     const freshness = readFileSync("src/lib/index-freshness.ts", "utf8");
     expect(freshness).toMatch(/export const MISSING_KEY = "index:missing";/);

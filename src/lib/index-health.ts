@@ -1,7 +1,7 @@
 /**
  * What the CDP x402 Bazaar discovery index says about us, against what we serve.
  *
- * Four failure modes have all bitten us in production and none is visible from
+ * Five failure modes have all bitten us in production and none is visible from
  * our own catalog:
  *
  *  1. `missing` — a service is in our catalog but absent from discovery, so no
@@ -19,39 +19,41 @@
  *  4. `expiringSoon` — the catalog evicts a resource 30 days after its stored
  *     `lastCalledAt`, on a daily conveyor. A row nobody has paid for in 30 days
  *     leaves on its own, whatever we serve.
+ *  5. `outdated` — the same freeze, applied to the name, the description and the
+ *     example answer, which are what a searching agent reads and ranks.
  *
- * Fix for all four is the same: one paid call per affected service (cron/index-all).
+ * Fix for all five is the same: one paid call per affected service (cron/index-all).
  *
  * This lives in lib rather than in the route because two callers need it and
  * they must not drift: the owner-only route renders it, and cron/index-gap
  * raises an incident from it. A second implementation is how the two payment
  * rails came to quote different prices once already.
  *
- * WHY THIS READS `search?payTo=` AND NOT THE FULL SWEEP
- * -----------------------------------------------------
- * It used to page `/discovery/resources` and look for our host among ~15k rows.
- * That instrument has a documented way of lying (x402-foundation/x402#3045):
- * `limit` is silently rounded to the nearest ten and capped at 1000, and paging
- * keys on `offset // effective_limit` rather than the raw offset — so a scan
- * whose stride does not match its effective page size never requests whole
- * pages, and every healthy row on them reads as absent. Our stride happened to
- * be aligned, so we were not being bitten. "Happened to be" is not a property
- * worth relying on for the check that tells us whether anyone can find us.
+ * WHY THIS READS THE SELLER LIST
+ * ------------------------------
+ * It first paged the whole catalogue (x402-foundation/x402#3045: a stride that
+ * does not match the page size skips rows, and healthy rows read as absent).
+ * Then it asked one `search?payTo=` question per service. That stopped working
+ * as the catalogue grew: on 2027-01-01, with 289 services, Coinbase answered 177
+ * of 378 requests with 429, so 88 services stayed unchecked. Such a run ends as
+ * `degraded`, and index-gap then reports nothing by design: four services that had
+ * never been in the index were never handed to the keepalive.
  *
- * `search?payTo=` answers about our own rows directly, with no offset stepping
- * and no way to skip a page. What it cannot do is enumerate: `limit` maxes at 20
- * (21 is a 400), `offset` is ignored, and the `meta.searchToken` is regenerated
- * per request rather than being a cursor — all measured, not assumed. So we ask
- * one narrow question per service instead of one broad one for all of them.
+ * `merchant?payTo=` lists exactly our own rows, 100 to a page, with a total: three
+ * requests instead of 289. The total is what makes a page that went missing
+ * visible, so a partial read is still never mistaken for a delisting.
  */
 
 import "server-only";
 import { ALL_NETWORKS } from "./config";
 import { SERVICES } from "./services";
+import { challengeDescription } from "./challenge-descriptions";
+import { staticOutputExample } from "./discovery-examples";
 
-const SEARCH = "https://api.cdp.coinbase.com/platform/v2/x402/discovery/search";
-/** Concurrent queries. One per service, so this is the whole runtime knob. */
-const BATCH = 8;
+const MERCHANT = "https://api.cdp.coinbase.com/platform/v2/x402/discovery/merchant";
+const PAGE = 100;
+/** Far above what we list. Only stops a server that never ends its pages. */
+const MAX_PAGES = 30;
 /**
  * Days from stored `lastCalledAt` to eviction. Established on the thread from
  * one night of natural tape (42 of 42 unexplained-free) and then from a
@@ -84,6 +86,9 @@ interface DiscoveryResource {
   lastUpdated?: string;
   accepts?: DiscoveryAccept[];
   quality?: { lastCalledAt?: string; l30DaysTotalCalls?: number; l30DaysUniquePayers?: number };
+  description?: string;
+  serviceName?: string;
+  extensions?: { bazaar?: { info?: { output?: { example?: unknown } } } };
 }
 interface Row {
   lastUpdated: string;
@@ -96,6 +101,9 @@ interface Row {
   networks: string[];
   lastCalledAt: string | null;
   calls30d: number | null;
+  description?: string;
+  serviceName?: string;
+  hasExample: boolean;
 }
 
 /** "$0.03" → 30000 (USDC has 6 decimals). Null when unparseable. */
@@ -107,25 +115,40 @@ function priceToMicro(price: string): number | null {
 
 const microToUsd = (micro: number) => Number((micro / 1e6).toFixed(6));
 
-/**
- * Every row the index holds for `payTo` that matches this query text.
- * Null means we could not ask — which is never the same as an empty answer.
- */
-async function search(payTo: string, query: string): Promise<DiscoveryResource[] | null> {
-  const url = `${SEARCH}?payTo=${encodeURIComponent(payTo)}&query=${encodeURIComponent(query)}`;
-  for (let attempt = 0; attempt < 2; attempt++) {
+/** One page of our own rows. Null means we could not ask, which is never the same as an empty answer. */
+async function page(payTo: string, offset: number): Promise<{ rows: DiscoveryResource[]; total: number | null } | null> {
+  const url = `${MERCHANT}?payTo=${encodeURIComponent(payTo)}&limit=${PAGE}&offset=${offset}`;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await new Promise((res) => setTimeout(res, 500 * attempt));
     try {
-      const r = await fetch(url, { headers: { accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(8000) });
+      const r = await fetch(url, { headers: { accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(10_000) });
       if (r.ok) {
-        const j = (await r.json()) as { resources?: DiscoveryResource[] };
-        return j.resources ?? [];
+        const j = (await r.json()) as { resources?: DiscoveryResource[]; pagination?: { total?: number } };
+        return { rows: j.resources ?? [], total: typeof j.pagination?.total === "number" ? j.pagination.total : null };
       }
     } catch {
-      /* transport — retry once */
+      /* transport: try again */
     }
-    if (attempt === 0) await new Promise((res) => setTimeout(res, 250));
   }
   return null;
+}
+
+/** Every row the index holds for `payTo`, and whether that is really all of them. */
+async function ownRows(payTo: string): Promise<{ rows: DiscoveryResource[]; complete: boolean; queries: number }> {
+  const byUrl = new Map<string, DiscoveryResource>();
+  let queries = 0;
+  let total: number | null = null;
+  for (let p = 0; p < MAX_PAGES; p++) {
+    const got = await page(payTo, p * PAGE);
+    queries++;
+    if (!got) return { rows: [...byUrl.values()], complete: false, queries };
+    for (const r of got.rows) byUrl.set(r.resource ?? r.url ?? "", r);
+    total = got.total ?? total;
+    if (got.rows.length < PAGE) {
+      return { rows: [...byUrl.values()], complete: total === null || byUrl.size >= total, queries };
+    }
+  }
+  return { rows: [...byUrl.values()], complete: false, queries };
 }
 
 export interface IndexHealth {
@@ -142,6 +165,7 @@ export interface IndexHealth {
   underQuotedCount: number;
   staleNetworksCount: number;
   expiringSoonCount: number;
+  outdatedCount: number;
   serve: string[];
   reseedCount: number;
   reseedCostUsd: number;
@@ -150,6 +174,8 @@ export interface IndexHealth {
   staleNetworks: Array<{ id: string; indexed: string[]; missingNetworks: string[]; lastUpdated: string }>;
   expiringSoon: Array<{ id: string; lastCalledAt: string; evictsAt: string; daysLeft: number }>;
   wrongPayTo: Array<{ id: string; indexedPayTo: string }>;
+  /** Listed with a text we no longer publish, or without the example answer we do publish. */
+  outdated: Array<{ id: string; why: string[]; lastUpdated: string }>;
   orphansSeen: string[];
   note: string;
 }
@@ -178,14 +204,8 @@ export async function checkIndexHealth(payTo: string, siteUrl: string): Promise<
       ? resource.slice(prefix.length).split("?")[0]
       : (resource.match(/\/api\/x402\/([\w-]+)/)?.[1] ?? "");
 
-  // Newest record per service id. A fuzzy query returns neighbours too, and they
-  // are all ours (payTo filter), so everything gets folded in — one query's
-  // by-catch is another service's answer, and the union doubles as our best view
-  // of what the index holds for us.
+  // Newest record per service id.
   const seen = new Map<string, Row>();
-  const unchecked: string[] = [];
-  let queries = 0;
-
   const absorb = (rows: DiscoveryResource[]) => {
     for (const it of rows) {
       const resource = it.resource ?? it.url ?? "";
@@ -201,24 +221,20 @@ export async function checkIndexHealth(payTo: string, siteUrl: string): Promise<
           networks: (it.accepts ?? []).map((a) => a.network).filter((n): n is string => Boolean(n)),
           lastCalledAt: it.quality?.lastCalledAt ?? null,
           calls30d: it.quality?.l30DaysTotalCalls ?? null,
+          description: it.description,
+          serviceName: it.serviceName,
+          hasExample: it.extensions?.bazaar?.info?.output?.example !== undefined,
         });
       }
     }
   };
 
-  for (let i = 0; i < catalogue.length; i += BATCH) {
-    const slice = catalogue.slice(i, i + BATCH);
-    const results = await Promise.all(slice.map((s) => search(payTo, s.id)));
-    results.forEach((rows, k) => {
-      queries++;
-      // A query that failed tells us nothing about that service. Letting it fall
-      // through to `missing` would report an outage as a delisting and send the
-      // cron out to pay for a re-seed nothing needed.
-      if (rows === null) unchecked.push(slice[k].id);
-      else absorb(rows);
-    });
-  }
-
+  const { rows, complete, queries } = await ownRows(payTo);
+  absorb(rows);
+  // A page that did not arrive tells us nothing about the services on it. Letting
+  // them fall through to `missing` would report an outage as a delisting and send
+  // the cron out to pay for a re-seed nothing needed.
+  const unchecked = complete ? [] : catalogue.filter((s) => !seen.has(s.id)).map((s) => s.id);
   const uncheckedSet = new Set(unchecked);
   const now = Date.now();
 
@@ -227,12 +243,12 @@ export async function checkIndexHealth(payTo: string, siteUrl: string): Promise<
   const wrongPayTo: IndexHealth["wrongPayTo"] = [];
   const expiringSoon: IndexHealth["expiringSoon"] = [];
   const staleNetworks: IndexHealth["staleNetworks"] = [];
+  const outdated: IndexHealth["outdated"] = [];
 
   for (const s of catalogue) {
     const rec = seen.get(s.id);
     if (!rec) {
-      // Only call it missing if we actually got an answer about it. A service
-      // whose own query failed can still be present in the index.
+      // Only call it missing if we read the whole list.
       if (!uncheckedSet.has(s.id)) {
         missing.push({ id: s.id, price: s.price, ...(s.hidden ? { hidden: true } : {}) });
       }
@@ -262,6 +278,16 @@ export async function checkIndexHealth(payTo: string, siteUrl: string): Promise<
     if (rec.networks.length > 0 && absent.length > 0) {
       staleNetworks.push({ id: s.id, indexed: rec.networks, missingNetworks: absent, lastUpdated: rec.lastUpdated });
     }
+    // What a searching agent reads, against what we publish today. The index keeps
+    // the text of the last settlement, and our own fingerprint record cannot show
+    // this for a service that has no record yet.
+    const why = [
+      ...(rec.description !== undefined && rec.description !== challengeDescription(s) ? ["description"] : []),
+      ...(rec.serviceName !== undefined && rec.serviceName !== s.name ? ["name"] : []),
+      ...(!rec.hasExample && staticOutputExample(s.id) ? ["example"] : []),
+      ...(liveMicro !== null && idxMicro !== null && idxMicro !== liveMicro ? ["price"] : []),
+    ];
+    if (why.length) outdated.push({ id: s.id, why, lastUpdated: rec.lastUpdated });
     if (rec.lastCalledAt) {
       const evicts = Date.parse(rec.lastCalledAt) + EVICTION_DAYS * 86400_000;
       const daysLeft = Math.floor((evicts - now) / 86400_000);
@@ -271,9 +297,7 @@ export async function checkIndexHealth(payTo: string, siteUrl: string): Promise<
     }
   }
 
-  // Indexed under our host but not in the catalog (renamed / retired ids). The
-  // search path cannot enumerate, so this is what the narrow queries happened to
-  // surface — a floor, not an inventory, and named so it cannot be read as one.
+  // Indexed under our host but not in the catalog (renamed / retired ids).
   const orphansSeen = [...seen.keys()].filter((id) => !catalogue.some((s) => s.id === id));
 
   // One settlement fixes every one of these for a given service, so a service
@@ -290,7 +314,7 @@ export async function checkIndexHealth(payTo: string, siteUrl: string): Promise<
 
   return {
     checkedAt: new Date().toISOString(),
-    method: "discovery/search?payTo — one targeted query per service",
+    method: "discovery/merchant?payTo, every row we have, 100 per page",
     queries,
     catalog: catalogue.length,
     indexedSeen: seen.size,
@@ -304,6 +328,7 @@ export async function checkIndexHealth(payTo: string, siteUrl: string): Promise<
     underQuotedCount: stalePrice.filter((r) => r.underQuoted).length,
     staleNetworksCount: staleNetworks.length,
     expiringSoonCount: expiringSoon.length,
+    outdatedCount: outdated.length,
     serve: ALL_NETWORKS,
     reseedCount: needsReseed.length,
     reseedCostUsd, // one paid call per affected service fixes all three
@@ -312,6 +337,7 @@ export async function checkIndexHealth(payTo: string, siteUrl: string): Promise<
     staleNetworks: staleNetworks.sort((a, b) => (a.id < b.id ? -1 : 1)),
     expiringSoon: expiringSoon.sort((a, b) => a.daysLeft - b.daysLeft),
     wrongPayTo,
+    outdated: outdated.sort((a, b) => (a.id < b.id ? -1 : 1)),
     orphansSeen,
     note:
       "Discovery records refresh only on a new successful settlement. After a price change, " +

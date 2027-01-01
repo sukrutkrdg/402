@@ -14,6 +14,11 @@ describe("challenge descriptions", () => {
     expect(challengeDescription(s!).length).toBeLessThanOrEqual(CHALLENGE_DESCRIPTION_MAX);
   });
 
+  it("keeps every short text inside the limit", () => {
+    const long = Object.entries(CHALLENGE_DESCRIPTIONS).filter(([, t]) => t.length > CHALLENGE_DESCRIPTION_MAX).map(([id]) => id);
+    expect(long).toEqual([]);
+  });
+
   it("only names services that exist", () => {
     const ids = new Set(SERVICES.map((s) => s.id));
     expect(Object.keys(CHALLENGE_DESCRIPTIONS).filter((id) => !ids.has(id))).toEqual([]);
