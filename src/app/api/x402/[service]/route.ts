@@ -1022,15 +1022,30 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
         // settlement converts a wallet-less caller into a retained customer with a
         // stored balance — the lowest-friction way in.
         const origin = getSiteUrl();
+        // Offer the smallest credit pack that pays for this call at the price
+        // this challenge quotes. A coupon pays for one call only, so a pack is
+        // counted at the full price.
+        const couponed = service.id === "ai-token-report" && effectivePrice === COUPON_PRICE;
+        const callMills = priceMills(couponed ? service.price : effectivePrice);
+        const tiers = Object.entries(CREDIT_TIERS).sort((a, b) => a[1].usd - b[1].usd);
+        const [creditTier, creditPack] =
+          (service.id !== "buy-credits" && callMills > 0
+            ? tiers.find(([, pack]) => pack.credits * 10 >= callMills)
+            : undefined) ?? ["0.25", CREDIT_TIERS["0.25"]];
+        const creditCalls = callMills > 0 ? Math.floor((creditPack.credits * 10) / callMills) : 0;
+        const creditGives =
+          service.id === "buy-credits" || callMills <= 0
+            ? "Prepaid credits for paid services; each call debits its price from the balance."
+            : `${creditCalls} ${creditCalls === 1 ? "call" : "calls"} at this service's price from one settlement${creditTier === "0.25" ? "; lowest-friction start" : ""}.`;
         const alternatives: Array<Record<string, unknown>> = [
           {
             action: "buy-credits",
             recommended: true,
             method: "POST",
-            url: `${origin}/api/x402/buy-credits?tier=0.25`,
-            priceUsdc: "0.25",
+            url: `${origin}/api/x402/buy-credits?tier=${creditTier}`,
+            priceUsdc: creditTier,
             then: "Send the returned token as the `x-credit-token` header on this and any paid call; each debits its price from the balance — no per-call signature.",
-            gives: "≈8 calls at this service's price from one settlement; lowest-friction start.",
+            gives: creditGives,
           },
         ];
         if (freeEligible) {
