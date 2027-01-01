@@ -264,6 +264,10 @@ export function GET() {
       openapi: "3.1.0",
       info: {
         title: "x402 Bazaar",
+        contact: { name: "402.com.tr", url: "https://402.com.tr", email: "contact@402.com.tr" },
+        // AgentCash, x402scan and MPPScan show this text to the agent before it picks a path.
+        "x-guidance":
+          "GET a path with its query parameters. The 402 answer carries the price, an example input and an example answer; pay it with an x402 client and repeat the same request. Most services give one free call a day with free=1. Errors are not charged. Before buying a token call token-verdict (Base) or sol-token-verdict (Solana); to check and swap in one call use safe-swap.",
         version: "1.0.0",
         description:
           "Pay-per-call APIs for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood, NEAR and Solana via the x402 protocol (settled in USDC on Base; credits can be bought from NEAR). Each endpoint returns HTTP 402 with payment requirements; an x402 client pays a USDC micro-payment and retries.",

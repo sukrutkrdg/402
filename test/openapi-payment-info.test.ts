@@ -18,4 +18,15 @@ describe("openapi payment info", () => {
       }
     }
   });
+
+  it("tells an agent how to start, and names only services we have", async () => {
+    const { info } = await GET().json();
+    const text = info["x-guidance"] as string;
+    expect(text.length).toBeLessThan(600);
+    const ids = new Set(SERVICES.map((s) => s.id));
+    for (const id of ["token-verdict", "sol-token-verdict", "safe-swap"]) {
+      expect(text).toContain(id);
+      expect(ids.has(id)).toBe(true);
+    }
+  });
 });
