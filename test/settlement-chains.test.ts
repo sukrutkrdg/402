@@ -28,11 +28,13 @@ describe("settlements on every chain", () => {
     expect(chainLabel("solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp")).toBe("solana");
     expect(chainLabel("eip155:8453")).toBe("base");
     expect(chainLabel("eip155:42161")).toBe("arbitrum");
-    expect(chainLabel("eip155:4217")).toBe("chain 4217");
+    expect(chainLabel("eip155:4217")).toBe("tempo");
+    expect(chainLabel("eip155:999999")).toBe("chain 999999");
     expect(explorerTx("solana:x", "T")).toBe("https://solscan.io/tx/T");
     expect(explorerTx("eip155:42161", "T")).toBe("https://arbiscan.io/tx/T");
     expect(explorerTx("eip155:8453", "T")).toBe("https://basescan.org/tx/T");
-    expect(explorerAddress("eip155:4217", "A")).toBe("https://blockscan.com/address/A");
+    expect(explorerTx("eip155:4217", "T")).toBe("https://explore.tempo.xyz/tx/T");
+    expect(explorerAddress("eip155:999999", "A")).toBe("https://blockscan.com/address/A");
   });
   it("parses prices", () => {
     expect(priceUsd("$0.03")).toBe(0.03);

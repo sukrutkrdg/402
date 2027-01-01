@@ -38,6 +38,7 @@ const ESSENTIAL = [
   "refund:",
   "fleet:",
   "x402:auth:",
+  "mpp:",
   "near:order:",
   "onchain:",
   "ethcredit:",
