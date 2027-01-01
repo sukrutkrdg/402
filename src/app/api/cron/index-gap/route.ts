@@ -67,10 +67,10 @@ import { safeEqual } from "@/lib/secure";
 import { checkIndexHealth, indexHealthProblems, indexHealthRepair } from "@/lib/index-health";
 import { alertOwner, clearAlert } from "@/lib/alert-owner";
 import { kvSet } from "@/lib/kv";
-import { MISSING_KEY } from "@/lib/index-freshness";
+import { MISSING_KEY, OUTDATED_KEY } from "@/lib/index-freshness";
 
 export const dynamic = "force-dynamic";
-// One query per service at BATCH 8 — the same budget the owner-only route uses.
+// Three pages of our own rows, each tried up to three times.
 export const maxDuration = 60;
 
 export async function GET(req: NextRequest) {
@@ -116,6 +116,7 @@ export async function GET(req: NextRequest) {
    */
   try {
     await kvSet(MISSING_KEY, health.missing.map((m) => m.id).join(","), 60 * 60 * 26);
+    await kvSet(OUTDATED_KEY, health.outdated.map((m) => m.id).join(","), 60 * 60 * 26);
   } catch {
     /* the alert below is the point; this is a convenience for the other cron */
   }
@@ -131,6 +132,7 @@ export async function GET(req: NextRequest) {
       indexedSeen: health.indexedSeen,
       // Reported, never alerted on: this drains itself one settlement at a time.
       staleNetworksCount: health.staleNetworksCount,
+      outdatedCount: health.outdatedCount,
       checkedAt: health.checkedAt,
     });
   }
@@ -150,6 +152,7 @@ export async function GET(req: NextRequest) {
       underQuotedCount: health.underQuotedCount,
       expiringSoonCount: health.expiringSoonCount,
       wrongPayToCount: health.wrongPayTo.length,
+      outdatedCount: health.outdatedCount,
       // What the problems above cost to fix…
       repairCount: repair.count,
       repairCostUsd: repair.costUsd,

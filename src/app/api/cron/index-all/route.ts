@@ -32,7 +32,7 @@ import { kvGet, kvGetMany, kvSet } from "@/lib/kv";
 import { getConfig } from "@/lib/config";
 import { exampleInputFor } from "@/lib/discovery-examples";
 import { priceCents } from "@/lib/price";
-import { indexFreshKey, INDEX_FRESH_SECONDS, indexSeededKey, INDEX_SEEDED_SECONDS, MISSING_KEY } from "@/lib/index-freshness";
+import { indexFreshKey, INDEX_FRESH_SECONDS, indexSeededKey, INDEX_SEEDED_SECONDS, MISSING_KEY, OUTDATED_KEY, OUTDATED_RETRY_MS } from "@/lib/index-freshness";
 import { listingFingerprint, listingFpKey, LISTING_FP_SECONDS } from "@/lib/listing-fingerprint";
 import { probeAi } from "@/lib/ai-probe";
 import { alertOwner, clearAlert } from "@/lib/alert-owner";
@@ -47,8 +47,13 @@ export const maxDuration = 300;
 const ORIGIN = (process.env.NEXT_PUBLIC_SITE_URL || "https://402.com.tr").replace(/\/$/, "");
 
 /** Settlements per invocation. Each takes a few seconds; this leaves headroom
- *  under maxDuration and spreads the spend across days rather than one burst. */
-const MAX_PER_RUN = 12;
+ *  under maxDuration and spreads the spend across days rather than one burst.
+ *
+ *  Was 12. 289 services on a 21-day cycle need about 14 a day, and 203 of them
+ *  were last settled on one day (2026-12-25). A replay of these rules over the
+ *  real rows lost 176 listings from 2027-01-25 on. The money ceiling below is
+ *  unchanged and is what bounds a run. */
+const MAX_PER_RUN = 20;
 /** Hard ceiling per invocation, in cents. A cap that cannot be exceeded matters
  *  more than the exact number: this route is the only scheduled thing that spends. */
 const MAX_SPEND_CENTS = 60;
@@ -214,17 +219,14 @@ Wallet: ${funds.address}`);
    * cron/index-gap measures this four times a day and writes the list down.
    * Reading it turns a permanent blind spot into one extra settlement.
    */
-  const missingNow = new Set(
-    ((await kvGet(MISSING_KEY)) ?? "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean),
+  const [missingNow, outdatedNow] = (await kvGetMany([MISSING_KEY, OUTDATED_KEY])).map(
+    (list) => new Set((list ?? "").split(",").map((s) => s.trim()).filter(Boolean)),
   );
 
   const freshness = await kvGetMany(
     pool.flatMap((s) => [indexFreshKey(s.id), indexSeededKey(s.id), listingFpKey(s.id)]),
   );
-  const staleSet: Array<{ s: (typeof pool)[number]; seededAt: number }> = [];
+  const staleSet: Array<{ s: (typeof pool)[number]; seededAt: number; age: number }> = [];
   for (const [i, s] of pool.entries()) {
     // Fresh already — either this cron settled it recently, or, better, a real
     // customer did. Unless discovery says it is not there at all, in which case
@@ -236,21 +238,25 @@ Wallet: ${funds.address}`);
     // since the index last settled it, so freshness is exactly the wrong signal.
     const fp = listingFingerprint(s);
     const seenFp = freshness[i * 3 + 2];
-    const changed = Boolean(seenFp) && seenFp !== fp;
+    const seen = freshness[i * 3 + 1];
+    const settledAt = Number(seen);
+    const age = Number.isFinite(settledAt) && seen ? settledAt : 0;
+    const changed =
+      (Boolean(seenFp) && seenFp !== fp) ||
+      // The index itself shows an old text. Not again within a week of paying for it.
+      (outdatedNow.has(s.id) && Date.now() - age > OUTDATED_RETRY_MS);
     if (!seenFp && fresh && !dryRun) await kvSet(listingFpKey(s.id), fp, LISTING_FP_SECONDS);
     if (!only.length && !missingNow.has(s.id) && fresh && !changed) {
       results.push({ service: s.id, status: "fresh" });
       continue;
     }
-    const seen = freshness[i * 3 + 1];
-    const seededAt = Number(seen);
     // Absent from the index goes first: nobody can find it at all. A changed
     // listing is next: its entry is out of date, but it is there. On 2026-12-31
     // 35 reworded listings would have kept three absent services waiting days.
-    const age = Number.isFinite(seededAt) && seen ? seededAt : 0;
-    staleSet.push({ s, seededAt: missingNow.has(s.id) ? -2 : changed ? -1 : age });
+    staleSet.push({ s, seededAt: missingNow.has(s.id) ? -2 : changed ? -1 : age, age });
   }
-  staleSet.sort((a, b) => a.seededAt - b.seededAt);
+  // Within a group, the one settled longest ago is the closest to falling out.
+  staleSet.sort((a, b) => a.seededAt - b.seededAt || a.age - b.age);
 
   for (const { s } of staleSet) {
     stale++;

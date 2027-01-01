@@ -19,7 +19,7 @@ import { ALERT_KINDS } from "@/lib/alert-owner";
 
 const base: IndexHealth = {
   checkedAt: "2026-09-04T04:00:00.000Z",
-  method: "discovery/search?payTo — one targeted query per service",
+  method: "discovery/merchant?payTo, every row we have, 100 per page",
   queries: 142,
   catalog: 142,
   indexedSeen: 142,
@@ -30,6 +30,7 @@ const base: IndexHealth = {
   underQuotedCount: 0,
   staleNetworksCount: 0,
   expiringSoonCount: 0,
+  outdatedCount: 0,
   serve: ["eip155:8453", "eip155:137"],
   reseedCount: 0,
   reseedCostUsd: 0,
@@ -38,6 +39,7 @@ const base: IndexHealth = {
   staleNetworks: [],
   expiringSoon: [],
   wrongPayTo: [],
+  outdated: [],
   orphansSeen: [],
   note: "",
 };
@@ -135,7 +137,7 @@ describe("the cron refuses to conclude from a partial read", () => {
 
   it("measures through the shared function, not its own copy", () => {
     expect(code).toMatch(/checkIndexHealth\(cfg\.payTo, getSiteUrl\(\)\)/);
-    expect(code, "no second discovery query implementation").not.toMatch(/discovery\/search/);
+    expect(code, "no second discovery query implementation").not.toMatch(/discovery\/(search|merchant)/);
   });
 });
 
@@ -200,8 +202,7 @@ describe("the incident actually reaches a surface", () => {
     const hours = cron!.schedule.split(" ")[1].split(",").map(Number);
     expect(hours.length, "a once-a-day clear is too slow for a panel").toBeGreaterThan(1);
     for (const h of hours) expect(Number.isInteger(h) && h >= 0 && h < 24).toBe(true);
-    // Still read-only and cheap, but not so often it hammers discovery: the
-    // sweep is ~161 queries and we have rate-limited ourselves by hand already.
+    // Still read-only and cheap (three requests), and no reason to ask more often.
     expect(hours.length).toBeLessThanOrEqual(6);
   });
 });

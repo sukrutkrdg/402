@@ -54,3 +54,19 @@ export const indexSeededKey = (serviceId: string) => `idx:seeded:${serviceId}`;
  * silently drop the override.
  */
 export const MISSING_KEY = "index:missing";
+
+/**
+ * Services the index lists with a text, a price or an example answer that is no
+ * longer what we publish, as last measured by cron/index-gap.
+ *
+ * Our own fingerprint record (listing-fingerprint.ts) sees a change only for a
+ * service that already has a record, and it has none for a service last settled
+ * before that code shipped. On 2027-01-01 that hid 22 listings still showing an
+ * old description. The index itself is the better witness.
+ */
+export const OUTDATED_KEY = "index:outdated";
+
+/** A listing settled this recently is left alone even if the index still shows the
+ *  old text: the index needs an hour or two, and a text it never takes over must
+ *  not be paid for every night. */
+export const OUTDATED_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
