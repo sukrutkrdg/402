@@ -168,6 +168,14 @@ Agents from the NEAR ecosystem reach the same catalogue two ways; the x402 chall
   safety toolkit's counterparts for NEP-141 tokens and NEAR accounts, read live from the NEAR RPC,
   the NearBlocks indexer and NEAR Intents. Paid in USDC on Base like every other endpoint.
 
+## Agents on Tempo
+
+Every service except `buy-credits` is also sold at `https://402.com.tr/api/mpp/<service>` over
+[MPP](https://mpp.dev) (Machine Payments Protocol): same parameters, same prices, paid in USDC.e on
+Tempo (`eip155:4217`) with any MPP client, for example [`mppx`](https://www.npmjs.com/package/mppx).
+The transfer is sent only after the service has answered, so errors and refusals are not charged.
+Code: `src/app/api/mpp/[service]/route.ts`, `src/lib/mpp-pay.ts`. Env: `MPP_SECRET_KEY`.
+
 ## Use it from an agent framework
 
 | Framework | Install | What you get |

@@ -66,7 +66,7 @@ describe("MPP payment header", () => {
   it("calls an unreadable payment malformed, not our failure", async () => {
     const { checkMppPayment, paymentProblem } = await import("@/lib/mpp-pay");
     const req = new Request("https://402.com.tr/api/mpp/token-verdict", { headers: { authorization: "Payment abc" } });
-    const err = await checkMppPayment(req, { secretKey: "k".repeat(40), serviceId: "token-verdict", price: "$0.03", title: "t" }).catch((e) => e);
+    const err = await checkMppPayment(req, { secretKey: "k".repeat(40), realm: "402.com.tr", serviceId: "token-verdict", price: "$0.03", title: "t" }).catch((e) => e);
     expect(paymentProblem(err)?.type).toContain("malformed-credential");
   });
 });

@@ -246,7 +246,7 @@ function timeAgo(t: number): string {
 }
 
 const CHAIN_NAMES: Record<string, string> = {
-  "eip155:8453": "Base", "eip155:42161": "Arbitrum", "eip155:1": "Ethereum", "eip155:10": "Optimism", "eip155:137": "Polygon", "eip155:196": "X Layer",
+  "eip155:8453": "Base", "eip155:42161": "Arbitrum", "eip155:1": "Ethereum", "eip155:10": "Optimism", "eip155:137": "Polygon", "eip155:196": "X Layer", "eip155:4217": "Tempo",
 };
 const chainName = (n: string) => (n.startsWith("solana:") ? "Solana" : CHAIN_NAMES[n] ?? n);
 

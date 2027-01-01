@@ -65,7 +65,8 @@ export default function TermsPage() {
 
       <H>4. Payments, credits and refunds</H>
       <p className="mt-2">
-        Prices are shown per endpoint and charged in USDC on Base. A call whose required safety check
+        Prices are shown per endpoint and charged in USDC on Base or Solana, or in USDC.e on Tempo,
+        depending on how you pay. A call whose required safety check
         could not run is returned as <strong className="text-gray-200">UNKNOWN / degraded and is not
         charged</strong>. Because settlements are on-chain and final, completed payments are generally
         non-refundable except where a charge was taken for a call that returned an error on our side; in

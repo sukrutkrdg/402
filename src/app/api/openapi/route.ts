@@ -1,9 +1,11 @@
 /** OpenAPI 3.1 spec of the paid endpoints — for agents/tools that import APIs. Served at /openapi.json. */
 
+import { mppOn } from "@/lib/mpp-info";
 import { SERVICES } from "@/lib/services";
 import { getConfig, getSiteUrl } from "@/lib/config";
 import { nearCreditsOn } from "@/lib/near-funding";
 import { openApi200For } from "@/lib/morpho-health-output-contract";
+import { paymentPrice, queryParameters } from "@/lib/openapi-operation";
 
 export const dynamic = "force-dynamic";
 
@@ -14,23 +16,6 @@ export const dynamic = "force-dynamic";
  * the top. Do not move inputs or prices behind $ref: simple importers do not
  * follow it and would show a service without its input fields.
  */
-
-/** Services whose price depends on the request; the bounds follow effectivePriceFor. */
-const PRICE_RANGE: Record<string, [string, string]> = {
-  "buy-credits": ["0.25", "250"],
-  "url-to-json": ["0.01", "0.06"],
-  "exa-contents": ["0.002", "0.008"],
-  "exa-search": ["0.01", "0.03"],
-  "ai-translate": ["0.03", "0.08"],
-  "ai-token-report": ["0.05", "0.12"],
-};
-
-function paymentPrice(s: { id: string; price: string }) {
-  const range = PRICE_RANGE[s.id];
-  return range
-    ? { mode: "dynamic", currency: "USD", min: range[0], max: range[1] }
-    : { mode: "fixed", currency: "USD", amount: s.price.replace("$", "") };
-}
 
 export function GET() {
   const site = getSiteUrl();
@@ -46,13 +31,7 @@ export function GET() {
         description: `${s.tagline || s.description} (${s.price} USDC on Base via x402)`,
         // A GET without this flag counts as not consequential.
         ...(s.id === "buy-credits" ? { "x-openai-isConsequential": true } : {}),
-        parameters: s.params.map((p) => ({
-          name: p.name,
-          in: "query",
-          ...(p.required ? { required: true } : {}),
-          description: p.label,
-          schema: { type: "string" },
-        })),
+        parameters: queryParameters(s),
         responses: {
           "200": openApi200For(s.id),
           "402": { description: "Payment Required" },
@@ -266,7 +245,7 @@ export function GET() {
         title: "x402 Bazaar",
         version: "1.0.0",
         description:
-          "Pay-per-call APIs for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood, NEAR and Solana via the x402 protocol (settled in USDC on Base; credits can be bought from NEAR). Each endpoint returns HTTP 402 with payment requirements; an x402 client pays a USDC micro-payment and retries.",
+          `Pay-per-call APIs for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood, NEAR and Solana via the x402 protocol (settled in USDC on Base or Solana${mppOn() ? ", or over MPP in USDC.e on Tempo at /api/mpp/{service}" : ""}; credits can be bought from NEAR). Each endpoint returns HTTP 402 with payment requirements; an x402 client pays a USDC micro-payment and retries.`,
       },
       servers: [{ url: site }],
       "x-x402": { network: "eip155:8453", asset: "USDC", payTo: cfg.payTo || null },

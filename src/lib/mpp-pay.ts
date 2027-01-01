@@ -19,23 +19,23 @@ import { BaseError, ExecutionRevertedError, HttpRequestError, RpcRequestError, T
 import { Transaction } from "viem/tempo";
 import { getConfig, getSiteUrl } from "./config";
 import { kvConfigured, kvDel, kvEval, kvGetResult, kvSetChecked } from "./kv";
+import { TEMPO_NETWORK, TEMPO_USDC } from "./mpp-info";
 import { priceMills } from "./price";
 
 /** Tempo mainnet, or its test network for a local try-out (never on the live site). */
 const testnet = () => process.env.MPP_TESTNET === "1" && process.env.VERCEL_ENV !== "production";
-export const mppNetwork = () => (testnet() ? "eip155:42431" : "eip155:4217");
+export const mppNetwork = () => (testnet() ? "eip155:42431" : TEMPO_NETWORK);
 
 /** USDC.e on Tempo, what the MPP services we looked at charge in; pathUSD on the test network. Both have 6 decimals. */
-const currency = () => (testnet() ? "0x20c0000000000000000000000000000000000000" : "0x20C000000000000000000000b9537d11c60E8b50") as `0x${string}`;
+export const mppCurrency = () => (testnet() ? "0x20c0000000000000000000000000000000000000" : TEMPO_USDC) as `0x${string}`;
 
-/** Sold elsewhere only: a credit pack mints a balance and is tied to the x402 settlement. */
-const NOT_SOLD_HERE: ReadonlySet<string> = new Set(["buy-credits"]);
-export const soldOverMpp = (serviceId: string) => !NOT_SOLD_HERE.has(serviceId);
+/** A second address of this site, where /openapi.json lists the MPP routes (see next.config.mjs). */
+export const MPP_HOST = "mpp.402.com.tr";
 
-/** The signing key for our challenges, or null while it is missing or too short (the route then answers 503). */
-export function mppSecret(env: Record<string, string | undefined> = process.env): string | null {
-  const key = env.MPP_SECRET_KEY?.trim();
-  return key && Buffer.byteLength(key) >= 32 ? key : null;
+/** The site a request came to. MPP registries want the realm to be the host they called. */
+export function mppRealm(req: Request): string {
+  const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "").toLowerCase();
+  return host === MPP_HOST ? MPP_HOST : new URL(getSiteUrl()).host;
 }
 
 /** A service price ("$0.03") as the decimal amount MPP takes ("0.03"). */
@@ -111,11 +111,11 @@ export const kvStore: Store.AtomicStore = Store.from(
 
 let memory: Store.AtomicStore | undefined;
 
-function createServer(secretKey: string, recipient: `0x${string}`) {
+function createServer(secretKey: string, recipient: `0x${string}`, realm: string) {
   return Mppx.create({
     methods: [
       tempoCharge({
-        currency: currency(),
+        currency: mppCurrency(),
         recipient,
         testnet: testnet(),
         store: kvConfigured() ? kvStore : (memory ??= Store.memory()),
@@ -123,21 +123,24 @@ function createServer(secretKey: string, recipient: `0x${string}`) {
         supportedModes: ["pull"],
       }),
     ],
-    realm: new URL(getSiteUrl()).host,
+    realm,
     secretKey,
   });
 }
 
-let cached: { id: string; server: ReturnType<typeof createServer> } | undefined;
-function serverFor(secretKey: string) {
+const servers = new Map<string, ReturnType<typeof createServer>>();
+function serverFor({ secretKey, realm }: Pick<Sale, "secretKey" | "realm">) {
   const payTo = getConfig().payTo as `0x${string}`;
-  const id = `${payTo}:${secretKey}:${mppNetwork()}`;
-  if (cached?.id !== id) cached = { id, server: createServer(secretKey, payTo) };
-  return cached.server;
+  const id = `${payTo}:${secretKey}:${mppNetwork()}:${realm}`;
+  let server = servers.get(id);
+  if (!server) servers.set(id, (server = createServer(secretKey, payTo, realm)));
+  return server;
 }
 
 interface Sale {
   secretKey: string;
+  /** From `mppRealm`. A challenge can only be paid at the address that gave it. */
+  realm: string;
   serviceId: string;
   /** The price of this call, "$0.03". */
   price: string;
@@ -149,7 +152,7 @@ const scopeOf = (sale: Sale) => `mpp/${sale.serviceId}`;
 
 /** The 402: a fresh challenge in the headers, a problem document in the body. */
 export async function mppChallenge(req: Request, sale: Sale): Promise<Response> {
-  const charge = serverFor(sale.secretKey).tempo.charge({
+  const charge = serverFor(sale).tempo.charge({
     amount: mppAmount(sale.price),
     description: sale.title,
     scope: scopeOf(sale),
@@ -216,7 +219,7 @@ function readCredential(req: Request): Credential.Credential {
 /** Check the signed transfer against this sale by simulating it. Moves nothing; throws when it would not pay. */
 export async function checkMppPayment(req: Request, sale: Sale): Promise<CheckedPayment> {
   const credential = readCredential(req);
-  const checked = await serverFor(sale.secretKey).validateCredential(credential, routeOf(sale)).catch((error) => {
+  const checked = await serverFor(sale).validateCredential(credential, routeOf(sale)).catch((error) => {
     throw refusedByChain(error) ?? error;
   });
   const details = checked.details as { mode?: string; serializedTransaction?: Transaction.TransactionSerializedTempo };
@@ -235,6 +238,6 @@ export async function checkMppPayment(req: Request, sale: Sale): Promise<Checked
 
 /** Send the transfer and wait until it is on chain. Throws when it did not go through. */
 export async function settleMppPayment(payment: CheckedPayment, sale: Sale): Promise<{ tx: string; header: string }> {
-  const receipt = await serverFor(sale.secretKey).broadcastCredential(payment.credential, routeOf(sale));
+  const receipt = await serverFor(sale).broadcastCredential(payment.credential, routeOf(sale));
   return { tx: receipt.reference, header: Receipt.serialize(receipt) };
 }

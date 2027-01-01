@@ -8,6 +8,7 @@
  * for an error.
  */
 
+import { mppOn, soldOverMpp } from "@/lib/mpp-info";
 import { timed, errorStatus } from "@/lib/health";
 import { timingSafeEqual, createHash } from "node:crypto";
 import { NextRequest, NextResponse, after } from "next/server";
@@ -1079,6 +1080,15 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
           });
         }
         alternatives.push({ action: "pay-x402", method: "GET", url: req.url, gives: "Pay this exact call now over x402 — see the `accepts` array for scheme/amount/asset/payTo." });
+        // The coupon price exists on the x402 rail only.
+        if (mppOn() && soldOverMpp(service.id) && !couponed) {
+          alternatives.push({
+            action: "pay-mpp",
+            method: "GET",
+            url: req.url.replace("/api/x402/", "/api/mpp/"),
+            gives: "Same call and price, paid in USDC.e on Tempo with an MPP client instead of x402.",
+          });
+        }
         body.alternatives = alternatives;
         const headers = new Headers(res.headers);
         headers.delete("content-length");

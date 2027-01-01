@@ -65,6 +65,12 @@ GET https://402.com.tr/api/x402/<service>?<params>
   asset NEAR Intents routes: `GET https://402.com.tr/api/credits/near/quote`
   describes the flow, and the resulting `x-credit-token` works on every endpoint.
 
+## Agents on Tempo
+
+- Same services at `https://402.com.tr/api/mpp/<service>?<params>` (all but `buy-credits`), same prices,
+  paid in **USDC.e on Tempo** (`eip155:4217`) over **MPP**. Any MPP client works, for example `mppx`.
+- Errors and refusals are not charged. No free call and no credit token on this route.
+
 ## Payment
 
 - **x402** protocol, **USDC on Base** (`eip155:8453`), gasless for the payer.

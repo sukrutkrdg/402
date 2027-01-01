@@ -1,3 +1,4 @@
+import { tempoSnippet } from "@/lib/mpp-info";
 import { SERVICES } from "@/lib/services";
 import { getSiteUrl } from "@/lib/config";
 import { nearCreditsOn } from "@/lib/near-funding";
@@ -245,6 +246,22 @@ const s = await (await fetch(
             </p>
           </>
         )}
+      </section>
+
+      <section id="tempo" className="page-section flex flex-col gap-3">
+        <h2 className="page-section-title">2e. Agents on Tempo</h2>
+        <p className="text-sm text-gray-400">
+          The same services at the same prices, paid in <strong>USDC.e on Tempo</strong> over{" "}
+          <a className="page-link" href="https://mpp.dev" target="_blank" rel="noreferrer">MPP</a>. Call{" "}
+          <code className="codechip">/api/mpp/&lt;service&gt;</code> instead of{" "}
+          <code className="codechip">/api/x402/&lt;service&gt;</code>; the client pays and retries by itself:
+        </p>
+        <Code>{tempoSnippet(`${SITE_URL}/api/mpp/web-search?query=tempo+stablecoin`)}</Code>
+        <p className="text-xs text-gray-500">
+          The transfer is sent only after the service has answered: errors and refusals are not charged.
+          Tempo&apos;s network fee, far below a cent, is on the payer. Every service except <code className="codechip">buy-credits</code>. This route has no free call
+          and takes no credit token; for those use <code className="codechip">/api/x402</code>.
+        </p>
       </section>
 
       <section className="page-section flex flex-col gap-3">

@@ -43,7 +43,6 @@ const CATEGORY_ORDER = [
   "Compliance",
   "Business",
   "AI",
-  "Onchain",
   "Accounts",
   "Lending",
   "Markets",

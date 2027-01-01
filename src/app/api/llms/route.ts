@@ -1,5 +1,6 @@
 /** llms.txt — tells AI crawlers/agents what this site offers and how to pay. Served at /llms.txt. */
 
+import { mppOn, tempoFundingLines } from "@/lib/mpp-info";
 import { SERVICES } from "@/lib/services";
 import { getConfig, getSiteUrl } from "@/lib/config";
 import { freeLimit } from "@/lib/free-tier";
@@ -30,7 +31,7 @@ export function GET() {
     "3. PER-CALL x402 — pay a USDC micro-payment per request. This is the one that needs a wallet.",
     "",
     "## How payment works",
-    `Every endpoint returns HTTP 402 Payment Required with x402 payment details (USDC on Base, network eip155:8453, pay to ${cfg.payTo || "<seller>"}; the same challenge also offers USDC on Solana in its accepts list). Use an x402 client such as @x402/fetch to pay automatically and retry. Free trial: ${freeLimit()} free call/day per service per IP, ON REQUEST — add ?free=1 (or the header x-402-free: 1); without it every endpoint answers with its payment challenge. AI and metered services are always paid. Prepaid credits: one settlement on /api/x402/buy-credits (tier=0.25|1|5|20|50|100|250) mints an x-credit-token that later calls debit — no per-call signature. Bigger packs carry a bigger bonus ($5 +10% → $250 +50%), so a high-frequency agent's effective per-call price drops as it commits — a $0.02 check lands at ~$0.013 on the $250 loop pack.`,
+    `Every endpoint returns HTTP 402 Payment Required with x402 payment details (USDC on Base, network eip155:8453, pay to ${cfg.payTo || "<seller>"}; the same challenge also offers USDC on Solana in its accepts list).${mppOn() ? " Money on Tempo? See Agents on Tempo (MPP) below." : ""} Use an x402 client such as @x402/fetch to pay automatically and retry. Free trial: ${freeLimit()} free call/day per service per IP, ON REQUEST — add ?free=1 (or the header x-402-free: 1); without it every endpoint answers with its payment challenge. AI and metered services are always paid. Prepaid credits: one settlement on /api/x402/buy-credits (tier=0.25|1|5|20|50|100|250) mints an x-credit-token that later calls debit — no per-call signature. Bigger packs carry a bigger bonus ($5 +10% → $250 +50%), so a high-frequency agent's effective per-call price drops as it commits — a $0.02 check lands at ~$0.013 on the $250 loop pack.`,
     "Inputs: every 402 body carries an `input` block — each query parameter's exact name, whether it is required, an example, and an exampleUrl that runs as-is. Names are per endpoint (token-risk takes ?address=, batch-risk takes ?addresses= comma-separated); a call rejected as bad input answers 400 and is not charged (settlement happens only on a success).",
     `Signing it yourself: ${EIP3009_PAYLOAD_FORMAT}`,
     "",
@@ -43,6 +44,7 @@ export function GET() {
     "",
     ...nearFundingLines(site),
     "",
+    ...tempoFundingLines(site),
     "## Fleet: spend limits for many agents on one credit balance",
     `The holder of a credit token can issue child tokens (same ck_… shape, sent as x-credit-token) that spend from the parent's balance — no new money is minted. Each child has a label, a daily cap in USD (UTC day), an optional hourly cap in USD (UTC clock hour — the guard against a stuck retry loop), an optional per-call maximum, an optional allowlist of service ids, and an active/paused switch. All of it is enforced atomically on every call; a paused, capped (daily_cap or hourly_cap), over-max or not-allowed child gets HTTP 403 with a reason and is not charged. Pausing or deleting takes effect on the child's next call. Manage with the PARENT token in the x-credit-token header (never the URL): POST ${site}/api/credits/fleet {label, dailyCapUsd, hourlyCapUsd?, perCallMaxUsd?, allow?} creates one and returns its token once; GET ${site}/api/credits/fleet lists children with today's and this hour's spend; PATCH ${site}/api/credits/fleet/<id> {status: "paused"|"active"}; PATCH ${site}/api/credits/fleet/<id> {dailyCapUsd?, hourlyCapUsd?, perCallMaxUsd?} changes limits in place (same token, spend kept; null removes an optional limit); DELETE ${site}/api/credits/fleet/<id>. A child cannot manage tokens. Trading rules: set swapPolicy {minVerdict, maxTradeUsd, maxSlippageBps, allowTokens} on a child (POST body or PATCH ${site}/api/credits/fleet/<id>); that child then trades only through safe-swap with the rules merged in (stricter side wins) and is refused base-swap, so an agent cannot loosen its owner's limits. If the parent balance is recovered to a new token, its children stop working. Web UI: ${site}/fleet`,
     "",

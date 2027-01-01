@@ -6,6 +6,7 @@
  * JSON. Also served at /.well-known/x402 via a rewrite.
  */
 
+import { mppOn, tempoFunding, tempoNetwork } from "@/lib/mpp-info";
 import { SERVICES } from "@/lib/services";
 import { getConfig, getSiteUrl, isSolanaPaymentsEnabled, SOLANA_NETWORK, SOLANA_USDC, getSolanaPayTo } from "@/lib/config";
 import { POLICY_VERSION } from "@/lib/envelope";
@@ -23,11 +24,12 @@ export const dynamic = "force-dynamic";
 export function GET() {
   const cfg = getConfig();
   const SITE_URL = getSiteUrl();
+  const tempo = tempoNetwork(SITE_URL, cfg.payTo);
   return Response.json(
     {
     name: "x402 Bazaar",
     description:
-      "Guarded swaps for AI agents — safe-swap (Base + 13 more EVM chains), sol-safe-swap, stock-safe-swap (tokenized stocks & ETFs, pay USDC or ETH), stable-swap and near-swap (cross-chain) return a transaction only after the token and the route pass checks; a refused swap is not charged. Plus a pay-per-call API marketplace & data feeds for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood, NEAR and Solana — fresh-launch feeds (Base & Solana new-pairs and safe-launches, delta-pollable via ?since=<cursor> for a tight sniper loop), ERC-20 and SPL token safety, wallet intel, swaps and AI reports. Call any endpoint over HTTP; pay a USDC micro-payment via x402 on Base or Solana, or with a credit token bought from NEAR (no keys, no accounts). Every payment is attributed onchain with Builder Codes.",
+      `Guarded swaps for AI agents — safe-swap (Base + 13 more EVM chains), sol-safe-swap, stock-safe-swap (tokenized stocks & ETFs, pay USDC or ETH), stable-swap and near-swap (cross-chain) return a transaction only after the token and the route pass checks; a refused swap is not charged. Plus a pay-per-call API marketplace & data feeds for agents on Base, Arbitrum, Ethereum, Optimism, BNB Chain, Polygon, Avalanche, Linea, Unichain, Sonic, Scroll, Berachain, World Chain, Robinhood, NEAR and Solana — fresh-launch feeds (Base & Solana new-pairs and safe-launches, delta-pollable via ?since=<cursor> for a tight sniper loop), ERC-20 and SPL token safety, wallet intel, swaps and AI reports. Call any endpoint over HTTP; pay a USDC micro-payment via x402 on Base or Solana${mppOn() ? ", in USDC.e on Tempo via MPP" : ""}, or with a credit token bought from NEAR (no keys, no accounts). Payments on Base are attributed onchain with Builder Codes.`,
     x402Version: 2,
     protocol: "x402",
     network: "eip155:8453",
@@ -43,6 +45,7 @@ export function GET() {
       ...(isSolanaPaymentsEnabled()
         ? [{ chain: "Solana", network: SOLANA_NETWORK, asset: SOLANA_USDC, payTo: getSolanaPayTo(), settlement: "x402-exact" }]
         : []),
+      ...(tempo ? [tempo] : []),
       ...(ethCreditsOn()
         ? [{
             chain: "Ethereum",
@@ -71,6 +74,7 @@ export function GET() {
       // Other ways to fund the same payment; the challenge above is unchanged.
       ...(ethCreditsOn() ? { ethereum: ethFunding(SITE_URL, cfg.payTo) } : {}),
       near: nearFunding(SITE_URL),
+      ...(mppOn() ? { tempo: tempoFunding(SITE_URL) } : {}),
     },
     errors: {
       "200": "Success — full result (paid or free call), or a preview when the free tier is used up (preview:true).",

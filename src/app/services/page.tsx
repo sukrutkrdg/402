@@ -24,10 +24,10 @@ export default async function ServicesPage({
     <div className="services-page">
       <header className="services-hero">
         <div className="section-eyebrow">Service catalog</div>
-        <h1>Every service. One protocol.</h1>
+        <h1>Every service. Pay per call.</h1>
         <p>
           {services.length} callable APIs across safety, onchain intelligence, markets, business and AI.
-          Pay per request in USDC through x402, or open a service to try its free tier.
+          Pay per request in USDC through x402 on Base or Solana, or through MPP on Tempo. Or open a service to try its free tier.
         </p>
       </header>
       <ServiceCatalog

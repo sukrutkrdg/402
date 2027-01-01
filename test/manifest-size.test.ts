@@ -17,6 +17,7 @@ describe("the x402 manifest stays readable by indexers", () => {
   it("is under the size budget, valid JSON and open to any origin", async () => {
     // As in production, where the key puts geocode on the list.
     vi.stubEnv("GEOAPIFY_API_KEY", "k-test");
+    vi.stubEnv("MPP_SECRET_KEY", "k".repeat(32));
     const { GET } = await import("@/app/api/catalog/route");
     const res = GET();
     const body = await res.text();

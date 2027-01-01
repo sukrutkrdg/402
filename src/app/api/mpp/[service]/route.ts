@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { challengeInputFor } from "@/lib/challenge-input";
-import { getConfig, getSiteUrl } from "@/lib/config";
+import { getConfig } from "@/lib/config";
 import { runCreditHandler } from "@/lib/credit-deadline";
 import { exampleInputFor } from "@/lib/discovery-examples";
 import { effectivePriceFor, paramsFrom } from "@/lib/effective-price";
@@ -22,13 +22,13 @@ import {
   hasMppPayment,
   mppChallenge,
   mppNetwork,
-  mppSecret,
+  mppRealm,
   paymentProblem,
   settleMppPayment,
-  soldOverMpp,
   unknownOutcome,
   type CheckedPayment,
 } from "@/lib/mpp-pay";
+import { mppSecret, soldOverMpp } from "@/lib/mpp-info";
 import { refusalView } from "@/lib/preview";
 import { priceMills } from "@/lib/price";
 import { clientIp, rateLimit, rateLimitKv } from "@/lib/rate-limit";
@@ -107,14 +107,14 @@ async function handle(req: NextRequest, ctx: Ctx): Promise<Response> {
 
   // The AI report's coupon price belongs to the x402 rail, which also spends the coupon.
   const price = id === "ai-token-report" ? service.price : await effectivePriceFor(service, req);
-  const sale = { secretKey, serviceId: id, price, title: service.name };
+  const sale = { secretKey, realm: mppRealm(req), serviceId: id, price, title: service.name };
   const usage = (ok: boolean, challenge = false, payer = "") =>
     logUsage(id, ok, srcHash(clientIp(req)), req.headers.get("user-agent") || "", req.headers.get("referer") || "", false, false, challenge, payer);
 
   /** The price and how to call, with a fresh challenge in the headers. */
   const askForPayment = async (problem: object = {}): Promise<Response> => {
     const res = await mppChallenge(req, sale);
-    const input = challengeInputFor(service, getSiteUrl(), exampleInputFor(service));
+    const input = challengeInputFor(service, `https://${sale.realm}`, exampleInputFor(service));
     const body = {
       ...((await res.json().catch(() => ({}))) as object),
       ...problem,
