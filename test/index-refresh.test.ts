@@ -56,7 +56,7 @@ describe("index refresh spends inside a ceiling", () => {
     expect(capCents, "a daily cap this large is a wallet drain, not a refresh").toBeLessThanOrEqual(100);
     // The spend check must run BEFORE the payment, not be a report afterwards.
     expect(cron).toMatch(/const overCap = !exempt && spent \+ cents > MAX_SPEND_CENTS;/);
-    expect(cron).toMatch(/if \(attempts >= MAX_PER_RUN \|\| overCap\)/);
+    expect(cron).toMatch(/if \(settled >= MAX_PER_RUN \|\| attempts >= MAX_ATTEMPTS \|\| overCap \|\| /);
     // `&& spent > 0` is deliberate, not a slip: a price above the whole per-run
     // budget used to be deferred at spent = 0 on every run, forever, which
     // quietly excluded both $0.75 reports from keepalive entirely. See
@@ -67,10 +67,9 @@ describe("index refresh spends inside a ceiling", () => {
     expect(cron).toMatch(/if \(!getConfig\(\)\.enableBuyer\)/);
   });
 
-  it("never buys our own credit", () => {
-    // buy-credits mints spendable balance; paying for it moves money from one
-    // pocket to the other and calls it a refresh.
-    expect(cron).toMatch(/s\.id === "buy-credits"/);
+  it("buys only the smallest credit pack, never the listed one", () => {
+    // Skipped until 2027-01-01, which left the one listing nothing would ever renew.
+    expect(cron).toMatch(/s\.id === "buy-credits" \? "0\.25" : null/);
   });
 
   it("uses the published example, not a guessed parameter map", () => {

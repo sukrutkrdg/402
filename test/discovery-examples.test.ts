@@ -163,7 +163,7 @@ describe("declared examples are callable", () => {
 });
 
 /** Answers we do not have a real capture of yet. */
-const NO_EXAMPLE_YET = new Set<string>(["log-analyze", "gas-payer"]);
+const NO_EXAMPLE_YET = new Set<string>(["gas-payer"]);
 
 describe("static output examples", () => {
   it("belong to services that still exist", () => {

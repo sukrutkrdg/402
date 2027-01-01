@@ -554,7 +554,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       tagline: "Live Base gas estimates — slow / normal / fast",
       description:
         "Returns current Base gas fees (baseFee, maxPriorityFee) and three tiered suggestions (slow, normal, fast) in Gwei, derived live from the Base RPC. Built for agents that time or cost-estimate transactions.",
-      price: "$0.01",
+      price: "$0.002",
       icon: "⛽",
       category: "Onchain",
       params: [],
@@ -579,7 +579,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       tagline: "DEX price & liquidity for any Base token",
       description:
         "Token price API: crypto price lookup for any Base token by contract address. Current USD price, 24h change, liquidity and volume from DexScreener (highest-liquidity pair auto-selected). No API key required.",
-      price: "$0.02",
+      price: "$0.002",
       icon: "💲",
       category: "Onchain",
       params: [{ name: "address", label: "Token contract address", placeholder: "0x… token address", required: true }],
@@ -591,7 +591,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       tagline: "Structural decode of any Base transaction",
       description:
         "Provide a Base transaction hash and get a structured summary: from/to, ETH value, status, gas used, block, method selector, and nonce — straight from Base RPC.",
-      price: "$0.02",
+      price: "$0.005",
       icon: "🔍",
       category: "Onchain",
       params: [{ name: "hash", label: "Transaction hash", placeholder: "0x… (66 hex characters)", required: true }],
@@ -1033,7 +1033,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       tagline: "ETH + major Base token balances with USD values",
       description:
         "Returns native ETH plus WETH, USDC, USDbC, DAI, cbETH balances for any Base address, enriched with live USD values via DexScreener. Only non-zero holdings are returned.",
-      price: "$0.02",
+      price: "$0.002",
       icon: "💼",
       category: "Onchain",
       params: [{ name: "address", label: "Wallet address", placeholder: "0x… wallet", required: true }],
@@ -1112,7 +1112,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       tagline: "Resolve .eth names ↔ addresses (Ethereum)",
       description:
         "Forward + reverse ENS resolution on Ethereum mainnet: turn vitalik.eth into an address, or an address into its primary ENS name. Complements the Basename resolver for Base.",
-      price: "$0.01",
+      price: "$0.003",
       icon: "🔤",
       category: "Onchain",
       params: [{ name: "query", label: "ENS name or address", placeholder: "vitalik.eth or 0x…", required: true }],
@@ -1136,7 +1136,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       tagline: "Is this address OFAC-sanctioned?",
       description:
         "Use before an agent pays, receives from or onboards a wallet: an OFAC sanctions / AML screen of the address against the US Treasury SDN list of sanctioned digital-currency addresses. Direct-address match with a GO/STOP receipt, for compliance agents and payment bots that must screen counterparties before transacting. For many addresses at once use sanctions-batch; for a person or company name use sanctions-name. No API key.",
-      price: "$0.02",
+      price: "$0.005",
       icon: "⚖️",
       category: "Onchain",
       params: [{ name: "address", label: "Address to screen", placeholder: "0x… wallet or contract", required: true }],
@@ -1160,7 +1160,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       tagline: "Prices for up to 10 Base tokens at once",
       description:
         "Crypto price API in batch: token prices for up to 10 Base token addresses (comma-separated) in one call, USD price + 24h change for each. Ideal for agents pricing a portfolio or watchlist.",
-      price: "$0.02",
+      price: "$0.005",
       icon: "🧾",
       category: "Onchain",
       params: [{ name: "addresses", label: "Token addresses (comma-separated)", placeholder: "0x…, 0x…", required: true }],
@@ -1220,7 +1220,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       tagline: "Block, base fee, ETH price & transfer cost in USD",
       description:
         "Live Base chain snapshot: latest block, base fee + priority fee (Gwei), current ETH price, and the estimated USD cost of a simple ETH transfer. For agents timing or budgeting transactions.",
-      price: "$0.01",
+      price: "$0.002",
       icon: "⛓️",
       category: "Onchain",
       params: [],
@@ -1250,7 +1250,7 @@ export const ONCHAIN_SERVICES: ServiceDef[] = [
       tagline: "All ERC-20 holdings of a wallet with USD value",
       description:
         "Complete ERC-20 portfolio for a Base address — every non-zero token with balance, metadata and live USD value, plus a total. Token discovery via CDP Data API (Coinbase) with Alchemy fallback; USD from DexScreener.",
-      price: "$0.02",
+      price: "$0.005",
       icon: "💰",
       category: "Onchain",
       params: [{ name: "address", label: "Wallet address", placeholder: "0x… wallet", required: true }],

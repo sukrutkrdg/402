@@ -32,7 +32,7 @@ describe("index-all uses the fingerprint", () => {
   const paid = readFileSync(new URL("../src/app/api/x402/[service]/route.ts", import.meta.url), "utf8");
 
   it("a changed listing overrides freshness and goes first", () => {
-    expect(cron).toMatch(/fresh && !changed/);
+    expect(cron).toMatch(/notDue && !changed/);
     expect(cron).toMatch(/changed \? -1/);
   });
 

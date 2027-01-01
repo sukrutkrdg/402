@@ -8,7 +8,7 @@ import { GET } from "@/app/api/x402/[service]/route";
 describe("prepaid credit offer in payment challenges", () => {
   it.each([
     ["url-extract", "", "0.25", "250 calls"],
-    ["geocode", "", "0.25", "25 calls"],
+    ["geocode", "", "0.25", "83 calls"],
     ["token-risk", "", "0.25", "8 calls"],
     ["portfolio-scan", "", "0.25", "1 call "],
     ["url-to-json", "?list=true", "0.25", "4 calls"],

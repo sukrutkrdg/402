@@ -42,10 +42,10 @@ describe("the per-run spend cap", () => {
    */
   it("keeps the exempted price out of the budget the cap governs", () => {
     expect(src).toMatch(/let exempted = 0;/);
-    // Both the dry-run and the settled path must account for it the same way,
-    // or a dry run would report a plan the real run cannot execute.
+    // The dry run, the settled path and a call that got no answer must account for
+    // it the same way, or a dry run would report a plan the real run cannot execute.
     const assignments = src.match(/if \(exempt\) exempted = cents;\s*\n\s*else spent \+= cents;/g) ?? [];
-    expect(assignments).toHaveLength(2);
+    expect(assignments).toHaveLength(3);
     expect(src, "a bare accumulation is the bug").not.toMatch(/^\s+spent \+= cents;$/m);
   });
 
@@ -58,7 +58,7 @@ describe("the per-run spend cap", () => {
   it("still bounds a run: nothing is attempted once something has been spent and the cap is reached", () => {
     // The exemption is one purchase deep, not a hole.
     const guard = src.slice(src.indexOf("const overCap"), src.indexOf("continue;", src.indexOf("const overCap")));
-    expect(guard).toMatch(/attempts >= MAX_PER_RUN \|\| overCap/);
+    expect(guard).toMatch(/settled >= MAX_PER_RUN \|\| attempts >= MAX_ATTEMPTS \|\| overCap \|\| /);
   });
 
   it("names the services that needed it, so the reason cannot be edited away by accident", () => {

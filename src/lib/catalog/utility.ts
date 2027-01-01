@@ -37,6 +37,10 @@ export const UTILITY_SERVICES: ServiceDef[] = [
     category: "Utility",
     params: [{ name: "log", label: "Log line or snippet", placeholder: "ERROR: Redis connection timeout on 10.0.0.5:6379", required: true, multiline: true }],
     handler: logAnalyze,
+    // Hidden 2027-01-01: our own model server answers 502, so every call ended in an
+    // error. Nobody was charged, but a listing must not offer what cannot be delivered.
+    // Delete this line once the server answers again.
+    hidden: true,
   },
   {
       id: "morpho-health",
@@ -165,7 +169,7 @@ export const UTILITY_SERVICES: ServiceDef[] = [
       tagline: "Where should an agent's idle USDC sit on Base right now?",
       description:
         "Every pre-funded agent wallet carries idle USDC that earns nothing. Reads live USDC supply rates across Base money markets (Aave v3, Moonwell) and official Base Earn vaults (Morpho, Upshift) and returns the best, with annual yield on your balance and vaultId for safe-earn execution. A venue it could not read is excluded from 'best', never sent funds on an unconfirmed rate. Pass amount= for the yield projection. Not financial advice.",
-      price: "$0.01",
+      price: "$0.005",
       icon: "🌾",
       category: "Lending",
       params: [{ name: "amount", label: "Idle USDC balance (optional, for projection)", placeholder: "10000" }],

@@ -29,6 +29,8 @@ vi.mock("@/lib/surface-check", () => ({ checkSurfaces: async () => [], edgeClien
 vi.mock("@/lib/keepalive-economics", () => ({ recordKeepaliveSpend: async () => {} }));
 vi.mock("@/lib/repeat-buyers", () => ({ checkRepeatBuyers: async () => null, repeatBuyerMessage: () => "" }));
 vi.mock("@/lib/buyer-funds", () => ({ checkBuyerFunds: async () => null }));
+// The night the index cannot be read: the run falls back to the lists index-gap wrote down.
+vi.mock("@/lib/index-health", () => ({ EVICTION_DAYS: 30, checkIndexHealth: async () => { throw new Error("429"); } }));
 
 import { GET } from "@/app/api/cron/index-all/route";
 

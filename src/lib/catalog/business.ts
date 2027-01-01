@@ -56,7 +56,7 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
       tagline: "How old is this domain, and is it still live?",
       description:
         "Registration age, expiry and registry status for any domain, from RDAP — the registries' own protocol. Returns days since registration, days to expiry, registrar, EPP status codes, nameservers and DNSSEC as one GO / HOLD / STOP verdict. Domain age is the strongest cheap signal in invoice and vendor-impersonation fraud: the payment details that change always arrive from a domain registered weeks ago. Refuses rather than guessing when a registry publishes no RDAP.",
-      price: "$0.02",
+      price: "$0.005",
       icon: "🌍",
       category: "Business",
       params: [{ name: "domain", label: "Domain name", placeholder: "example.com", required: true }],
@@ -294,7 +294,7 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
       tagline: "Address ↔ coordinates via OpenStreetMap",
       description:
         "Geocode an address or place to coordinates (q=), or reverse geocode lat=+lon= to an address, worldwide. Returns up to 5 hits with display name and address parts. Powered by Geoapify, © OpenStreetMap contributors. Not a postal authority.",
-      price: "$0.01",
+      price: "$0.003",
       icon: "📍",
       category: "Business",
       params: [
@@ -366,7 +366,7 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
       tagline: "When does this host's certificate expire?",
       description:
         "TLS probe for host=: subject, issuer, validFrom/validTo, daysRemaining, expired/expiringSoon, fingerprint. GO/HOLD/STOP from dates. Chain trust is not asserted — dates and identity fields are.",
-      price: "$0.01",
+      price: "$0.005",
       icon: "🔒",
       category: "Business",
       params: [

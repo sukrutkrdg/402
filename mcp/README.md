@@ -304,14 +304,14 @@ writing it includes:
 | `token_risk` | $0.03 | Token safety score (honeypot, taxes, ownership, holders) for any Base token |
 | `sellability` | $0.08 | Can you actually SELL it? Honeypot/tax/lp simulation verdict |
 | `ai_token_report` | $0.12 | AI-written full due-diligence report on a token |
-| `sanctions` | $0.02 | Screen an address against the OFAC sanctions list |
+| `sanctions` | $0.005 | Screen an address against the OFAC sanctions list |
 | `holders` | $0.02 | Top holders, concentration (whale risk) & LP lock for a token |
-| `token_price` | $0.02 | DEX price + liquidity for a Base token |
-| `multi_price` | $0.02 | Prices for up to 10 Base tokens in one call |
+| `token_price` | $0.002 | DEX price + liquidity for a Base token |
+| `multi_price` | $0.005 | Prices for up to 10 Base tokens in one call |
 | `address_intel` | $0.02 | EOA/contract, ETH+USDC balance, activity for any address |
-| `wallet_tokens` | $0.02 | Portfolio of major Base tokens + USD value |
-| `gas_oracle` | $0.01 | Live Base gas estimates (slow/normal/fast) |
-| `tx_decode` | $0.02 | Structural decode of a Base transaction |
+| `wallet_tokens` | $0.002 | Portfolio of major Base tokens + USD value |
+| `gas_oracle` | $0.002 | Live Base gas estimates (slow/normal/fast) |
+| `tx_decode` | $0.005 | Structural decode of a Base transaction |
 | `contract_abi` | $0.02 | Is a contract verified? Get its ABI (Sourcify) |
 | `basename` | $0.01 | Resolve Basenames ↔ addresses on Base |
 | `trending_tokens` / `new_tokens` | $0.01 | Trending & freshly listed Base tokens |

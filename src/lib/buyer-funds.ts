@@ -36,7 +36,14 @@ import { baseTransport } from "./base-transport";
  * worst case for one morning, and this warns with roughly a run in hand rather
  * than at the moment it stops working.
  */
-export const LOW_BALANCE_USD = 2;
+export const LOW_BALANCE_USD = 3;
+
+/** What one night may spend at most, apart from the one purchase above it
+ *  (MAX_SPEND_CENTS in cron/index-all). */
+export const NIGHTLY_BUDGET_USD = 0.6;
+
+/** Nights the wallet can pay for if every night uses its whole budget. */
+export const runwayDays = (usdc: number): number => Math.floor(usdc / NIGHTLY_BUDGET_USD + 1e-9);
 
 export interface BuyerFunds {
   address: string;
