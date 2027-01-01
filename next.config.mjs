@@ -15,8 +15,18 @@ const nextConfig = {
   // mppx (src/lib/mpp-pay.ts) imports the optional MCP SDK in a branch we never
   // reach; bundling it fails the build on that missing package.
   serverExternalPackages: ["@x402/extensions", "mppx"],
+  // mpp.402.com.tr (MPP_HOST in src/lib/mpp-pay.ts) has only the MPP routes and a
+  // description of its own; everything else there goes to the main site.
+  async redirects() {
+    const has = [{ type: "host", value: "mpp.402.com.tr" }];
+    return [
+      { source: "/", has, destination: "https://402.com.tr/", permanent: false },
+      { source: "/:path((?!api/mpp/|openapi\\.json$).+)", has, destination: "https://402.com.tr/:path", permanent: false },
+    ];
+  },
   async rewrites() {
     return [
+      { source: "/openapi.json", has: [{ type: "host", value: "mpp.402.com.tr" }], destination: "/api/openapi/mpp" },
       // Serve the Farcaster Mini App manifest at the well-known path.
       { source: "/.well-known/farcaster.json", destination: "/api/farcaster-manifest" },
       // Machine-readable x402 service catalog for agent/indexer discovery.

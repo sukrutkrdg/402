@@ -118,6 +118,14 @@ describe("MPP rail: the challenge", () => {
     expect(ids[0]).not.toBe(ids[1]);
   });
 
+  it("answers as the MPP host there, and a challenge from one address is not for the other", async () => {
+    const res = await call("token-verdict", { headers: { host: "mpp.402.com.tr" } });
+    expect(terms(res).header).toContain('realm="mpp.402.com.tr"');
+    expect(JSON.stringify(await res.json())).toContain("https://mpp.402.com.tr/api/mpp/token-verdict");
+    const other = await call("token-verdict", { headers: { host: "evil.example" } });
+    expect(terms(other).header).toContain('realm="402.com.tr"');
+  });
+
   it("is off without a proper key, and sells no credit packs", async () => {
     expect((await call("buy-credits")).status).toBe(404);
     expect((await call("nope")).status).toBe(404);
