@@ -205,9 +205,17 @@ function refusedByChain(error: unknown): Errors.PaymentError | null {
   return new Errors.VerificationFailedError({ reason: why });
 }
 
+function readCredential(req: Request): Credential.Credential {
+  try {
+    return Credential.fromRequest(req);
+  } catch {
+    throw new Errors.MalformedCredentialError();
+  }
+}
+
 /** Check the signed transfer against this sale by simulating it. Moves nothing; throws when it would not pay. */
 export async function checkMppPayment(req: Request, sale: Sale): Promise<CheckedPayment> {
-  const credential = Credential.fromRequest(req);
+  const credential = readCredential(req);
   const checked = await serverFor(sale.secretKey).validateCredential(credential, routeOf(sale)).catch((error) => {
     throw refusedByChain(error) ?? error;
   });
