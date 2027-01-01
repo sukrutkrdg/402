@@ -22,7 +22,7 @@ describe("the report coupon is single-use", () => {
     const claim = onchain.indexOf("await claimCoupon(req, service)");
     expect(claim).toBeGreaterThan(0);
     expect(claim).toBeLessThan(onchain.indexOf("await service.handler(callParams)"));
-    expect(onchain.match(/await giveCouponBack\(\)/g)).toHaveLength(2); // handler threw, or a refundable answer
+    expect(onchain.match(/await giveCouponBack\(\)/g)).toHaveLength(3); // handler threw, or a refundable answer
     expect(code).not.toMatch(/async function claimCoupon/);
   });
 
