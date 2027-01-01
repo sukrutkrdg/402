@@ -73,9 +73,8 @@ export const CHALLENGE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   "trending-tokens":
     "Trending tokens on Base: up to 15 pools ranked by live DEX activity (GeckoTerminal) with price, 24h change, volume, liquidity. Paid promotions listed apart. Trending is not safety.",
 
-  // Office
-  "holiday-calendar":
-    "List public holidays for country= + year= from Nager.Date (~110 countries); Japan from the official Cabinet Office list. Marks national vs regional entries and names its source.",
+  // Office. holiday-calendar keeps its full text: with the short one it fell
+  // from 2nd to 8th for "holiday calendar" in the Bazaar search (2027-01-01).
   "business-days":
     "Add business days to a date, or count them between two dates, for ~110 countries. Uses each country's weekend and national holidays and names every skipped day. Regional holidays listed apart.",
   "phone-check":

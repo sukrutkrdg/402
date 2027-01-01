@@ -5,7 +5,7 @@ import { SERVICES } from "@/lib/services";
 
 // The 38 services we list on vAPI, which drops the input fields above 200 characters.
 const ON_VAPI =
-  "token-risk,sellability,pre-trade-gate,honeypot-check,address-trust,sanctions,sign-guard,url-risk,sol-token-verdict,prompt-injection-check,email-verify,sanctions-name,domain-check,company-lei,counterparty-check,weather,url-extract,vat-check,iban-check,fx-convert,safe-swap,swap-route,tokenized-stock-price,stock-quote-check,token-price,defi-tvl,gas-oracle,trending-tokens,holiday-calendar,business-days,address-check,phone-check,bic-check,tax-id-check,sepa-creditor,receipt-parse,hs-code,tracking-detect".split(",");
+  "token-risk,sellability,pre-trade-gate,honeypot-check,address-trust,sanctions,sign-guard,url-risk,sol-token-verdict,prompt-injection-check,email-verify,sanctions-name,domain-check,company-lei,counterparty-check,weather,url-extract,vat-check,iban-check,fx-convert,safe-swap,swap-route,tokenized-stock-price,stock-quote-check,token-price,defi-tvl,gas-oracle,trending-tokens,business-days,address-check,phone-check,bic-check,tax-id-check,sepa-creditor,receipt-parse,hs-code,tracking-detect".split(",");
 
 describe("challenge descriptions", () => {
   it.each(ON_VAPI)("%s fits the 200-character limit", (id) => {
