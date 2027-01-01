@@ -50,6 +50,10 @@ export function toPreview(data: unknown): Record<string, unknown> {
 const DECISION_KEYS = new Set([
   "verdict",
   "decision",
+  // The same answer under another name: sol-pre-trade-gate and -bundle call it gate, and
+  // agent-pay-gate repeats its decision as recipientScreen. Both were readable for free (2027-01-02).
+  "gate",
+  "recipientScreen",
   "confidence",
   "headline",
   "recommendedMaxSizeUsd",

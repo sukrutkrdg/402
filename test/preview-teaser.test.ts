@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { toTeaser } from "@/lib/preview";
+import { CAPTURED_EXAMPLES } from "@/lib/output-examples";
 
 /**
  * After the daily free call, a preview used to carry the verdict itself, which
@@ -51,5 +52,19 @@ describe("toTeaser", () => {
     expect(t).not.toHaveProperty("card");
     expect(t).not.toHaveProperty("cardUrl");
     expect(JSON.stringify(t)).not.toMatch(/SAFE|CAUTION|AVOID|UNKNOWN/);
+  });
+
+  it("withholds the decision under every name it has in a real answer", () => {
+    const WORDS = /^(GO|HOLD|STOP|SAFE|CAUTION|AVOID|UNKNOWN|REVIEW|ALLOW|DENY|BLOCK|PASS|FAIL|ACCEPT|REJECT)$/i;
+    let decisions = 0;
+    for (const [id, answer] of Object.entries(CAPTURED_EXAMPLES)) {
+      const t = toTeaser(answer);
+      if (!t.verdictLocked) continue;
+      decisions++;
+      const left = Object.entries(t).filter(([, v]) => typeof v === "string" && WORDS.test(v));
+      expect(left, id).toEqual([]);
+    }
+    expect(decisions).toBeGreaterThan(50);
+    expect(toTeaser(CAPTURED_EXAMPLES["sol-pre-trade-gate"])).not.toHaveProperty("gate");
   });
 });
