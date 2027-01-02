@@ -17,7 +17,7 @@ import { ethCreditHint } from "@/lib/eth-credits";
 export const dynamic = "force-dynamic";
 
 // Keep in step with the published npm package + registry entry.
-const MCP_VERSION = "0.3.5";
+const MCP_VERSION = "0.3.6";
 
 export function GET() {
   const SITE = getSiteUrl();

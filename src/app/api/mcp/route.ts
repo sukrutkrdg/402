@@ -25,7 +25,7 @@ const MAX_BATCH = 20; // cap JSON-RPC batch fan-out so one POST can't amplify to
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const SERVER = { name: "x402-bazaar", version: "0.3.5" };
+const SERVER = { name: "x402-bazaar", version: "0.3.6" };
 const PROTOCOL = "2025-06-18";
 const SUPPORTED_PROTOCOLS = new Set(["2024-11-05", "2025-03-26", "2025-06-18"]);
 
