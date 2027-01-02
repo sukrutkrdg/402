@@ -83,7 +83,7 @@ const ANSWER_FIELDS: Record<string, readonly string[]> = {
   "arb-token-risk": ["level", "terminalCount"],
   "sol-lp-check": ["lpLockedPct", "locked", "level"],
   "rh-stock-verify": ["verified"],
-  "ssl-check": ["validTo", "daysRemaining", "expired", "expiringSoon", "authorized"],
+  "ssl-check": ["validTo", "daysRemaining", "expired", "expiringSoon", "authorized", "authorizationError"],
 };
 
 // Only withheld together with a decision; previews without one keep these fields.

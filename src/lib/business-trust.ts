@@ -80,14 +80,17 @@ export async function sslCheck(params: Record<string, string>) {
   const port = Number(params.port || "443");
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid port");
 
-  const cert = await new Promise<tls.PeerCertificate>((resolve, reject) => {
+  const { cert, trustError } = await new Promise<{ cert: tls.PeerCertificate; trustError: string | null }>((resolve, reject) => {
     const socket = tls.connect(
       { host, port, servername: host, rejectUnauthorized: false, timeout: TIMEOUT_MS },
       () => {
         const c = socket.getPeerCertificate();
+        // An untrusted certificate does not end the connection here (rejectUnauthorized: false),
+        // but Node still checks its chain and host name and keeps the error code.
+        const why = socket.authorized ? null : String(socket.authorizationError ?? "UNKNOWN");
         socket.end();
         if (!c || !c.valid_to) reject(new Error("No certificate presented"));
-        else resolve(c);
+        else resolve({ cert: c, trustError: why });
       },
     );
     socket.on("error", reject);
@@ -124,8 +127,9 @@ export async function sslCheck(params: Record<string, string>) {
     expiringSoon,
     fingerprint256: cert.fingerprint256 ?? null,
     serialNumber: cert.serialNumber ?? null,
-    authorized: true, // we set rejectUnauthorized:false — report authorization separately
-    authorizationNote: "Certificate chain trust is not asserted; dates and identity fields are.",
+    authorized: trustError === null,
+    authorizationError: trustError,
+    authorizationNote: "authorized: the chain and the host name pass against the public root certificates Node.js ships. The decision is read from the dates only.",
     decision,
     checkedAt: at(),
   };
