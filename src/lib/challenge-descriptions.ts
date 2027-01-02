@@ -126,7 +126,7 @@ export const CHALLENGE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   "receipt-parse":
     "Heuristic extraction from invoice/receipt text: totals, amounts, VAT hints, IBANs, dates, emails, invoice numbers. Use when booking an expense. Not OCR: convert a scan to text first.",
   "ssl-check":
-    "TLS certificate probe for host=: subject, issuer, validFrom/validTo, daysRemaining, fingerprint. GO/HOLD/STOP from dates. Use to catch a certificate before it expires. Chain trust is not asserted.",
+    "TLS certificate probe for host=: subject, issuer, validFrom/validTo, daysRemaining, fingerprint, trust. STOP if expired, HOLD if untrusted or ending soon. Use to catch a certificate before it expires.",
   "sol-price":
     "Solana token price API: spot USD crypto price for any SPL mint from the deepest DEX pair (DexScreener), with FDV. Use to value a Solana token. No DEX price found: not charged. Not advice.",
   "token-pools":

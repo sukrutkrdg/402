@@ -365,7 +365,7 @@ export const BUSINESS_SERVICES: ServiceDef[] = [
       name: "SSL Cert Check",
       tagline: "When does this host's certificate expire?",
       description:
-        "TLS probe for host=: subject, issuer, validFrom/validTo, daysRemaining, expired/expiringSoon, fingerprint. GO/HOLD/STOP from dates. Chain trust is not asserted — dates and identity fields are.",
+        "TLS probe for host=: subject, issuer, validFrom/validTo, daysRemaining, expired/expiringSoon, fingerprint, and whether the chain and host name are trusted (authorized). STOP if expired, HOLD if untrusted or within 30 days of its end, else GO.",
       price: "$0.005",
       icon: "🔒",
       category: "Business",
