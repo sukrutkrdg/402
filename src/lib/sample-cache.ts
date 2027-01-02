@@ -94,7 +94,7 @@ export async function saveSample(serviceId: string, data: unknown): Promise<void
   if (skip(serviceId)) return;
   try {
     // The teaser, not the preview: a sample must never carry the decision itself.
-    const preview = headline(sanitize(toTeaser(data)));
+    const preview = headline(sanitize(toTeaser(data, serviceId)));
     if (Object.keys(preview).length === 0) return;
     await kvSet(`sample:${serviceId}`, JSON.stringify(preview), SAMPLE_TTL);
   } catch {
@@ -118,7 +118,7 @@ export async function loadSample(serviceId: string): Promise<Record<string, unkn
   try {
     const raw = await kvGet(`sample:${serviceId}`);
     // Re-filter on read: samples cached before 2026-12-24 still hold the verdict and the address.
-    const v = raw ? headline(sanitize(toTeaser(JSON.parse(raw)))) : null;
+    const v = raw ? headline(sanitize(toTeaser(JSON.parse(raw), serviceId))) : null;
     mem.set(serviceId, { at: Date.now(), v });
     return v;
   } catch {

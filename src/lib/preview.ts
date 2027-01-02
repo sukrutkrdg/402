@@ -71,16 +71,32 @@ const DECISION_KEYS = new Set([
 const SELL_MARKS = ["canSell", "sellable"];
 const SELL_KEYS = new Set([...SELL_MARKS, "honeypot", "cannotSellAll", "riskLevel", "priceImpactPct"]);
 
+/**
+ * Fields that are the answer under another name, or that settle it: a certificate's end
+ * date, the price impact that exitRisk is read from (owner's call, 2027-01-02). Listed by
+ * service, because elsewhere `level` or `verified` can be a detail the preview may show.
+ */
+const ANSWER_FIELDS: Record<string, readonly string[]> = {
+  "email-verify": ["deliverable", "syntaxValid", "domainResolves", "mxCount", "disposable", "roleAccount", "suggestedDomain"],
+  "exit-liquidity": ["canExit", "exitRisk", "estBuyImpactPct", "estSellImpactPct"],
+  "sol-token-risk": ["score", "level", "dangersCount"],
+  "arb-token-risk": ["level", "terminalCount"],
+  "sol-lp-check": ["lpLockedPct", "locked", "level"],
+  "rh-stock-verify": ["verified"],
+  "ssl-check": ["validTo", "daysRemaining", "expired", "expiringSoon", "authorized"],
+};
+
 // Only withheld together with a decision; previews without one keep these fields.
 const DECISION_EXPLANATIONS = ["reason", "guidance", "detail"];
 
 /** A preview with the decision withheld. Also applied to cached previews written before this rule. */
-export function toTeaser(data: unknown): Record<string, unknown> {
+export function toTeaser(data: unknown, serviceId = ""): Record<string, unknown> {
   const out = toPreview(data);
   const sells = SELL_MARKS.some((k) => k in out);
+  const answer = ANSWER_FIELDS[serviceId] ?? [];
   let withheld = out.verdictLocked === true;
   for (const k of Object.keys(out)) {
-    if (DECISION_KEYS.has(k) || (sells && SELL_KEYS.has(k))) {
+    if (DECISION_KEYS.has(k) || (sells && SELL_KEYS.has(k)) || answer.includes(k)) {
       delete out[k];
       withheld = true;
     }

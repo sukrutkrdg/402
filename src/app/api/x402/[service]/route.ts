@@ -567,7 +567,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
       const cached = await loadPreview(service.id, params);
       if (cached) {
         await logUsage(service.id, false, srcHash(ip), req.headers.get("user-agent") || "", req.headers.get("referer") || "", false, true);
-        return previewBody(toTeaser(cached));
+        return previewBody(toTeaser(cached, service.id));
       }
 
       // Cache miss → we must run the handler. Tight per-IP limit here (well below
@@ -582,7 +582,7 @@ async function handleGet(req: NextRequest, ctx: { params: Promise<{ service: str
       try {
         const full = await timed(service.id, () => service.handler(params));
         await saveSample(service.id, full);
-        const preview = toTeaser(full);
+        const preview = toTeaser(full, service.id);
         await savePreview(service.id, params, preview);
         await logUsage(service.id, false, srcHash(ip), req.headers.get("user-agent") || "", req.headers.get("referer") || "", false, true);
         return previewBody(preview);
