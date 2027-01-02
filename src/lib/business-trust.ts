@@ -113,7 +113,7 @@ export async function sslCheck(params: Record<string, string>) {
 
   let decision: "go" | "hold" | "stop" = "go";
   if (expired) decision = "stop";
-  else if (expiringSoon) decision = "hold";
+  else if (trustError !== null || expiringSoon) decision = "hold";
 
   return {
     host,
@@ -129,7 +129,7 @@ export async function sslCheck(params: Record<string, string>) {
     serialNumber: cert.serialNumber ?? null,
     authorized: trustError === null,
     authorizationError: trustError,
-    authorizationNote: "authorized: the chain and the host name pass against the public root certificates Node.js ships. The decision is read from the dates only.",
+    authorizationNote: "authorized: the chain and the host name pass against the public root certificates Node.js ships. Without that the decision is hold, or stop once expired.",
     decision,
     checkedAt: at(),
   };
