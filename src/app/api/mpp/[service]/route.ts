@@ -16,7 +16,8 @@ import { effectivePriceFor, paramsFrom } from "@/lib/effective-price";
 import { isRefundable, withBaseReceipt } from "@/lib/envelope";
 import { errorStatus, timed } from "@/lib/health";
 import { isOwnPayer, recordExternalRevenue } from "@/lib/keepalive-economics";
-import { kvDel, kvGet, kvSet, kvSetNxResult } from "@/lib/kv";
+import { kvDel, kvGet, kvGetResult, kvSet, kvSetNxResult } from "@/lib/kv";
+import { MAX_REPLAY_BYTES, replayWindow, requestFingerprint } from "@/lib/paid-replay";
 import {
   checkMppPayment,
   hasMppPayment,
@@ -175,11 +176,43 @@ async function handle(req: NextRequest, ctx: Ctx): Promise<Response> {
     lock = key;
 
     const params = paramsFrom(req, service);
-    const run = await runCreditHandler(
-      async () => withBaseReceipt(await timed(id, () => service.handler(params)), id, params),
-      async () => {},
-      runMs,
-    );
+    const fingerprint = requestFingerprint(id, req.url, req.headers.get("authorization") ?? "");
+    const previous = await kvGetResult(sentKey);
+    if (!previous.ok) throw new Error("KV did not answer");
+    const retrying = Boolean(previous.value);
+    let kept: { f: string; at: number; data: unknown } | null = null;
+    if (previous.value && previous.value !== "1") {
+      const parsed = JSON.parse(previous.value) as { f?: string; at?: number; data?: unknown };
+      if (typeof parsed.f === "string" && typeof parsed.at === "number") {
+        if (parsed.f !== fingerprint) {
+          await unlock();
+          return NextResponse.json(
+            { error: "Retry with the same payment and the same parameters as the earlier call, whose payment outcome is not yet known." },
+            { status: 409 },
+          );
+        }
+        const window = replayWindow(id);
+        if (window && Date.now() - parsed.at <= window * 1000) kept = { f: parsed.f, at: parsed.at, data: parsed.data };
+      }
+    }
+    const earlierUnknown = () =>
+      new Response(JSON.stringify(unknownOutcome(new Error("earlier payment outcome unknown"), payment)), {
+        status: 402,
+        headers: { "content-type": "application/problem+json", "cache-control": "no-store" },
+      });
+
+    const run = kept
+      ? ({ ok: true, data: kept.data } as const)
+      : await runCreditHandler(
+          async () => withBaseReceipt(await timed(id, () => service.handler(params)), id, params),
+          async () => {},
+          runMs,
+        );
+    if ((!run.ok || isRefundable(run.data)) && retrying) {
+      // An earlier attempt may already have taken the money. Do not tell the buyer it did not.
+      await unlock();
+      return earlierUnknown();
+    }
     if (!run.ok) {
       await unlock();
       if (run.timedOut) {
@@ -204,7 +237,20 @@ async function handle(req: NextRequest, ctx: Ctx): Promise<Response> {
     } catch (err) {
       console.error(`[mpp settle-fail] ${id}: ${err instanceof Error ? err.message.slice(0, 300) : err}`);
       const unknown = unknownOutcome(err, payment);
-      if (unknown) await kvSet(sentKey, "1", LOCK_SECONDS).catch(() => {});
+      if (unknown) {
+        let saved = previous.value || "1";
+        if (!kept) {
+          try {
+            if (replayWindow(id)) {
+              const text = JSON.stringify({ f: fingerprint, at: Date.now(), data: run.data });
+              if (Buffer.byteLength(text, "utf8") <= MAX_REPLAY_BYTES) saved = text;
+            }
+          } catch {
+            /* keep the marker alone */
+          }
+        }
+        await kvSet(sentKey, saved, LOCK_SECONDS).catch(() => {});
+      }
       await unlock();
       if (unknown) {
         return new Response(JSON.stringify(unknown), {

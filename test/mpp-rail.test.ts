@@ -210,6 +210,50 @@ describe("MPP rail: a paid call", () => {
     expect((await call("token-verdict", { headers })).status).toBe(200);
   });
 
+  it.each(["error", "refusal"])("keeps the original answer for a retry after an unknown outcome when the service would now return a %s", async (failure) => {
+    const { Errors } = await import("mppx");
+    const headers = await signed();
+    chain.settle = new Errors.BroadcastOutcomeUnknownError({ cause: new Error("timeout"), transactionHash: TX });
+    expect((await call("token-verdict", { headers })).status).toBe(402);
+    chain.settle = null;
+    chain.validForMs = -1;
+    run.handler = async () => {
+      if (failure === "error") throw new Error("upstream down");
+      return { verdict: "UNKNOWN", receipt: { refundable: true } };
+    };
+    const other = await call("token-verdict", { headers }, "?address=0xdef");
+    expect(other.status).toBe(409);
+    expect(await other.text()).not.toContain("SAFE");
+    const retry = await call("token-verdict", { headers });
+    expect(retry.status).toBe(200);
+    expect((await retry.json()).data.verdict).toBe("SAFE");
+    expect(retry.headers.get("payment-receipt")).toBe("receipt");
+    expect(run.calls).toBe(1);
+    expect(booked.settlements).toHaveLength(1);
+    expect((await call("token-verdict", { headers })).status).toBe(409);
+  });
+
+  it("does not store a credential answer, and does not say an unknown payment was not charged", async () => {
+    const { kvGet } = await import("@/lib/kv");
+    const { Credential } = await import("mppx");
+    const { createHash } = await import("node:crypto");
+    run.handler = async () => ({ tokens: ["private-token"] });
+    const headers = await signed("secure-token");
+    chain.settle = new Error("fetch failed");
+    expect((await call("secure-token", { headers })).status).toBe(402);
+    const credential = Credential.deserialize(headers.authorization);
+    const mark = createHash("sha256").update(credential.challenge.id).digest("hex").slice(0, 32);
+    expect(await kvGet(`mpp:sent:${mark}`)).toBe("1");
+    chain.settle = null;
+    run.handler = async () => ({ verdict: "UNKNOWN", receipt: { refundable: true } });
+    const retry = await call("secure-token", { headers });
+    expect(retry.status).toBe(402);
+    expect(retry.headers.get("www-authenticate")).toBeNull();
+    const body = await retry.json();
+    expect(body.type).toContain("payment-outcome-unknown");
+    expect(body.charged).not.toBe(false);
+  });
+
   it("does not claim the money stayed when the node or KV went away while sending", async () => {
     chain.settle = new Error("fetch failed");
     const res = await call("token-verdict", { headers: await signed() });
