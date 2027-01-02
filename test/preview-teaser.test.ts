@@ -135,4 +135,53 @@ describe("toTeaser", () => {
     expect(toTeaser({ valid: false, reason: null, guidance: "text", detail: "x" })).toEqual({ valid: false, reason: null, guidance: "text", detail: "x" });
     expect(toTeaser({ decision: "GO", detail: ["a", "b"] })).toEqual({ detailCount: 2, verdictLocked: true });
   });
+
+  // Two answers of each service, as the live site gives them, with opposite outcomes.
+  const email = { email: "a@b.co", domain: "b.co", localPart: "a", freeProvider: false, reasons: ["x"] };
+  const cert = { host: "b.co", port: 443, validFrom: "2026-12-25T20:14:50.000Z", authorizationNote: "Dates only." };
+  const exit = { address: "0xabc", symbol: "T", tradeSizeUsd: 1000, priceUsd: 1, liquidityUsd: 9000 };
+  const PAIRS: Array<[string, Record<string, unknown>, Record<string, unknown>]> = [
+    [
+      "email-verify",
+      { ...email, decision: "GO", deliverable: true, syntaxValid: true, domainResolves: true, mx: [{}], disposable: false, roleAccount: false, suggestedDomain: null },
+      { ...email, decision: "STOP", deliverable: false, syntaxValid: false, domainResolves: false, mx: [], disposable: true, roleAccount: true, suggestedDomain: "c.co" },
+    ],
+    [
+      "exit-liquidity",
+      { ...exit, estBuyImpactPct: 0.1, estSellImpactPct: 0.1, canExit: true, exitRisk: "low", maxSafeExitUsd: 9000 },
+      { ...exit, estBuyImpactPct: 40, estSellImpactPct: 40, canExit: false, exitRisk: "high", maxSafeExitUsd: 20 },
+    ],
+    ["sol-token-risk", { mint: "m", score: 7, level: "low", headline: "a", dangers: [], warnings: ["w"] }, { mint: "m", score: 90, level: "high", headline: "b", dangers: ["d"], warnings: ["w"] }],
+    ["arb-token-risk", { address: "0xabc", level: "medium", headline: "a", terminal: [], warnings: ["w"] }, { address: "0xabc", level: "high", headline: "b", terminal: ["t"], warnings: ["w"] }],
+    ["sol-lp-check", { mint: "m", lpLockedPct: 99, locked: true, level: "strong", headline: "a" }, { mint: "m", lpLockedPct: 0, locked: false, level: "weak", headline: "b" }],
+    ["rh-stock-verify", { address: "0xabc", verdict: "AUTHENTIC", verified: true }, { address: "0xabc", verdict: "FAKE", verified: false }],
+    [
+      "ssl-check",
+      { ...cert, decision: "go", validTo: "2027-03-25T20:14:49.000Z", daysRemaining: 82, expired: false, expiringSoon: false, authorized: true },
+      { ...cert, decision: "stop", validTo: "2026-12-26T20:14:49.000Z", daysRemaining: -7, expired: true, expiringSoon: true, authorized: false },
+    ],
+  ];
+
+  it.each(PAIRS)("%s gives the same preview for opposite answers", (id, good, bad) => {
+    const t = toTeaser(good, id);
+    expect(t.verdictLocked).toBe(true);
+    expect(toTeaser(bad, id)).toEqual(t);
+    // A preview cached before this rule is cleaned when it is served.
+    expect(toTeaser(toTeaser(good), id)).toEqual(t);
+    expect(Object.keys(t).length).toBeGreaterThan(1);
+  });
+
+  it("hides these fields only in the services whose answer they are", () => {
+    const score = { address: "0xabc", rugScore: 38, level: "medium" };
+    expect(toTeaser(score, "rug-score")).toEqual(score);
+    expect(toTeaser({ verdict: "OK", verified: true }, "rh-stock-peg")).toEqual({ verified: true, verdictLocked: true });
+  });
+
+  it("the free-call route names the service whenever it makes a preview", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../src/app/api/x402/[service]/route.ts", import.meta.url), "utf8");
+    const calls = src.match(/toTeaser\([^)]*\)/g) ?? [];
+    expect(calls).toHaveLength(2);
+    for (const c of calls) expect(c).toContain("service.id");
+  });
 });
