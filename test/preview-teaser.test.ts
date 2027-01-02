@@ -100,4 +100,39 @@ describe("toTeaser", () => {
   it("leaves riskLevel and priceImpactPct to the services that do not sell a sell check", () => {
     expect(toTeaser({ address: "0xabc", riskLevel: "high", priceImpactPct: 1.2 })).toEqual({ address: "0xabc", riskLevel: "high", priceImpactPct: 1.2 });
   });
+
+  const EXPLANATIONS = ["reason", "guidance", "detail"];
+
+  it("withholds the text that explains a hidden decision", () => {
+    const ids = staticOutputExampleIds();
+    expect(ids).toEqual(expect.arrayContaining(["safe-swap", "sol-safe-swap", "stablecoin-accept-check", "counterparty-check"]));
+    let checked = 0;
+    for (const id of ids) {
+      const answer = staticOutputExample(id) as Record<string, unknown>;
+      const t = toTeaser(answer);
+      if (!t.verdictLocked) continue;
+      for (const k of EXPLANATIONS) {
+        if (typeof answer[k] !== "string") continue;
+        checked++;
+        expect(t, `${id}: ${k}`).not.toHaveProperty(k);
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(20);
+  });
+
+  it("gives the same swap preview whichever decision was made", () => {
+    const base = { chain: "base", sell: "USDC", buy: "ETH", amount: "10", reasons: ["a"] };
+    expect(toTeaser({ ...base, decision: "GO", reason: "every check passed" })).toEqual(
+      toTeaser({ ...base, decision: "STOP", reason: "token check failed" }),
+    );
+  });
+
+  it("strips explanations from previews cached before this rule, and keeps other previews unchanged", () => {
+    const old = { chain: "base", reason: "every check passed", guidance: "Do not send money.", detail: "No event found.", verdictLocked: true };
+    const t = toTeaser(old);
+    expect(t).toEqual({ chain: "base", verdictLocked: true });
+    expect(toTeaser(t)).toEqual(t);
+    expect(toTeaser({ valid: false, reason: null, guidance: "text", detail: "x" })).toEqual({ valid: false, reason: null, guidance: "text", detail: "x" });
+    expect(toTeaser({ decision: "GO", detail: ["a", "b"] })).toEqual({ detailCount: 2, verdictLocked: true });
+  });
 });

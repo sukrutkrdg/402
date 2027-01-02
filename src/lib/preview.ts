@@ -71,18 +71,27 @@ const DECISION_KEYS = new Set([
 const SELL_MARKS = ["canSell", "sellable"];
 const SELL_KEYS = new Set([...SELL_MARKS, "honeypot", "cannotSellAll", "riskLevel", "priceImpactPct"]);
 
+// Only withheld together with a decision; previews without one keep these fields.
+const DECISION_EXPLANATIONS = ["reason", "guidance", "detail"];
+
 /** A preview with the decision withheld. Also applied to cached previews written before this rule. */
 export function toTeaser(data: unknown): Record<string, unknown> {
   const out = toPreview(data);
   const sells = SELL_MARKS.some((k) => k in out);
-  let withheld = false;
+  let withheld = out.verdictLocked === true;
   for (const k of Object.keys(out)) {
     if (DECISION_KEYS.has(k) || (sells && SELL_KEYS.has(k))) {
       delete out[k];
       withheld = true;
     }
   }
-  if (withheld) out.verdictLocked = true;
+  if (withheld) {
+    // The explanation of the decision repeats it: safe-swap says reason "every check
+    // passed", counterparty-check gives guidance on whether to send money. Cached
+    // previews no longer have the decision, but keep verdictLocked.
+    for (const k of DECISION_EXPLANATIONS) delete out[k];
+    out.verdictLocked = true;
+  }
   return out;
 }
 
