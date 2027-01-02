@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { toTeaser } from "@/lib/preview";
 import { CAPTURED_EXAMPLES } from "@/lib/output-examples";
+import { staticOutputExample, staticOutputExampleIds } from "@/lib/discovery-examples";
 
 /**
  * After the daily free call, a preview used to carry the verdict itself, which
@@ -66,5 +67,37 @@ describe("toTeaser", () => {
     }
     expect(decisions).toBeGreaterThan(50);
     expect(toTeaser(CAPTURED_EXAMPLES["sol-pre-trade-gate"])).not.toHaveProperty("gate");
+  });
+
+  const SELL = ["canSell", "sellable", "honeypot", "cannotSellAll", "riskLevel", "priceImpactPct"];
+
+  it("withholds the answer of every sellability service (2027-01-02)", () => {
+    const ids = staticOutputExampleIds().filter((id) => id.endsWith("sellability"));
+    expect(ids).toEqual(expect.arrayContaining(["sellability", "sol-sellability", "arb-sellability"]));
+    for (const id of ids) {
+      const t = toTeaser(staticOutputExample(id));
+      for (const k of SELL) expect(t, id).not.toHaveProperty(k);
+      expect(t.verdictLocked, id).toBe(true);
+      // Something is left to see: which token, and its tax where we know it.
+      expect(t.address ?? t.mint, id).toBeTruthy();
+    }
+  });
+
+  it("gives the same preview for a token that can be sold and one that cannot", () => {
+    const sol = (sellable: boolean) => ({ mint: "So1", chain: "solana", sellable, honeypot: !sellable, priceImpactPct: sellable ? 0.4 : null, headline: "x" });
+    expect(toTeaser(sol(true))).toEqual(toTeaser(sol(false)));
+    const base = (canSell: boolean | null) => ({ address: "0xabc", canSell, riskLevel: canSell ? "low" : "high", honeypot: !canSell, cannotSellAll: !canSell, sellTaxPct: 0, verdict: "x" });
+    expect(toTeaser(base(true))).toEqual(toTeaser(base(false)));
+    expect(toTeaser(base(null))).toEqual(toTeaser(base(true)));
+  });
+
+  it("strips a sellability preview cached before the rule, and a second pass changes nothing", () => {
+    const t = toTeaser({ address: "0xabc", canSell: false, riskLevel: "high", honeypot: true, sellTaxPct: 100, reasonsCount: 2, verdictLocked: true });
+    expect(t).toEqual({ address: "0xabc", sellTaxPct: 100, reasonsCount: 2, verdictLocked: true });
+    expect(toTeaser(t)).toEqual(t);
+  });
+
+  it("leaves riskLevel and priceImpactPct to the services that do not sell a sell check", () => {
+    expect(toTeaser({ address: "0xabc", riskLevel: "high", priceImpactPct: 1.2 })).toEqual({ address: "0xabc", riskLevel: "high", priceImpactPct: 1.2 });
   });
 });

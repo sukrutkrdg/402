@@ -62,12 +62,22 @@ const DECISION_KEYS = new Set([
   "cardUrl",
 ]);
 
+/**
+ * The sellability services answer with yes/no fields, not with a word. That is their whole
+ * product, so the preview withholds it (owner's call, 2027-01-02). riskLevel and
+ * priceImpactPct go too: in these answers "high" and null mean "cannot sell". Other
+ * services keep their riskLevel: the rule holds only for an answer that has one of SELL_MARKS.
+ */
+const SELL_MARKS = ["canSell", "sellable"];
+const SELL_KEYS = new Set([...SELL_MARKS, "honeypot", "cannotSellAll", "riskLevel", "priceImpactPct"]);
+
 /** A preview with the decision withheld. Also applied to cached previews written before this rule. */
 export function toTeaser(data: unknown): Record<string, unknown> {
   const out = toPreview(data);
+  const sells = SELL_MARKS.some((k) => k in out);
   let withheld = false;
   for (const k of Object.keys(out)) {
-    if (DECISION_KEYS.has(k)) {
+    if (DECISION_KEYS.has(k) || (sells && SELL_KEYS.has(k))) {
       delete out[k];
       withheld = true;
     }
