@@ -157,8 +157,8 @@ describe("toTeaser", () => {
     ["rh-stock-verify", { address: "0xabc", verdict: "AUTHENTIC", verified: true }, { address: "0xabc", verdict: "FAKE", verified: false }],
     [
       "ssl-check",
-      { ...cert, decision: "go", validTo: "2027-03-25T20:14:49.000Z", daysRemaining: 82, expired: false, expiringSoon: false, authorized: true },
-      { ...cert, decision: "stop", validTo: "2026-12-26T20:14:49.000Z", daysRemaining: -7, expired: true, expiringSoon: true, authorized: false },
+      { ...cert, decision: "go", validTo: "2027-03-25T20:14:49.000Z", daysRemaining: 82, expired: false, expiringSoon: false, authorized: true, authorizationError: null },
+      { ...cert, decision: "stop", validTo: "2026-12-26T20:14:49.000Z", daysRemaining: -7, expired: true, expiringSoon: true, authorized: false, authorizationError: "CERT_HAS_EXPIRED" },
     ],
   ];
 
